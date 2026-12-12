@@ -7,3 +7,6 @@ render/*.jolt
 render/*.log
 render/exocet_top_src.png
 __pycache__/
+out/exocet_game_in.glb
+out/exocet_game.sculta
+render/exocet_exploded_detail.log

@@ -60,8 +60,11 @@ The fasteners are instanced per section (`screws_*`).
 - `render/exocet_exploded.png` (aft three-quarter) and
   `render/exocet_exploded_detail.png` (tail and motor close-up): studio
   renders of the kit.
-- `exocet_game.glb`: LOD0 81k tris, LOD1 41k, LOD2 16k, 23 convex hulls,
-  estimated mass 641 kg.
+- `exocet_game.glb`: built from the solid-exterior variant
+  (`gen_exocet.py --game`: no internals, closed sections) so the collider
+  and LODs ignore the cutaway. LOD0 90k tris, LOD1 45k, LOD2 18k,
+  24 convex hulls, mass fixed at 670 kg (public launch mass), CoM 2.22 m
+  from the base.
 - `gen_grass.py`: solves the rest pose and writes `out/grass.glb` (about
   11 M triangles, not committed).
   - The rest pose comes from the mesh: the missile settles on its two lower

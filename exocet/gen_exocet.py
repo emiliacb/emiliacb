@@ -18,11 +18,13 @@ Suspension lugs on top (phi=0), cable raceway on the port side
 Usage:
   python3 gen_exocet.py              > exocet.sculta
   python3 gen_exocet.py --exploded   > exocet_exploded.sculta
+  python3 gen_exocet.py --game       > out/exocet_game.sculta   (solid exterior, no internals)
 """
 import math
 import sys
 
 EXPLODED = "--exploded" in sys.argv
+GAME = "--game" in sys.argv          # solid exterior only (game collider / LOD input)
 
 # ---------------------------------------------------------------- dimensions
 L = 4690.0           # overall length
@@ -252,6 +254,8 @@ def stringers(x0, x1):
 
 def shell(x0, x1, extra=(), fwd=True, stiff=True):
     """Thin-walled section: skin, stringers, ring frames/bulkheads, forward coupling spigot."""
+    if GAME:
+        return rev_x(section_profile(x0, x1))
     inner = [(0, x0 - 1), (RB, x0 - 1), (RB, x1 + 1), (0, x1 + 1)]
     adds = list(extra) + (coupling(x1) if fwd else []) + (stringers(x0, x1) if stiff else [])
     e = f"{rev_x(section_profile(x0, x1))} | cut({rev_x(inner)})"
@@ -295,6 +299,8 @@ def panel_parts(sec, name, x0, x1, phi0, phi1, dx):
 
 
 def internal(name, expr, material, dx, dz=0.0):
+    if GAME:
+        return
     w(f"{name} = {expr}")
     w(f"  | {material}" + moved(dx, INT_DY, dz))
     INTERNAL.append(name)
@@ -325,8 +331,11 @@ aft = [(0, 0), (150, 0), (156, 1.5), (159.5, 5), (162, 14), (166, 40),
 aft_in = [(0, 12), (146, 12), (152, 24), (158, 45), (163, 75), (166.5, 100), (RB, 112),
           (RB, x1 + 1), (0, x1 + 1)]
 dx = ex("aft_closure")
-w(f"aft_closure = {rev_x(aft)} | cut({rev_x(aft_in)})")
-w(f"  | add(union([{', '.join(coupling(x1))}]))")
+if GAME:
+    w(f"aft_closure = {rev_x(aft)}")
+else:
+    w(f"aft_closure = {rev_x(aft)} | cut({rev_x(aft_in)})")
+    w(f"  | add(union([{', '.join(coupling(x1))}]))")
 w("  | cut(cyl(46, 40, axis=x, segs=96, at=[(0, 64, 0), (0, -64, 0)]))")
 w("  | cut(cyl(12.5, 40, axis=x, segs=48, at=(0, 0, -104)))")
 w(f"  | {PAINT}" + moved(dx))
@@ -563,7 +572,7 @@ for i in range(1, len(og) - 1):
 inner.sort(key=lambda p: p[1])                     # base -> tip
 tip_x = inner[-1][1] + 1.0
 inner = [(0, x0 - 1), (RB, x0 - 1), (RB, x0 + 45), (RB - 4.5, x0 + 46)] + inner + [(0, tip_x)]
-w(f"radome = {rev_x(prof)} | cut({rev_x(inner)})")
+w(f"radome = {rev_x(prof)}" + ("" if GAME else f" | cut({rev_x(inner)})"))
 w('  | mat("radome_grey", color=(0.6, 0.62, 0.63), roughness=0.3)' + moved(dx))
 w()
 
