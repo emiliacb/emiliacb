@@ -23,6 +23,8 @@ Usage:
 import math
 import sys
 
+from materials import sculta
+
 EXPLODED = "--exploded" in sys.argv
 GAME = "--game" in sys.argv          # solid exterior only (game collider / LOD input)
 
@@ -117,8 +119,8 @@ def moved(dx=0.0, dy=0.0, dz=0.0):
 
 
 # --------------------------------------------------------------- fastener rings
-SCREW_PROTO = "_screw = cyl(3.1, 1.5, segs=16, z0=-0.6) | bevel(top_rim, 0.6, segs=2)"
-SCREW_BASE = "_screw_ax = cyl(4.2, 2.2, segs=6, z0=-0.8) | bevel(top_rim, 0.5)"
+SCREW_PROTO = "_screw = cyl(3.1, 1.5, segs=16, z0=-0.6) | bevel(top_rim, 0.6, segs=2) | " + sculta("fastener_steel")
+SCREW_BASE = "_screw_ax = cyl(4.2, 2.2, segs=6, z0=-0.8) | bevel(top_rim, 0.5) | " + sculta("fastener_steel")
 
 
 def screw_ring(x, n=24, phase=7.5, skip=()):
@@ -273,8 +275,8 @@ def sector(phi0, phi1, xa, xb, ri, ro, n=14):
     return f"extrude2d({pts(outer + inner)}, {f(xa)}, {f(xb)}) | rot(0, 90, 0)"
 
 
-PAINT = 'mat("paint_white", color=(0.78, 0.78, 0.75), roughness=0.42)'
-SURF = 'mat("paint_white_surface", color=(0.79, 0.79, 0.76), roughness=0.4)'
+PAINT = sculta("paint_white")
+SURF = sculta("paint_white_surface")
 INTERNAL = []          # names, for grouping
 
 
@@ -306,14 +308,14 @@ def internal(name, expr, material, dx, dz=0.0):
     INTERNAL.append(name)
 
 
-M_PRIMER = 'mat("primer_green", color=(0.36, 0.42, 0.26), roughness=0.6)'
-M_STEEL = 'mat("case_steel", color=(0.2, 0.21, 0.22), metallic=0.6, roughness=0.45)'
-M_OLIVE = 'mat("case_olive", color=(0.2, 0.22, 0.13), roughness=0.55)'
-M_BOX = 'mat("avionics_grey", color=(0.3, 0.31, 0.32), metallic=0.3, roughness=0.5)'
-M_ALU = 'mat("bare_alu", color=(0.7, 0.71, 0.72), metallic=1.0, roughness=0.35)'
-M_LOOM = 'mat("loom_black", color=(0.02, 0.02, 0.022), roughness=0.7)'
-M_GOLD = 'mat("antenna_gold", color=(0.85, 0.62, 0.3), metallic=1.0, roughness=0.3)'
-M_BURNT = 'mat("burnt_steel", color=(0.19, 0.18, 0.17), metallic=1.0, roughness=0.55)'
+M_PRIMER = sculta("primer_green")
+M_STEEL = sculta("case_steel")
+M_OLIVE = sculta("case_olive")
+M_BOX = sculta("avionics_grey")
+M_ALU = sculta("bare_alu")
+M_LOOM = sculta("loom_black")
+M_GOLD = sculta("antenna_gold")
+M_BURNT = sculta("burnt_steel")
 
 # ============================================================== header
 w("# Exocet AM39 -- scale model kit (skin, structure, generic internals), gen_exocet.py"
@@ -444,13 +446,13 @@ for i, x in enumerate(LUG_X, 1):
            f" | add(box(96, 58, 16, at=(0, 0, {f(R - 3)})) | bevel(vertical, 10, segs=3))"
            f" | add(cyl(7, 34, segs=24, z0={f(R - 40)}, at=[(-32, 0, 0), (32, 0, 0)]))")
     w(f"lug_{i} = {lug} | move({f(x)}, 0, 0)")
-    w('  | mat("zinc_steel", color=(0.66, 0.64, 0.56), metallic=1.0, roughness=0.38)'
+    w("  | " + sculta("zinc_steel")
       + moved(dx, 0, EX_LUG_Z if EXPLODED else 0.0))
     for side, phi in (("p", -34.0), ("s", 34.0)):
         w(f"sway_pad_{i}{side} = box(84, 52, 10, at=({f(x)}, 0, {f(R + 1)}))"
           f" | bevel(vertical, 8, segs=2) | rot({f(-phi)}, 0, 0)")
         py, pz = radial(phi, EX_PAD_Z if EXPLODED else 0.0)
-        w('  | mat("doubler_grey", color=(0.6, 0.61, 0.6), metallic=0.2, roughness=0.5)'
+        w("  | " + sculta("doubler_grey")
           + moved(dx, py, pz))
 w(f"umbilical = cyl(36, 22, segs=64, z0={f(R - 8)}, at=({f(UMB_X)}, 0, 0))"
   " | bevel(top_rim, 2, segs=2)"
@@ -458,7 +460,7 @@ w(f"umbilical = cyl(36, 22, segs=64, z0={f(R - 8)}, at=({f(UMB_X)}, 0, 0))"
   f" | cut(cyl(16, 10, segs=48, z0={f(R + 17)}, at=({f(UMB_X)}, 0, 0)))"
   f" | add(box(18, 8, 6, at=({f(UMB_X + 30)}, 0, {f(R + 15)})))"
   f" | add(cyl(22, 44, segs=48, z0={f(R - 50)}, at=({f(UMB_X)}, 0, 0)))")
-w('  | mat("connector_olive", color=(0.17, 0.18, 0.12), metallic=0.3, roughness=0.55)'
+w("  | " + sculta("connector_olive")
   + moved(dx, 0, EX_UMB_Z if EXPLODED else 0.0))
 # sealed payload case (casing only), bolted to the two end frames
 pc = [(0, 1716), (156, 1716), (156, 1730), (146, 1730), (146, 2614), (156, 2614), (156, 2628),
@@ -489,7 +491,7 @@ for i, x in enumerate((3050.0, 3560.0), 1):
     ay, az = radial(180.0, EX_ANT_R if EXPLODED else 0.0)
     w(f"altimeter_antenna_{i} = box(140, 92, 12, at=({f(x)}, 0, {f(-(R - 1))}))"
       " | bevel(vertical, 12, segs=3) | bevel(bottom_rim, 2.5, segs=2)")
-    w('  | mat("radome_tan", color=(0.62, 0.6, 0.52), roughness=0.6)' + moved(dx, ay, az))
+    w("  | " + sculta("radome_tan") + moved(dx, ay, az))
 # equipment tray and generic avionics boxes
 tray = ("box(1160, 290, 8, at=(3340, 0, -62))"
         " | add(box(1160, 12, 30, at=[(3340, 139, -77), (3340, -139, -77)]))")
@@ -513,7 +515,7 @@ w()
 x0, x1 = J["seeker_band"]
 dx = ex("seeker_band")
 w(f"seeker_band = {shell(x0, x1, stiff=False, extra=[bulkhead(4015, [(0, 0, 40), (-95, 95, 17)])])}")
-w('  | mat("band_navy", color=(0.035, 0.045, 0.075), roughness=0.38)' + moved(dx))
+w("  | " + sculta("band_navy") + moved(dx))
 w(inst_line("screws_band", "_screw", screw_ring(x0 + 14), "exocet/seeker", dx))
 internal("seeker_electronics", "cyl(118, 110, axis=x, segs=96, at=(4080, 0, 0)) | bevel(all, 4, segs=2)"
          " | add(box(60, 90, 40, at=(4080, 0, 128)))", M_BOX, dx)
@@ -573,7 +575,7 @@ inner.sort(key=lambda p: p[1])                     # base -> tip
 tip_x = inner[-1][1] + 1.0
 inner = [(0, x0 - 1), (RB, x0 - 1), (RB, x0 + 45), (RB - 4.5, x0 + 46)] + inner + [(0, tip_x)]
 w(f"radome = {rev_x(prof)}" + ("" if GAME else f" | cut({rev_x(inner)})"))
-w('  | mat("radome_grey", color=(0.6, 0.62, 0.63), roughness=0.3)' + moved(dx))
+w("  | " + sculta("radome_grey") + moved(dx))
 w()
 
 # ---------------------------------------------------------------- cable raceway
@@ -588,7 +590,7 @@ straps = [rx0 + 160 + i * (rx1 - rx0 - 320) / 7 for i in range(8)]
 sy = EX_STRAP_R if EXPLODED else 0.0
 w("raceway_straps = box(26, 32, 54, at=["
   + ", ".join(v3((x, R + 8, 0)) for x in straps) + "]) | bevel(all, 2, segs=2) | rot(180, 0, 0)")
-w('  | mat("doubler_grey", color=(0.6, 0.61, 0.6), metallic=0.2, roughness=0.5)' + moved(0, -sy, 0))
+w("  | " + sculta("doubler_grey") + moved(0, -sy, 0))
 cables = []
 for k, zc in enumerate((-12, -4, 4, 12)):
     yc = R + 6 + (k % 2) * 4

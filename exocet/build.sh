@@ -16,9 +16,11 @@ $SCULTA eval exocet.sculta --strict --scene --critique --out exocet.glb --out ex
 $SCULTA eval exocet_exploded.sculta --strict --scene --out exocet_exploded.glb \
   --render exocet_exploded_preview.png --draw out/exocet_exploded_blueprint.svg
 
-# 2. game asset: LODs, convex hulls, mass properties (Hullyeah)
-sed "s|@IN@|exocet.glb|" game.hull.in > out/game.hull
-$HULL eval out/game.hull --glb exocet_game.glb --png out/exocet_game_qc.png
+# 2. game asset from the solid-exterior variant: LODs, convex hulls, mass properties (Hullyeah)
+python3 gen_exocet.py --game > out/exocet_game.sculta
+$SCULTA eval out/exocet_game.sculta --strict --scene --out out/exocet_game_in.glb
+sed "s|@IN@|exocet_game_in.glb|" game.hull.in > out/game.hull
+(cd out && $HULL eval game.hull --glb ../exocet_game.glb --png exocet_game_qc.png)
 
 # 3. rest pose on turf + procedural grass (~11 M triangles, not committed)
 python3 gen_grass.py exocet.glb out --cam -2.75,-1.3,1.55

@@ -16,6 +16,21 @@ bolt-on fitting is a separate, watertight part.
   the real missile. The motor and the payload are deliberately sealed,
   featureless casings: no propellant, explosive, fuzing or initiation detail.
 
+Materials live in one library, `materials.py`: 16 physical materials
+(painted skin, navy band, radome coating, bare glass-fibre, zinc-chromate
+primer, painted avionics, machined aluminium, turned steel, olive enamel,
+cable jacket, gold-plated antenna, cadmium and zinc-plated hardware,
+stainless screws, heat-tinted nozzles). Each entry drives both outputs:
+
+- the GLB's PBR factors: sRGB base colour, metallic strictly 0 or 1 (metals
+  use measured F0 reflectances), roughness;
+- the full OpenPBR definition every Jolteon render applies to each part:
+  anisotropy, clear coat, thin-film, micro-finish, and what shows through
+  when the coating wears.
+
+Every part, all 384 screws included, carries exactly one library material;
+the render scripts refuse a GLB part whose material is not in the library.
+
 Stack: **Sculta** (model) → **Hullyeah** (game-ready LODs and hulls) →
 **Jolteon** (path-traced renders).
 
