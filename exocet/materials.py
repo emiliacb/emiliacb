@@ -104,9 +104,9 @@ LIB = {
         color=_metal((0.58, 0.58, 0.57)), metallic=1, rough=0.35,
         pt=dict(cavity=0.6)),
     "burnt_steel": dict(
-        desc="heat-tinted refractory steel nozzles (thin-film oxide)",
+        desc="heat-tinted refractory steel nozzles (oxidised, straw-brown tint)",
         color=_metal((0.42, 0.38, 0.35)), metallic=1, rough=0.55,
-        pt=dict(irid=0.5, cavity=0.9)),
+        pt=dict(cavity=0.9)),
 }
 
 

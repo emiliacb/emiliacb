@@ -13,7 +13,7 @@ import sys
 
 here = pathlib.Path(__file__).parent
 sys.path.insert(0, str(here.parent))
-from materials import jolt, part_materials  # noqa: E402
+from materials import LIB, jolt, part_materials, srgb2lin  # noqa: E402
 
 shot, model, grass, pose_path, engine, res, spp = sys.argv[1:8]
 pose = json.load(open(pose_path))
@@ -81,6 +81,12 @@ FIELD = {   # weathering on top of each library material, for a round lying in a
                                "rough=mix(rough, 0.85, k)"),
     "zinc_steel": dict(dust=0.3, dust_color=EARTH, edge_wear=0.6, scratches=0.5),
 }
+# on a service round the skin screws are painted over with the topcoat; the steel shows
+# where the paint has chipped off the head
+_pw = LIB["paint_white"]
+FIELD["fastener_steel"] = dict(base=srgb2lin(_pw["color"]), metallic=0, rough=_pw["rough"], ior=1.5,
+                               coat=0.15, coat_rough=0.3, substrate="metal", edge_wear=0.7, wear_mm=0.4,
+                               cavity=0.8, dust=0.35, dust_color=EARTH)
 mats = []
 for part, mat in sorted(part_materials(here / model).items()):
     extra = dict(FIELD.get(mat, dict(dust=0.2, dust_color=EARTH)))
