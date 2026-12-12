@@ -1,0 +1,53 @@
+units("mm")
+# Body: 94 x 26 x 30 mm pill, front faces -Y, centered at z=60
+W = 94
+D = 26
+H = 30
+zc = 60
+yf = -D / 2
+
+body = box(W, H, D)
+  | bevel(vertical, 13, segs=8)
+  | bevel(top_rim, 2, segs=2)
+  | bevel(bottom_rim, 2, segs=2)
+  | rot(90, 0, 0)
+  | move(0, 0, zc)
+  | mat("shell", color=(0.12, 0.12, 0.13), metallic=0.1, roughness=0.55)
+
+# Front black glass panel with mic holes
+_mics = cyl(0.7, 6, axis=y, segs=12)
+panel = box(84, 22, 1.2)
+  | bevel(vertical, 10, segs=8)
+  | rot(90, 0, 0)
+  | move(0, yf - 0.4, zc)
+  | cut(_mics, at=[((2 * floor(i / 9) - 1) * (33 + 2.2 * (i % 3)), yf - 0.4, zc - 2.2 + 2.2 * (floor(i / 3) % 3)) for i in range(18)])
+  | mat("glass_black", color=(0.02, 0.02, 0.03), metallic=0.3, roughness=0.08)
+
+# Lens stack
+lens_ring = pipe(11, 8.2, 3, segs=64) | rot(90, 0, 0) | move(0, yf - 2, zc)
+  | mat("chrome", color=(0.75, 0.76, 0.78), metallic=1.0, roughness=0.15)
+lens_glass = cyl(8.4, 2.4, axis=y, segs=64, at=(0, yf - 1.6, zc))
+  | mat("lens", color=(0.05, 0.08, 0.18), metallic=0.2, roughness=0.02)
+lens_pupil = cyl(3.2, 0.6, axis=y, segs=48, at=(0, yf - 2.9, zc))
+  | mat("pupil", color=(0.01, 0.01, 0.02), metallic=0.0, roughness=0.05)
+
+# Activity LED
+led = sphere(1.1, segs=16, at=(22, yf - 1.1, zc))
+  | mat("led", color=(0.2, 1.0, 0.35), emissive=(0.2, 1.0, 0.35), emissive_strength=3.0)
+
+# Tilt hinge
+hinge = cyl(5, 34, axis=x, segs=32, at=(0, 2, 42))
+  | mat("hinge", color=(0.22, 0.22, 0.24), metallic=0.6, roughness=0.35)
+
+# Monitor clip: top pad, front lip, angled back flap with rubber foot
+clip = union([
+    box(36, 30, 5, at=(0, 2, 35.5)),
+    box(36, 4, 18, at=(0, -11, 28)),
+    box(36, 4, 60) | rot(20, 0, 0) | move(0, 25.3, 6.8)])
+  | mat("clip", color=(0.16, 0.16, 0.17), metallic=0.05, roughness=0.7)
+foot = box(36, 5, 3) | rot(20, 0, 0) | move(0, 36, -21)
+  | mat("rubber", color=(0.05, 0.05, 0.05), roughness=0.95)
+
+# USB cable out the back
+cable = tube([(0, 10, 58), (0, 22, 56), (0, 34, 46), (0, 46, 20), (0, 50, -15)], r=1.8)
+  | mat("cable", color=(0.08, 0.08, 0.08), roughness=0.8)
