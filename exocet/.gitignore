@@ -1,0 +1,9 @@
+out/grass.glb
+out/exocet_raw.glb
+out/exocet_exploded.glb
+out/game.hull
+out/pose.json
+render/*.jolt
+render/*.log
+render/exocet_top_src.png
+__pycache__/
