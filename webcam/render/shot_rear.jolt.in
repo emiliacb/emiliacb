@@ -1,0 +1,6 @@
+@LOOKDEV@
+rig = env("product_dark_rim", ev=-3.4, rot=200)
+  + area_light("key", size=(0.45, 0.3), ev=0.4, temp=5600) | aim(hero, az=130, el=46, dist=0.6)
+  + area_light("rim", size=(0.12, 0.5), ev=1.8, temp=7600) | aim(hero, az=-40, el=24, dist=0.55)
+cam = camera(fov=30, pos=(0.24, 0.30, 0.15), target=(0.006, 0.045, 0.035))
+render(engine="@ENGINE@", res=(@RES@), spp=@SPP@, tone="agx", denoise="atrous", bloom=0.02, ev=-0.3, strict=true)

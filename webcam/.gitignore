@@ -1,0 +1,3 @@
+render/*.jolt
+render/*.log
+out/game.hull
