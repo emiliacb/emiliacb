@@ -29,6 +29,8 @@ if [[ "${1:-}" == "--renders" ]]; then
   python3 render/make_shot.py top ../exocet.glb ../out/grass.glb out/pose.json pt "2400, 1600" "$SPP" > render/top.jolt
   (cd render && $JOLT eval top.jolt --no-strict --out exocet_top_src.png | tee exocet_top.log \
      && python3 fisheye.py exocet_top_src.png exocet_top.png 56 0.6 2160 1440)
-  python3 render/make_exploded.py ../exocet_exploded.glb pt "2400, 1200" "$SPP" > render/exploded.jolt
+  python3 render/make_exploded.py ../exocet_exploded.glb pt "2400, 1200" "$SPP" aft > render/exploded.jolt
   (cd render && $JOLT eval exploded.jolt --no-strict --out exocet_exploded.png | tee exocet_exploded.log)
+  python3 render/make_exploded.py ../exocet_exploded.glb pt "2400, 1200" "$SPP" detail > render/exploded_detail.jolt
+  (cd render && $JOLT eval exploded_detail.jolt --no-strict --out exocet_exploded_detail.png | tee exocet_exploded_detail.log)
 fi

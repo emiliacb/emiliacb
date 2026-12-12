@@ -1,9 +1,20 @@
-# Exocet AM39: exterior scale model
+# Exocet AM39: cutaway-kit scale model
 
-An exterior-only replica of the air-launched Exocet AM39, as carried by the
-Argentine Navy's Super Étendards in 1982. It is built like a plastic model
-kit: each airframe section, flying surface and bolt-on fitting is a
-separate, watertight part. Nothing inside the skin is modelled.
+A replica of the air-launched Exocet AM39, as carried by the Argentine
+Navy's Super Étendards in 1982. It is built like a museum cutaway or a
+plastic model kit: each airframe section, flying surface, access panel and
+bolt-on fitting is a separate, watertight part.
+
+- The airframe sections are thin-walled skins (3.5 mm) with internal
+  stringers, ring frames and a male/female coupling spigot that slides into
+  the next section. Inner faces render in zinc-chromate primer.
+- Access panels are separate skin patches with their own screws; the shell
+  carries the matching cut-out.
+- The radome is an 8 mm shell, open at the base.
+- The interior is **representative, not documented**: generic equipment
+  shapes placed where such equipment usually sits, with no internal data of
+  the real missile. The motor and the payload are deliberately sealed,
+  featureless casings: no propellant, explosive, fuzing or initiation detail.
 
 Stack: **Sculta** (model) → **Hullyeah** (game-ready LODs and hulls) →
 **Jolteon** (path-traced renders).
@@ -25,17 +36,17 @@ Stack: **Sculta** (model) → **Hullyeah** (game-ready LODs and hulls) →
   - two suspension lugs;
   - stencils.
 
-## Parts (28 + 384 fasteners)
+## Parts (51 + 384 fasteners)
 
 | Group | Parts |
 |---|---|
-| Aft | `aft_closure` (boat-tail, base plate, bolt circle), `nozzle_port`, `nozzle_stbd` |
-| Tail | `tail_section` (access panel), `fin_1..4` (with hinge bosses) |
-| Motor | `motor_section` (mid-case joint), `wing_1..4` (with root shoes) |
-| Center | `center_section` (belly panel), `lug_1`, `lug_2` (762 mm spacing), `sway_pad_*` ×4, `umbilical` |
-| Guidance | `guidance_section` (3 access panels), `altimeter_antenna_1..2` |
-| Seeker | `seeker_band`, `radome` (spherically blunted tangent ogive) |
-| Raceway | `raceway`, `raceway_straps` |
+| Aft | `aft_closure` (hollow boat-tail, base plate, bolt circle), `nozzle_port`, `nozzle_stbd` |
+| Tail | `tail_section` (2 frames), `panel_tail`, `fin_1..4` (with spindles); inside: `fin_actuator_1..4`, `blast_tube`, `nozzle_manifold` |
+| Motor | `motor_section` (3 frames), `wing_1..4` (with root spigots); inside: `motor_case` (sealed) |
+| Center | `center_section` (3 frames, strongback), `panel_belly`, `lug_1`, `lug_2` (762 mm spacing), `sway_pad_*` ×4, `umbilical`; inside: `payload_case` (sealed) |
+| Guidance | `guidance_section` (3 frames, 2 bulkheads), `panel_guid_stbd/port/top`, `altimeter_antenna_1..2`; inside: `equipment_tray`, `inertial_unit`, `flight_computer`, `altimeter_unit`, `power_unit`, `cable_loom` |
+| Seeker | `seeker_band` (bulkhead), `radome` (8 mm shell, spherically blunted tangent ogive); inside: `seeker_electronics`, `seeker_gimbal`, `seeker_antenna` |
+| Raceway | `raceway` (U-channel), `raceway_cables`, `raceway_straps` |
 
 The fasteners are instanced per section (`screws_*`).
 
@@ -44,7 +55,11 @@ The fasteners are instanced per section (`screws_*`).
 - `gen_exocet.py`: parametric generator. It writes `exocet.sculta`, and
   `exocet_exploded.sculta` with `--exploded`.
 - `exocet.glb` / `.stl`: assembled model. `exocet_exploded.glb`: the kit
-  pulled apart.
+  pulled apart, with the internals laid out in a row in front of the
+  airframe.
+- `render/exocet_exploded.png` (aft three-quarter) and
+  `render/exocet_exploded_detail.png` (tail and motor close-up): studio
+  renders of the kit.
 - `exocet_game.glb`: LOD0 81k tris, LOD1 41k, LOD2 16k, 23 convex hulls,
   estimated mass 641 kg.
 - `gen_grass.py`: solves the rest pose and writes `out/grass.glb` (about
