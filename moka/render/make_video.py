@@ -414,6 +414,144 @@ def finish_frame(plate_png, box, dst):
         im.resize(OUT_RES, Image.LANCZOS, box=box).save(dst)
 
 
+# ----------------------------------------------------------------------------- bakelite pass
+
+# The handle and knob (black phenolic, semi-gloss) get most of their light by reflecting the
+# bright aluminium beside them: glossy-to-glossy paths a path tracer finds rarely.  At the
+# frames' 24 spp the denoised bakelite is salt-and-pepper (seed-to-seed correlation of its
+# grain 0.13: sampling noise, not texture; a rougher bakelite did not help).  So every frame
+# re-renders only small windows around those two parts at BK_SPP, split over the frame's own
+# shutter times, plus an emissive mask of their exact pixels, and composites the windows over
+# the frame through that mask: the rest of the frame keeps its frozen grain.  A window is the
+# same camera made off-axis: vertical fov scaled to the window height, shift = offset of the
+# window centre in window widths / heights (measured on mask renders: pixel-exact).
+BK_PARTS = ("handle", "knob")
+BK_GROUP = "g_moka_phenolic_black"          # their material group in the scene text
+BK_SPP = 192                                # per frame, like the hero
+BK_MARGIN = 10                              # px around the parts' projected boxes
+BK_SEED0 = 1000
+
+
+def bk_windows(times, shot, res):
+    boxes = []
+    for part in BK_PARTS:
+        uv = np.concatenate([project(part_corners([part], tt), shot["cam"], res) for tt in times])
+        x0 = max(int(math.floor(uv[:, 0].min())) - BK_MARGIN, 0)
+        y0 = max(int(math.floor(uv[:, 1].min())) - BK_MARGIN, 0)
+        x1 = min(int(math.ceil(uv[:, 0].max())) + BK_MARGIN, res[0])
+        y1 = min(int(math.ceil(uv[:, 1].max())) + BK_MARGIN, res[1])
+        if x1 - x0 >= 8 and y1 - y0 >= 8:
+            boxes.append((x0, y0, x1, y1))
+    if len(boxes) == 2:
+        a, b = boxes
+        if a[0] < b[2] and b[0] < a[2] and a[1] < b[3] and b[1] < a[3]:
+            boxes = [(min(a[0], b[0]), min(a[1], b[1]), max(a[2], b[2]), max(a[3], b[3]))]
+    return boxes
+
+
+def window_text(text, box, res):
+    x0, y0, x1, y1 = box
+    w, h = x1 - x0, y1 - y0
+    cx, cy = (x0 + x1) / 2.0, (y0 + y1) / 2.0
+    out = []
+    for line in text.splitlines():
+        if line.startswith("camera("):
+            m = re.match(r"camera\(fov=([\d.]+), (.*)$", line)
+            fov = 2 * math.degrees(math.atan(math.tan(math.radians(float(m.group(1))) / 2)
+                                             * h / res[1]))
+            line = (f"camera(fov={fov:.6f}, shift=({(cx - res[0] / 2) / w:.6f}, "
+                    f"{(res[1] / 2 - cy) / h:.6f}), {m.group(2)}")
+        elif line.startswith("render("):
+            line = re.sub(r"res=\(\d+, \d+\)", f"res=({w}, {h})", line)
+            line = line.replace("strict=true", "strict=false")
+        out.append(line)
+    return "\n".join(out) + "\n"
+
+
+def mask_text(wtext):
+    """The window scene with every surface black and the bakelite emitting 1.0: its exact
+    coverage, occlusion by the other parts included."""
+    out = []
+    for line in wtext.splitlines():
+        if line.startswith(("env(", "area_light(")):
+            continue
+        if line.startswith("render("):
+            out += ['env("studio_soft", ev=-30, rot=0)',
+                    'set | mat("bk_m0", base=(0, 0, 0), metallic=0, rough=1)',
+                    'moka | mat("bk_m1", base=(0, 0, 0), metallic=0, rough=1)',
+                    f'{BK_GROUP} | mat("bk_m2", base=(0, 0, 0), metallic=0, rough=1, '
+                    'emission=1, emission_color=(1, 1, 1))']
+            line = re.sub(r"spp=\d+", "spp=4", line)
+            line = re.sub(r"bounces=\d+", "bounces=1", line)
+            line = re.sub(r"(?<![\w])ev=-?[\d.]+", "ev=0", line)
+            line = (line.replace('tone="agx"', 'tone="standard"')
+                    .replace('denoise="atrous"', 'denoise="off"').replace("bloom=0.02", "bloom=0"))
+        out.append(line)
+    return "\n".join(out) + "\n"
+
+
+def bk_weight(cov):
+    """Composite weight: the coverage grown by a pixel, softened, full inside."""
+    im = Image.fromarray((np.clip(cov, 0, 1) * 255 + 0.5).astype(np.uint8))
+    im = im.filter(ImageFilter.MaxFilter(3)).filter(ImageFilter.GaussianBlur(0.7))
+    return np.clip(2.0 * np.asarray(im, dtype=np.float64) / 255.0, 0.0, 1.0)[:, :, None]
+
+
+def bk_frame(i, t, src_png, dst_png, bk_dir, res=PLATE_RES):
+    """Composite the bakelite windows of frame i over src_png -> dst_png.
+    Returns (window count, rendered windows, seconds)."""
+    s = shot_at(t)
+    n = max(SUBFRAMES, n_subframes(t, s, res))
+    times = shutter_times(t, s, n)
+    spp = int(math.ceil(BK_SPP / n))
+    texts = [build_scene(tt, s, res, spp, BK_SEED0 + k).text() for k, tt in enumerate(times)]
+    img = lin(np.asarray(Image.open(src_png).convert("RGB"), dtype=np.float64) / 255.0)
+    t0, rendered = time.time(), 0
+    boxes = bk_windows(times, s, res)
+    for box in boxes:
+        wt = [window_text(x, box, res) for x in texts]
+        key = hashlib.sha1("\n".join(strip_comments(x) for x in wt).encode()).hexdigest()[:16]
+        p_png, m_png = os.path.join(bk_dir, f"{key}.png"), os.path.join(bk_dir, f"{key}_mask.png")
+        if not (os.path.exists(p_png) and os.path.exists(m_png)):
+            rendered += 1
+            acc_p = acc_m = 0.0
+            for k, x in enumerate(wt):
+                for txt, tmp, jolt in ((x, "_p.png", "video_bk.jolt"),
+                                       (mask_text(x), "_m.png", "video_bk_mask.jolt")):
+                    tmp = os.path.join(bk_dir, tmp)
+                    rc, log = run_jolteon(txt, tmp, strict=False, jolt=jolt)
+                    if rc != 0 or not os.path.exists(tmp):
+                        raise SystemExit(f"jolteon failed on bakelite window {box} of frame {i} "
+                                         f"sub {k}:\n{log[-3000:]}")
+                a_p = lin(np.asarray(Image.open(os.path.join(bk_dir, "_p.png")).convert("RGB"),
+                                     dtype=np.float64) / 255.0)
+                a_m = lin(np.asarray(Image.open(os.path.join(bk_dir, "_m.png")).convert("L"),
+                                     dtype=np.float64) / 255.0)
+                acc_p, acc_m = acc_p + a_p, acc_m + a_m
+            Image.fromarray((srgb(acc_p / len(wt)) * 255.0 + 0.5).astype(np.uint8)).save(p_png)
+            Image.fromarray((np.clip(acc_m / len(wt), 0, 1) * 255.0 + 0.5).astype(np.uint8)).save(m_png)
+        p = lin(np.asarray(Image.open(p_png).convert("RGB"), dtype=np.float64) / 255.0)
+        w = bk_weight(np.asarray(Image.open(m_png), dtype=np.float64) / 255.0)
+        x0, y0, x1, y1 = box
+        img[y0:y1, x0:x1] = img[y0:y1, x0:x1] * (1.0 - w) + p * w
+    Image.fromarray((srgb(img) * 255.0 + 0.5).astype(np.uint8)).save(dst_png)
+    return len(boxes), rendered, time.time() - t0
+
+
+def bk_pass(frames, frames_dir, kind_dir, sel=None):
+    """Bakelite pass over every rendered frame not yet composited (resumable)."""
+    bk_dir, out_dir = os.path.join(kind_dir, "bk"), os.path.join(kind_dir, "frames_bk")
+    os.makedirs(bk_dir, exist_ok=True)
+    os.makedirs(out_dir, exist_ok=True)
+    for i, t in (sel or frames):
+        src, dst = os.path.join(frames_dir, f"f{i:04d}.png"), os.path.join(out_dir, f"f{i:04d}.png")
+        if os.path.exists(dst) or not os.path.exists(src):
+            continue
+        nw, nr, dt = bk_frame(i, t, src, dst, bk_dir)
+        print(f"bk f{i:04d} t={t:.3f} windows={nw} rendered={nr} {dt:.0f}s", flush=True)
+    return out_dir
+
+
 FADE_IN, FADE_OUT = 0.4, 0.6                # s, from/to black, applied in the encode only
 
 
