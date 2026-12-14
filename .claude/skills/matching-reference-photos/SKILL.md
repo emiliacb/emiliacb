@@ -20,7 +20,7 @@ A replica is only as right as your **understanding of the real shape**. An outli
 - Save each image in `refs/` with its URL and licence in `refs/SOURCES.md`.
 - A rate limit can last the whole session. If the first downloads fail, **ask the user for photos right away** and keep trying other sources while you wait.
 - **If no photo can be fetched, stop and tell the user**, and ask them for photos. Don't deliver a replica checked only against numbers as if it matched; this overrides any "don't stall" advice.
-- **Photos that can pass the gate (4a):** parked or on the ground, the object at rest, sharp and high-resolution. In flight or under load, wings bend, trimmed surfaces and gear move, and landmarks shift by more than the tolerance: use those photos for features and paint, not for the gate. You need at least **3 gate-passing photos of the exact variant** (a side, a 3/4 front or rear, a top or underside view); keep searching or ask the user until you have them.
+- **Photos for the gate (4a):** any sharp, high-resolution photo of the exact variant, parked or in flight. The gate is fitted on rigid landmarks (nose, canopy frame, fin, fuselage joints); parts that move or bend (gear, flaps, trimmed surfaces, wing tips under load) get that photo's own pose or are left out of the fit (4). You need at least **3 gate-passing photos of the exact variant** (a side, a 3/4 front or rear, a top or underside view); keep searching or ask the user until you have them.
 - If a category is missing (no rear or top photo), say so in `SOURCES.md` and the README, use the three-view for it, and ask the user.
 
 ## 2. Feature list before modelling
@@ -153,7 +153,7 @@ Send the sweep sheet, the photo matches, the feature crops and `DIFFS.md` to the
 
 ## When references disagree
 - **Sister variants** (another country's version, a later upgrade, a museum airframe): use them for shapes they share, never for the parts that differ (tanks, antennas, paint). Mark every photo with its variant in `SOURCES.md` and say in `DIFFS.md` which rows rely on a sister variant.
-- If only sister-variant photos pass the gate, the replica is **not done**: compare only the shared shapes, leave the exact-variant rows open as "not re-checked", and tell the user which photos of the exact variant (parked, on the ground) would close them.
+- If only sister-variant photos pass the gate, the replica is **not done**: compare only the shared shapes, leave the exact-variant rows open as "not re-checked", and tell the user which photos of the exact variant would close them.
 - A `DIFFS.md` row whose photo now fails the gate goes back to "not re-checked".
 Photos of the exact variant beat drawings: three-views are often redrawn, low-resolution and inconsistent between their own views. Where they disagree, measure both, choose one and write the choice and the size of the difference in the README.
 
