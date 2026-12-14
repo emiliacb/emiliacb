@@ -78,6 +78,16 @@ MAX_SUBFRAMES = 16
 BLUR_STEP = 3.0
 MW_MARGIN = 48
 MW_SEED0 = 2000
+# ACTION WINDOW: outside the box where anything moves in a shot (+ ACTION_MARGIN for its
+# shadows and bounces) the picture is the same in every frame of that shot, measured on the
+# previous version's frames: outside the moving parts' boxes nothing changed by more than
+# isolated 1-2 level flips of the grain.  So the frame is a static plate of the shot (full
+# frame, rendered once) with that fixed window re-rendered per frame over it (the same camera
+# made off-axis, as the bakelite pass): ~40 % of the pixels, and the grain outside stays
+# exactly frozen.  The window enters the plate on a SEAM_W ramp that starts SEAM_IN px inside
+# its edges (clear of the denoiser's border); edges on the frame border need no ramp.
+ACTION_MARGIN = 96
+SEAM_IN, SEAM_W = 40, 8
 
 # shots: locked-off cameras (world frame) + digital zoom keys (t, zoom>=1)
 CUT = X.TRACKS["lift"][0] + 0.5             # 0.5 s into the straight lift, threads long free
@@ -425,12 +435,54 @@ def text_key(texts, extra=""):
     return hashlib.sha1(("\n".join(strip_comments(x) for x in texts) + extra).encode()).hexdigest()[:16]
 
 
-def plate_jobs(t, res, sub, spp):
-    """Scene text per full-frame sub-render: `sub` samples spread over the shutter, seeds
-    SEED0 + k (the same in every frame)."""
+def plate_jobs(t, res, sub, spp, win=None):
+    """Scene text per sub-render: `sub` samples spread over the shutter, seeds SEED0 + k (the
+    same in every frame); full frame, or only the window `win` (plate pixels)."""
     s = shot_at(t)
-    return [build_scene(tt, s, res, spp, SEED0 + k).text()
-            for k, tt in enumerate(shutter_times(t, s, sub))]
+    texts = [build_scene(tt, s, res, spp, SEED0 + k).text()
+             for k, tt in enumerate(shutter_times(t, s, sub))]
+    return texts if win is None else [window_text(x, win, res) for x in texts]
+
+
+_ACTION = {}
+
+
+def action_window(shot, res):
+    """Fixed per shot: the union of the moving parts' screen boxes over every frame of the
+    shot, grown by ACTION_MARGIN, in plate pixels."""
+    k = (shot["name"], res)
+    if k not in _ACTION:
+        boxes = [motion(t, shot, res)[1] for _i, t in X.frames() if shot_at(t) is shot]
+        boxes = [b for b in boxes if b is not None]
+        x0 = max(int(math.floor(min(b[0] for b in boxes))) - ACTION_MARGIN, 0)
+        y0 = max(int(math.floor(min(b[1] for b in boxes))) - ACTION_MARGIN, 0)
+        x1 = min(int(math.ceil(max(b[2] for b in boxes))) + ACTION_MARGIN, res[0])
+        y1 = min(int(math.ceil(max(b[3] for b in boxes))) + ACTION_MARGIN, res[1])
+        _ACTION[k] = (x0, y0, x1, y1)
+    return _ACTION[k]
+
+
+def rest_time(shot):
+    """The shot's static plate is rendered at its held pose: the start for A, the end for B."""
+    return shot["t0"] if shot["t0"] < 1e-9 else shot["t1"] - 1e-6
+
+
+def seam_weight(win, res):
+    """(h, w, 1) weight of the action window over the plate: 1 inside, a smooth SEAM_W ramp
+    starting SEAM_IN px in from each edge that is not on the frame border."""
+    x0, y0, x1, y1 = win
+
+    def ramp(n, lo_free, hi_free):
+        d = np.arange(n, dtype=np.float64)
+        u = np.ones(n)
+        if not lo_free:
+            u = np.minimum(u, np.clip((d + 0.5 - SEAM_IN) / SEAM_W, 0, 1))
+        if not hi_free:
+            u = np.minimum(u, np.clip((n - d - 0.5 - SEAM_IN) / SEAM_W, 0, 1))
+        return u * u * (3 - 2 * u)
+    wx = ramp(x1 - x0, x0 == 0, x1 == res[0])
+    wy = ramp(y1 - y0, y0 == 0, y1 == res[1])
+    return (wy[:, None] * wx[None, :])[:, :, None]
 
 
 def render_plate(texts, plates_dir, frame):
@@ -513,16 +565,23 @@ def mw_weight(cov):
     return np.clip(2.0 * np.asarray(im, dtype=np.float64) / 255.0, 0.0, 1.0)[:, :, None]
 
 
-def finish_frame(plate_png, dst, mw=None):
-    """Plate (+ motion windows composited through the coverage weight) -> frame."""
-    if mw is None:                          # locked off: the plate is the frame
+def finish_frame(plate_png, dst, action=None, mw=None):
+    """Plate (+ the shot's action window over it, + motion windows composited through the
+    coverage weight) -> frame."""
+    if action is None and mw is None:      # locked off: the plate is the frame
         save_png(Image.open(plate_png).convert("RGB"), dst)
         return
-    win, p_png, c_png = mw
     img = read_lin(plate_png)
-    x0, y0, x1, y1 = win
-    w = mw_weight(np.asarray(Image.open(c_png), dtype=np.float64) / 255.0)
-    img[y0:y1, x0:x1] = img[y0:y1, x0:x1] * (1.0 - w) + read_lin(p_png) * w
+    if action is not None:
+        win, a_png = action
+        x0, y0, x1, y1 = win
+        w = seam_weight(win, (img.shape[1], img.shape[0]))
+        img[y0:y1, x0:x1] = img[y0:y1, x0:x1] * (1.0 - w) + read_lin(a_png) * w
+    if mw is not None:
+        win, p_png, c_png = mw
+        x0, y0, x1, y1 = win
+        w = mw_weight(np.asarray(Image.open(c_png), dtype=np.float64) / 255.0)
+        img[y0:y1, x0:x1] = img[y0:y1, x0:x1] * (1.0 - w) + read_lin(p_png) * w
     save_png(to8(img), dst)
 
 
@@ -824,12 +883,21 @@ def main():
         sel = [fr for fr in sel if fr[0] % n == k]
 
     def frame_jobs(t):
-        texts = plate_jobs(t, res, sub, spp)
-        mw = None if a.animatic else mw_jobs(t, res)
-        key = text_key(texts, "" if mw is None else text_key([x for p in mw[1] for x in p], f"{mw[0]}"))
-        return texts, mw, key
+        """(rest plate texts or None, frame texts, action window or None, motion jobs or None,
+        frame key).  Animatic: full-frame plates, nothing else."""
+        if a.animatic:
+            texts = plate_jobs(t, res, sub, spp)
+            return None, texts, None, None, text_key(texts)
+        s = shot_at(t)
+        win = action_window(s, res)
+        rest = plate_jobs(rest_time(s), res, sub, spp)
+        texts = plate_jobs(t, res, sub, spp, win)
+        mw = mw_jobs(t, res)
+        key = text_key(rest + texts, f"\naction {win} seam {SEAM_IN} {SEAM_W}"
+                       + ("" if mw is None else text_key([x for p in mw[1] for x in p], f"{mw[0]}")))
+        return rest, texts, win, mw, key
 
-    report = os.path.join(kind_dir, "frames.csv")
+    report = os.path.join(kind_dir, f"frames{WORKER}.csv")       # one per worker (--stride)
     if not (a.encode_only or a.bakelite):
         new = not os.path.exists(report)
         with open(report, "a", newline="") as fh:
@@ -839,15 +907,23 @@ def main():
                              "checks_failed", "mw_subs", "mw_seconds", "frame_key"])
             for i, t in sel:
                 dst = os.path.join(frames_dir, f"f{i:04d}.png")
-                texts, mw, key = frame_jobs(t)
+                rest, texts, win, mw, key = frame_jobs(t)
                 if done(dst, key):
                     continue
                 png, pkey, status, dt, bad = render_plate(texts, plates_dir, i)
+                if rest is not None:            # window renders: VIS_OK / CLIP judge only
+                    bad = [c for c in bad if c not in ("VIS_OK", "CLIP")]   # what is inside them
+                    r_png, _rkey, rstatus, rdt, rbad = render_plate(rest, plates_dir, i)
+                    bad += [f"rest:{c}" for c in rbad]
+                    dt += rdt
                 mw_info, mdt = None, 0.0
                 if mw is not None:
                     p_png, c_png, _mkey, mdt = render_motion(mw[0], mw[1], mw_dir, i)
                     mw_info = (mw[0], p_png, c_png)
-                finish_frame(png, dst, mw_info)
+                if rest is None:
+                    finish_frame(png, dst, None, mw_info)
+                else:
+                    finish_frame(r_png, dst, (win, png), mw_info)
                 write_key(dst + ".key", key)
                 wr.writerow([i, f"{t:.4f}", shot_at(t)["name"], len(texts), pkey, status,
                              f"{dt:.1f}", " ".join(bad), 0 if mw is None else len(mw[1]),
@@ -865,7 +941,7 @@ def main():
             bk_prep()
             for i, t in sel:
                 src, dst = os.path.join(frames_dir, f"f{i:04d}.png"), os.path.join(bkf_dir, f"f{i:04d}.png")
-                _texts, _mw, fkey = frame_jobs(t)
+                fkey = frame_jobs(t)[-1]
                 if not done(src, fkey):
                     continue
                 jobs = bk_jobs(t)
@@ -878,7 +954,7 @@ def main():
         src_dir = bkf_dir
 
     def current(i, t):                     # the frame exists and was made from today's scenes
-        fkey = frame_jobs(t)[2]
+        fkey = frame_jobs(t)[-1]
         key = fkey if kind != "final" else bk_key(fkey, bk_jobs(t))
         return done(os.path.join(src_dir, f"f{i:04d}.png"), key)
 
