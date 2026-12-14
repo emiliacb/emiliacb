@@ -12,6 +12,7 @@ AAA = **one source of truth per concern**, every output generated from it, every
 - modeling-with-sculta — geometry, GLB export
 - modeling-realistic-construction — walls, seams, gaps, fasteners; exploded/cutaway variants
 - building-pbr-material-libraries — every material, both tools
+- matching-reference-photos — whenever the asset is a specific real object
 - conditioning-with-hullyeah — only if a game/engine asset is a deliverable
 - rendering-with-jolteon — lookdev and final renders
 - verifying-renders-before-delivery — before any image is sent or committed
@@ -60,9 +61,9 @@ Build only the variants the brief needs — all from one generator, with stable 
 | Build | `build.sh` (`--renders` for slow finals) | everything above |
 
 ## Order of work
-1. **References**: photos, drawings, data sheets. Build a dimension table, and give each row a source or the word "assumed". Ask one line if the object is ambiguous (model, size, variant). If images can't be fetched, don't stall: fill the table from known data and proportions, mark those rows assumed, and list them in the README as the first limitation. Without images, check the silhouette against the numbers you do have: overall length/span/height ratios, sweep and dihedral angles, wheelbase, position of the widest section. Measure them on the GLB and put measured vs. reference in the README.
+1. **References**: photos, drawings, data sheets. Build a dimension table, and give each row a source or the word "assumed". Ask one line if the object is ambiguous (model, size, variant). If the asset is a specific real object (a named aircraft, car, product model), photos are mandatory and the model is checked against them: **REQUIRED SUB-SKILL** matching-reference-photos. Numbers alone (length, span, angles) catch size errors, not shape errors.
 2. **Materials library** first; **generator** at assembled pose, every part named, built as manufactured.
-3. **Previews**: Sculta preview + a Jolteon look; silhouette against the references.
+3. **Previews**: Sculta preview + a Jolteon look; low-res sweep and photo matches (matching-reference-photos) until the silhouette matches.
 4. Variants the brief needs (table above).
 5. **Lookdev** on the shot's set. The rest pose comes from the mesh, not from a guessed z:
    - put the **hero's** lowest points on the set's **top surface**, not on the set's own base;
@@ -77,6 +78,7 @@ Build only the variants the brief needs — all from one generator, with stable 
 - GLB audit: every primitive has a library material; `metallic` ∈ {0,1}.
 - If a game asset: LOD tris, hull count, fit, mass/CoM in the README.
 - Every delivered render viewed in full and in crops.
+- Replica of a real object: photo matches (photo | render | overlay) in the README.
 - README: parts, assumed dimensions, how to rebuild, limitations.
 
 ## Common Mistakes
@@ -84,3 +86,4 @@ Build only the variants the brief needs — all from one generator, with stable 
 - Materials typed inline per part, then patched in the render script.
 - Feeding the detailed showpiece to Hullyeah.
 - Skipping the image-view step because the oracle passed.
+- A replica checked against data-sheet numbers only: right size, generic shape.

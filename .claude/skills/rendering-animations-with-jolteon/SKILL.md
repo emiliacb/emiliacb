@@ -13,7 +13,9 @@ Jolteon renders stills: it has no timeline, shutter or motion blur. A video is *
 ## Plan first
 1. **Choreography** in one source (`explode.py` or `anim.py`): each part's keyframes from the real motion.
    - Disassembly follows the real order: what comes off first moves first, one phase at a time, with an ease in and out.
-   - A threaded part turns and rises together: rise = turns × pitch. A right-hand thread unscrews **counter-clockwise seen from above**. Show at least one full turn.
+   - A threaded part turns and rises together: rise = turns × lead (lead = pitch × number of starts). A right-hand thread unscrews **counter-clockwise seen from above**.
+   - **It turns until the thread is free**: turns = engaged thread length ÷ lead, read from `params.py` (e.g. 12 mm engaged at 2 mm pitch = 6 turns). Only after that does it lift away. Fewer turns with the same rise is a fake: the viewer sees a part sliding off a thread. Speed the turns up if the shot is short; don't cut them.
+   - Assert it in the choreography script: total angle ÷ 360 equals engaged length ÷ lead, and the rise during the turns equals the engaged length.
    - Hold the start and the final exploded pose for ≥ 2 s each.
    - Parts smaller than ~20 px in the wide shot need their own closer shot or a slower camera move.
 2. **Budget**: `frames × sub-renders per frame × seconds per render`. The denoiser adds ~6 s per render whatever the spp. If the total exceeds the time you have, cut frames (fps, duration) or resolution before cutting spp.
@@ -35,14 +37,16 @@ Fades: `-vf "fade=in:0:10,fade=out:st=10.4:d=0.6"`.
 
 ## Verify the video
 You can't watch it: check it.
-1. **Contact sheet** of every Nth frame (`ffmpeg -i out.mp4 -vf "select=not(mod(n\,12)),scale=426:-1,tile=5x6" -frames:v 1 sheet.png`) and view it.
-2. **Frames from the MP4 itself** (`ffmpeg -ss T -i out.mp4 -frames:v 1 f.png`) at the fastest motion, at each cut and at the final pose; view them in full and in crops.
-3. **Encode fidelity**: decode the MP4 and compare with the PNGs; mean PSNR ≥ 40 dB.
-4. **Temporal stability**: held frames bit-identical; a static region changes < 1 level of 255 per frame.
-5. In the reply, state the duration, fps, resolution and what remains imperfect (noise not gated, missing sound, small parts).
+1. **Motion against the mechanism**: for each threaded part, print the angle and height at the first and last frame of its unscrew phase and check turns = engaged length ÷ lead.
+2. **Contact sheet** of every Nth frame (`ffmpeg -i out.mp4 -vf "select=not(mod(n\,12)),scale=426:-1,tile=5x6" -frames:v 1 sheet.png`) and view it.
+3. **Frames from the MP4 itself** (`ffmpeg -ss T -i out.mp4 -frames:v 1 f.png`) at the fastest motion, at each cut and at the final pose; view them in full and in crops.
+4. **Encode fidelity**: decode the MP4 and compare with the PNGs; mean PSNR ≥ 40 dB.
+5. **Temporal stability**: held frames bit-identical; a static region changes < 1 level of 255 per frame.
+6. In the reply, state the duration, fps, resolution and what remains imperfect (noise not gated, missing sound, small parts).
 
 ## Common Mistakes
 - Rendering finals before the animatic shows the order and framing are right.
 - A new seed per frame (boiling grain), or a moving camera at still-frame spp.
+- A screw-off with fewer turns than the thread has.
 - Treating a 264-frame sequence like a still: 192–960 spp per frame is days of CPU.
 - A loop that restarts from frame 0 after an interruption.
