@@ -1,0 +1,55 @@
+---
+name: conditioning-with-hullyeah
+description: Use when turning a Sculta or other multi-part GLB into a game/engine asset with Hullyeah (LODs, convex collision, mass, bakes), when decompose reports high concavity or hundreds of hulls, when computed mass or centre of mass is implausible, when assert grounded/stable fails, or when panels, small parts, anchors or materials disappear after conditioning.
+---
+
+# Conditioning with Hullyeah
+
+## Overview
+Field notes on top of the upstream docs. **Read upstream first:** `~/src/hullyeah/SKILL.md` and `hullyeah spec`. Not installed? `curl -fsSL https://raw.githubusercontent.com/wrong-nebula/sculta/main/docs/agent-setup.md`.
+
+Core rule: **condition a game variant, not the showpiece.** A hollow cutaway or a 400-screw kit gives wrong mass and useless hulls.
+
+## Input: build a game variant
+- From the same generator: `gen_asset.py --game` → solid exterior, no interiors, no screws/sub-centimetre detail.
+- Hullyeah can't delete parts by name — strip screws, internals and panels **in the generator**, not after.
+- Hollow input symptoms: concavity stuck ~0.6 whatever `concavity=` says, hulls ≈ parts, mass/CoM far off (skins weigh only the sheet; one solid internal casing drags the CoM).
+
+## Pipeline that works
+```
+exocet = load("asset_game_in.glb")      # variable name becomes hull names: UCX_exocet_NN
+  | weld(eps=1e-6, preserve_parts=true)   # Sculta GLBs are unwelded per part: weld first
+  | lod(0.5, 0.2)
+  | decompose(max_hulls=24, concavity=0.05, max_verts=64, per_part=false)   # per_part explicit!
+  | physics(mass=670)                     # known mass from the spec sheet, not density
+  | assert watertight
+```
+Run from the output directory (relative paths): `(cd out && hullyeah eval game.hull --glb ../asset_game.glb --png qc.png)`. View the QC PNG.
+
+## Gotchas
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| Panels / internals deleted | `keep_largest`, `prune_small` without `preserve_parts=true` | Pass `preserve_parts=true` or skip them on clean CAD |
+| Cavities filled | `voxel_remesh` on a hollow mesh | Never on the visual mesh |
+| Thin walls fold through each other at LOD2 | Decimating hollow skins | LODs from the solid variant |
+| `assert grounded` / `stable` fails | Asset authored in a store/transport pose (axis horizontal, on lugs) | Drop those asserts for store pose; solve the resting pose separately from the mesh |
+| Mass wrong with `density=` | Mixed materials, hollow parts | `physics(mass=<spec>)`; report CoM and check it's plausible |
+| Sculta label anchors gone | Hullyeah doesn't carry them | Re-derive from part names/bboxes after |
+| Output has one baked material | `bake_maps` merges materials | Bake only for the engine LODs; keep the library-material GLB for renders |
+| Bake capped at 1024² | CPU build | GPU needs `--features gpu`; say so instead of shipping a low-res bake silently |
+| Hundreds of hulls, `max_hulls` ignored | `per_part` defaults to **true when parts > 1** (docs say false) | Always pass `per_part=false` |
+| Hulls miss the mesh by cm | `max_verts=32` too few on long bodies | 64 (PhysX limit 255); measure fit |
+| Raw load says `WT=open`, thousands of boundary edges | Vertices split at UV/normal seams | `weld` first |
+| `assert self_intersections == 0` fails | Fasteners seated in skins (by design) | `assert within_intersections == 0` |
+| `density=` per material gives 1000 kg/m³ for aluminium | Keyword match is `alum`, not `alu` | Use `mass=` |
+| Engine imports 4 overlapping copies | LODs export as root nodes `*_LODn`, not LOD groups; hierarchy and instancing lost | Split LODs per file or regroup on import; strip instanced screws before |
+| `.tscn` has no mass/CoM | Static body only | Hand the physics numbers over separately |
+| Self-intersections at LOD2+ | Decimation | Render-only issue; note it |
+
+## Report in the README
+LOD tri counts, hull count, final concavity, mass, CoM, and which asserts were dropped and why.
+
+## Common Mistakes
+- Feeding the exploded or hollow kit to `decompose`.
+- Treating `assert watertight` as proof of a good asset: also check hull count, concavity and CoM.

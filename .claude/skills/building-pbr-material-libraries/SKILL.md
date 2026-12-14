@@ -1,0 +1,51 @@
+---
+name: building-pbr-material-libraries
+description: Use when assigning materials to a 3D asset that is modelled in one tool and rendered in another (Sculta GLB to Jolteon, or any glTF to a path tracer), when asked that every part have its own PBR material, when parts render grey, black, chrome-like or plastic-like, when copying metallic/roughness values from examples, or when the same colour looks different between the GLB and the render.
+---
+
+# Building PBR Material Libraries
+
+## Overview
+One library file is the **only** place a material is defined. Every output (Sculta `mat()`, Jolteon `mat()`, shader colour literals) is generated from it, and a gate fails the build if any part's material isn't in it.
+
+Core rule: **values come from physics, not from examples.** Upstream doc examples use `metallic=0.9`, `0.7`, `0.35` — don't copy them.
+
+## Physics checks (apply to every entry)
+
+| Property | Rule |
+|---|---|
+| `metallic` | Exactly **0** (paint, primer, plastic, composite, rubber, anodise-dyed or painted metal) or **1** (bare/plated metal). Partial = mixed pixel, never a material |
+| Metal base colour | Measured F0, **linear**: steel 0.56–0.58 · stainless 0.58 · aluminium 0.91–0.92 · gold (1.00, 0.77, 0.34) · copper (0.95, 0.64, 0.54) · cadmium ~0.75 · zinc ~0.66 · chromium 0.55 · titanium 0.54 |
+| Dielectric | IOR ~1.5 (1.45–1.55); albedo sRGB ≥ ~0.03 (coal) and ≤ ~0.9 (fresh snow). Black paint/rubber ≈ 0.04–0.05 sRGB, not 0 |
+| Colour space | Write **sRGB** in the library; convert to **linear** for Jolteon `base=` and shader `rgb()`. For metals, define in linear F0 and convert to sRGB for glTF |
+| Roughness | Name the finish (satin paint 0.4–0.5, gloss 0.2–0.3, machined 0.25–0.35, cast 0.5–0.6); one entry per finish, not per part |
+| Tinted metal (heat tint, olive/yellow chromate) | Still `metallic=1`; tint the F0 and check it against a reference photo. This is the only reason to move off the F0 table |
+| Thin-film `irid` | Only for finishes that really are iridescent (yellow-zinc passivation). Not on heat-tinted steel — it renders violet |
+
+## Library shape
+```python
+LIB = {
+  "paint_white": dict(desc="satin PU topcoat over primer", color=(0.81,0.81,0.78),
+                      metallic=0, rough=0.44, pt=dict(ior=1.5, coat=0.15, edge_wear=0.3, substrate="metal")),
+  "case_steel":  dict(desc="turned steel", color=lin2srgb((0.56,0.57,0.58)),
+                      metallic=1, rough=0.38, pt=dict(aniso=0.3, scratches=0.25)),
+}
+def sculta(name): ...          # -> mat("name", color=sRGB, metallic=0|1, roughness=)  full args, always
+def jolt(part, name, **ctx):   # -> part | mat("lk_part", from="name", base=LINEAR, ..., **LIB[name]["pt"], **ctx)
+def part_materials(glb):       # node -> material; raise if a material isn't in LIB or a part has none
+```
+- `desc` states the real-world material — it's how you check the numbers.
+- `pt` holds what glTF can't carry: coat, aniso, fuzz, finish, wear (`edge_wear`, `substrate`, `cavity`, `dust`...).
+- **Shot context layers on top** (`jolt(part, name, dust=0.4)` for a field shot), never by editing the library entry.
+
+## Gate (run in the build, not by hand)
+1. Parse the GLB: every primitive has a material; every material name ∈ LIB; count parts per material.
+2. Assert each LIB entry: `metallic in (0,1)`; metals' linear base within the F0 table; dielectric albedo in range.
+3. The render script reads materials only through `part_materials` → `jolt`. No literal `base=` in `.jolt` files.
+
+## Common Mistakes
+- Instanced fasteners exporting material-less (material lives on the `inst()` prototype — see modeling-with-sculta).
+- Reusing `mat("name")` bare in Sculta → default grey.
+- Naming a Jolteon override the same as the GLB material → `from=` ambiguous.
+- Darkening a metal's F0 to make it look "aged" or "dirty": age with roughness, cavity, dust and wear instead.
+- Hand-editing the generated lookdev; regenerate instead.
