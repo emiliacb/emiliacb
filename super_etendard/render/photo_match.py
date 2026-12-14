@@ -102,16 +102,19 @@ PHOTOS = {
     # FRONT-RIGHT (starboard) - the only close view of the starboard intake and the nose
     "museum34": dict(file="aatlse_sem_04.jpg", frame="world", fov=None, fov_range=(10.0, 70.0),
                      init=None, hold=("main_wheel_contact_port",),
+                     closer=(("nose_tip", "fin_tip_le"), ("main_wheel_contact_stbd", "main_wheel_contact_port")),
                      pts={"nose_tip": (912, 306), "fin_tip_le": (336, 260), "tp_tip_stbd": (241, 352),
                           "wing_tip_te_stbd": (102, 398), "nose_wheel_contact_stbd": (567, 567),
                           "main_wheel_contact_stbd": (276, 505), "main_wheel_contact_port": (522, 497)}),
     # Dassault Aviation: Super Etendard Modernise landing on a carrier, 3/4 FRONT-RIGHT, long
     # lens, gear and hook down (in flight: no tyre contacts, body frame)
     "landing": dict(file="da_DA00018383_Si.jpg", fov=2.5, init=None,
-                    hold=("fin_tip_le",),
-                    pts={"nose_tip": (1187, 374), "wing_tip_te_port": (36, 620),
-                         "wing_tip_le_stbd": (1417, 545), "tp_tip_port": (350, 437),
-                         "fin_tip_te": (582, 206), "fin_tip_le": (636, 229)}),
+                    hold=("fin_tip_le",), closer=(("nose_tip", "fin_tip_te"), ("wing_tip_te_stbd", "wing_tip_le_port")),
+                    # camera front-RIGHT: the starboard (near) wing and tailplane are on the
+                    # image LEFT, the port wing tip on the right
+                    pts={"nose_tip": (1187, 374), "wing_tip_te_stbd": (36, 620),
+                         "wing_tip_le_port": (1417, 545), "tp_tip_stbd": (350, 437),
+                         "fin_tip_te": (582, 206), "fin_tip_le": (614, 194)}),
 }
 
 
@@ -226,6 +229,15 @@ def solve(ph, W, H):
         f, _, _ = basis(q[3], q[4])
         if np.any((X - q[:3]) @ f <= 0.5):
             continue
+        # depth order known from the photo (which side faces the camera): rejects the
+        # mirror solution a near-orthographic fit cannot tell apart from the right one
+        ok = True
+        for a, b in ph.get("closer", ()):
+            da = (lm_pos(a, frame) - q[:3]) @ f
+            db = (lm_pos(b, frame) - q[:3]) @ f
+            ok &= bool(da < db)
+        if not ok:
+            continue
         s = float(e @ e)
         if best is None or s < best[0]:
             best = (s, q, e)
@@ -252,12 +264,12 @@ def render_aligned(key, ph, q, W, H, scale, lit):
     frame = ph.get("frame", "body")
     f, _, _ = basis(q[3], q[4])
     tgt = np.array(q[:3]) + f * 10.0
-    Ws, Hs = int(W * scale), int(H * scale)
     fov_r = max(q[6], 5.0)        # Jolteon clamps fov to >= 5 deg: render wider, crop
     grow = math.tan(math.radians(fov_r) / 2) / math.tan(math.radians(q[6]) / 2)
+    want = (int(W * scale), int(H * scale))
+    scale = min(scale, 4096 / (W * grow), 4096 / (H * grow))   # Jolteon's 4096 px limit
+    Ws, Hs = int(W * scale), int(H * scale)
     Wr, Hr = int(round(Ws * grow)), int(round(Hs * grow))
-    if max(Wr, Hr) > 4096:
-        raise SystemExit(f"{key}: render {Wr}x{Hr} over Jolteon's 4096 px limit")
     glb = "../out/super_etendard_split.glb" if frame == "world" else "../out/match/level_split.glb"
     tag = "lit" if lit else "model"
     scene = os.path.join(HERE, f"photo_{key}_{tag}.jolt")
@@ -270,7 +282,8 @@ def render_aligned(key, ph, q, W, H, scale, lit):
     if m.size != (Ws, Hs):
         l, t = (m.size[0] - Ws) // 2, (m.size[1] - Hs) // 2
         m = m.crop((l, t, l + Ws, t + Hs))
-    return m.rotate(-q[5], resample=Image.BICUBIC, center=(Ws / 2, Hs / 2))
+    m = m.rotate(-q[5], resample=Image.BICUBIC, center=(Ws / 2, Hs / 2))
+    return m if m.size == want else m.resize(want, Image.LANCZOS)
 
 
 def main():
