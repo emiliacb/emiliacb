@@ -42,6 +42,8 @@ def part_materials(glb):       # node -> material; raise if a material isn't in 
 1. Parse the GLB: every primitive has a material; every material name ∈ LIB; count parts per material.
 2. Assert each LIB entry: `metallic in (0,1)`; metals' linear base within the F0 table; dielectric albedo in range.
 3. The render script reads materials only through `part_materials` → `jolt`. No literal `base=` in `.jolt` files.
+4. `jolt()` rejects any kwarg not in `jolteon spec` (Jolteon silently ignores misspellings).
+5. Tinted metals carry a `ref` (photo) field; warn until it's filled.
 
 ## Common Mistakes
 - Instanced fasteners exporting material-less (material lives on the `inst()` prototype — see modeling-with-sculta).
