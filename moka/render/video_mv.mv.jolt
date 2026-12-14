@@ -28,8 +28,19 @@ g_moka_steel_stainless | mat("lk_steel_stainless", from="moka.steel_stainless", 
 g_moka_nickel_plated = valve_body
 g_moka_nickel_plated | mat("lk_nickel_plated", from="moka.nickel_plated", base=(0.66, 0.61, 0.53), metallic=1, rough=0.2, bevel_mm=0.15)
 
-# --- disassembly pose t=1.04167 s (explode.py)
+# --- disassembly pose t=5.45833 s (explode.py)
 funnel | move(0, 0, 0)
+gasket | rot(0, 0, 1166.993865) | move(0, 0, 0.008104)
+filter_plate | rot(0, 0, 1166.993865) | move(0, 0, 0.008104)
+x_collector = collector__alu_cast_satin + collector__alu_cast_raw + collector__alu_machined
+x_collector | rot(0, 0, 1166.993865) | move(0, 0, 0.008104)
+hinge_pin | rot(0, 0, 1166.993865) | move(0, 0, 0.008104)
+x_lid = lid__alu_cast_satin + lid__alu_cast_raw
+x_lid | rot(0, 0, 1166.993865) | move(0, 0, 0.008104)
+knob | rot(0, 0, 1166.993865) | move(0, 0, 0.008104)
+knob_screw | rot(0, 0, 1166.993865) | move(0, 0, 0.008104)
+handle | rot(0, 0, 1166.993865) | move(0, 0, 0.008104)
+handle_screw | rot(0, 0, 1166.993865) | move(0, 0, 0.008104)
 moka | rot(0, 0, -5) | place(z=0)
 moka_hidden = boiler__alu_machined + boiler__alu_cast_raw + collector__alu_cast_raw + collector__alu_machined + filter_plate + funnel + gasket + handle + handle_screw + hinge_pin + knob_screw + lid__alu_cast_raw + valve_pin
 moka_hidden | hero(false)
@@ -46,6 +57,6 @@ area_light("kick_r", size=(0.8, 0.45), ev=2, temp=5600, pos=(0.62325, 0.4364, 0.
 area_light("card", size=(0.45, 0.25), ev=0.2, temp=5600, pos=(0.0821, -0.2255, 0.002), target=(0, 0, 0.11), spread=120)
 area_light("bg", size=(0.5, 0.5), ev=1.2, temp=3800, pos=(-0.0948, 0.24894, 0.39415), target=(-0.2137, 0.72583, 0.05), spread=60)
 
-# --- camera: shot S1, 50 mm full-frame equivalent
-camera(lens=300.000000, shift=(-0.625000, -0.944444), pos=(0.485, -0.27565, 0.11365), target=(0, 0, 0.07628))
-render(engine="pt", res=(320, 180), spp=256, bounces=8, tone="agx", denoise="atrous", bloom=0.02, ev=-4.2, dark_field=true, seed=42, strict=false)
+# --- camera: shot S3, 135 mm full-frame equivalent f/11.0
+camera(lens=810.000000, shift=(0.250000, -1.388889), pos=(-0.11129, -0.27639, 0.13543), target=(0, 0, 0.06947), fstop=66.000000, focus=0.27417)
+render(engine="pt", res=(320, 180), spp=128, bounces=8, tone="agx", denoise="atrous", bloom=0.02, ev=-4.2, dark_field=true, seed=43, strict=false)

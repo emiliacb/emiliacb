@@ -124,8 +124,11 @@ SHOTS = [
          what="twist: the boiler thread comes out from under the skirt turn by turn; the last turn "
               "slows; the skirt lifts off at 6.9 s",
          why="the reviewer's point: 4 turns of a 2.5 mm thread, shown where they happen",
-         keys=[dict(az=-16.0, el=3.0, dist=0.32, tz=0.0705, f=135.0, N=11.0, focus_off=-0.031),
-               dict(az=-28.0, el=5.0, dist=0.29, tz=0.0755, f=135.0, N=11.0, focus_off=-0.031)],
+         # el 11-14, not eye level: at el 3-5 the turning facets mirror the horizon (dark set,
+         # then the key/rim glints) and the collector strobed at 8 Hz (57 % swing per facet
+         # period); from above they mirror the lit worktop: 14 %, a glint, not a flash
+         keys=[dict(az=-16.0, el=11.0, dist=0.32, tz=0.0670, f=135.0, N=11.0, focus_off=-0.031),
+               dict(az=-28.0, el=14.0, dist=0.29, tz=0.0720, f=135.0, N=11.0, focus_off=-0.031)],
          keep=()),
     dict(name="S4", t0=6.95, t1=8.25, ease=(0.0, 0.5), move="follow cam: crane up with the lift",
          what="lift: the upper half rises 125 mm off the boiler and settles",

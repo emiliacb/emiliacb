@@ -28,21 +28,19 @@ g_moka_steel_stainless | mat("lk_steel_stainless", from="moka.steel_stainless", 
 g_moka_nickel_plated = valve_body
 g_moka_nickel_plated | mat("lk_nickel_plated", from="moka.nickel_plated", base=(0.66, 0.61, 0.53), metallic=1, rough=0.2, bevel_mm=0.15)
 
-# --- disassembly pose t=14.95833 s (explode.py)
-valve_body | move(0, 0.038576, -0.04) | rot(0, 0, 90) | rot(0, 9.124132, 0) | rot(2196, 0, 0) | rot(0, -9.124132, 0) | rot(0, 0, -90) | move(0, -0.038576, 0.04) | move(0, -0.025671, 0.004123)
-valve_pin | move(0, 0.038576, -0.04) | rot(0, 0, 90) | rot(0, 9.124132, 0) | rot(2196, 0, 0) | rot(0, -9.124132, 0) | rot(0, 0, -90) | move(0, -0.038576, 0.04) | move(0, -0.037519, 0.006026)
-funnel | move(0, 0, 0.082)
-gasket | move(0, 0, -0.0388) | move(0, 0, 0.1346)
-filter_plate | move(0, 0, -0.029) | move(0, 0, 0.1346)
+# --- disassembly pose t=6.91667 s (explode.py)
+funnel | move(0, 0, 0)
+gasket | move(0, 0, 0.010147)
+filter_plate | move(0, 0, 0.010147)
 x_collector = collector__alu_cast_satin + collector__alu_cast_raw + collector__alu_machined
-x_collector | move(0, 0, 0.1346)
-hinge_pin | move(0, -0.018, 0) | move(0, 0, 0.1346)
+x_collector | move(0, 0, 0.010147)
+hinge_pin | move(0, 0, 0.010147)
 x_lid = lid__alu_cast_satin + lid__alu_cast_raw
-x_lid | move(0, 0, 0.028) | move(0, 0, 0.1346)
-knob | move(0, 0, 0.022) | move(0, 0, 0.028) | move(0, 0, 0.1346)
-knob_screw | rot(0, 0, -3857.142857) | move(0, 0, -0.014) | move(0, 0, 0.028) | move(0, 0, 0.1346)
-handle | move(-0.022, 0, 0) | move(0, 0, 0.1346)
-handle_screw | move(0, 0, -0.1333) | rot(-3774.741897, 0, 0) | move(0, 0, 0.1333) | move(-0.07734, 0, 0) | move(0, 0, 0.1346)
+x_lid | move(0, 0, 0.010147)
+knob | move(0, 0, 0.010147)
+knob_screw | move(0, 0, 0.010147)
+handle | move(0, 0, 0.010147)
+handle_screw | move(0, 0, 0.010147)
 moka | rot(0, 0, -5) | place(z=0)
 moka_hidden = boiler__alu_machined + boiler__alu_cast_raw + collector__alu_cast_raw + collector__alu_machined + filter_plate + funnel + gasket + handle + handle_screw + hinge_pin + knob_screw + lid__alu_cast_raw + valve_pin
 moka_hidden | hero(false)
@@ -59,6 +57,6 @@ area_light("kick_r", size=(0.8, 0.45), ev=2, temp=5600, pos=(0.62325, 0.4364, 0.
 area_light("card", size=(0.45, 0.25), ev=0.2, temp=5600, pos=(0.0821, -0.2255, 0.002), target=(0, 0, 0.11), spread=120)
 area_light("bg", size=(0.5, 0.5), ev=1.2, temp=3800, pos=(-0.0948, 0.24894, 0.39415), target=(-0.2137, 0.72583, 0.05), spread=60)
 
-# --- camera: shot S8, 50 mm full-frame equivalent
-camera(lens=75, pos=(-0.7983, -0.61309, 0.32644), target=(-0.02, -0.005, 0.17))
+# --- camera: shot S3, 135 mm full-frame equivalent f/11.0
+camera(lens=202.5, pos=(-0.13169, -0.24909, 0.14202), target=(0, 0, 0.07194), fstop=16.5, focus=0.25934)
 render(engine="pt", res=(480, 270), spp=16, bounces=8, tone="agx", denoise="atrous", bloom=0.02, ev=-4.2, dark_field=true, seed=42, strict=true)
