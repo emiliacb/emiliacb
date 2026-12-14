@@ -8,10 +8,10 @@ description: Use when asked for a video, animation, turntable, disassembly ("des
 ## Overview
 Jolteon renders stills: it has no timeline, shutter or motion blur. A video is **one generated `.jolt` per frame**, posed by a script, rendered in a resumable loop, and encoded with ffmpeg. Plan the budget before rendering a single final frame.
 
-**REQUIRED:** directing-product-videos (choreography, shots, animatic feedback), rendering-with-jolteon (scene, materials, lighting) and verifying-renders-before-delivery (still checks; video checks below).
+**REQUIRED:** directing-videos (choreography, shots, animatic feedback), rendering-with-jolteon (scene, materials, lighting) and verifying-renders-before-delivery (still checks; video checks below).
 
 ## Plan first
-Choreography, shot list, animatic and user feedback: **REQUIRED SUB-SKILL** directing-product-videos. Jolteon specifics for those steps:
+Choreography, shot list, animatic and user feedback: **REQUIRED SUB-SKILL** directing-videos. Jolteon specifics for those steps:
 - **Animatic** at 480×270, `pt`, 4 spp, every frame. `engine="fast"` looks CG and misleads.
 - **Budget**: `frames × sub-renders per frame × seconds per render`. The denoiser adds a fixed few seconds per render (3.5–6 s measured) whatever the spp, so N sub-renders pay it N times. Cost also grows with how much of the frame the subject fills: a close-up costs more than a wide shot. Other sessions' `jolteon` processes on the same machine (`pgrep -a jolteon`, `uptime`) can double or triple the time: re-estimate under that load, and don't kill processes you didn't start. If the total exceeds the time you have, cut frames (fps, duration) or resolution before cutting spp.
 
