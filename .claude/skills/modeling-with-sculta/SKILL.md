@@ -26,6 +26,7 @@ Core rule: **eval output is not proof.** It omits instances and materials. Verif
 | Instances absent from eval WT/NM list | `inst()` copies aren't listed | Count nodes in the GLB |
 | Instances export with no material | `inst()` takes the **prototype's** material | Put `mat()` on the prototype; `inst(...) \| mat()` is an error |
 | Part turns default grey | `mat("name")` with no args creates a new grey | Always pass full args — generate them from one function (see building-pbr-material-libraries) |
+| Inner faces of a hollow part come out in the outer paint | A trailing `\| mat()` repaints every face, including those the cutter made | `part \| mat(paint) \| cut(_cutter_with_primer_mat)` — **mat before cut** keeps two materials |
 | GLB lacks normal/roughness maps | glTF export carries PBR **factors** only | Do texture-level detail in the renderer |
 | GRAZING_GAP | Coplanar contact | Sink one part 0.001 mm |
 | PART_INTERSECTION | Fittings sunk to hide seams | Fine on solids; on thin skins they poke through (see modeling-hollow-cutaway-kits) |

@@ -29,10 +29,12 @@ Core rule: **every part must make sense in isolation** — picked up off the tab
 ## Exploded layout
 - Group each part with what it's **attached to** (a wing root fitting on the centre section explodes with the centre, not the motor).
 - Explode along the assembly axis by more than the spigot length; internals in a row beside/below their bay.
+- Rotate each part into place first (e.g. about the body axis), apply the explode offset **last** — otherwise the offset rotates with the part and copies scatter in different directions.
+- Split parts that span several sections (raceways, cable runs, straps) at the joints so each piece explodes with its section.
 - Keep names stable; the assembled and exploded variants come from one generator flag.
 
 ## Interior colour
-Primer/bare inside, paint outside. In Sculta, a material on the **cutting tool** lands on the faces it creates (verify by counting primitives per material in the GLB). In Jolteon any `mat()` override wipes that — branch a shader on the normal instead (see rendering-with-jolteon).
+Primer/bare inside, paint outside. In Sculta, a material on the **cutting tool** lands on the faces it creates — only if the part's own `mat()` comes **before** the `cut()` (a trailing `mat()` repaints everything). Verify by counting primitives per material in the GLB. In Jolteon any `mat()` override wipes that — branch a shader on the normal instead (see rendering-with-jolteon).
 
 ## Downstream impact (plan before building)
 - Game/physics: hollow meshes give wrong mass and concave hulls → solid-exterior variant (see conditioning-with-hullyeah).
