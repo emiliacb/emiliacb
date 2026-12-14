@@ -16,7 +16,7 @@ AAA = **one source of truth per concern**, every output generated from it, every
 - conditioning-with-hullyeah — only if a game/engine asset is a deliverable
 - rendering-with-jolteon — lookdev and final renders
 - verifying-renders-before-delivery — before any image is sent or committed
-- rendering-animations-with-jolteon — only if a video or animation is a deliverable
+- directing-product-videos + rendering-animations-with-jolteon — only if a video or animation is a deliverable
 
 ## Setup (before anything else)
 1. Check all three tools: `for t in sculta hullyeah jolteon; do ls ~/src/$t/target/release/$t; done`.
@@ -47,7 +47,7 @@ Build only the variants the brief needs — all from one generator, with stable 
 | 3D print | assembled, single watertight shell or print-split parts | `sculta eval --strict`, export `.3mf`/`.stl` |
 | Scene ("sobre una mesa", "en el pasto") | separate set generator, same material library | rest pose from the mesh |
 | A pose or contents for one shot (lid open, liquid inside, drawer out) | generator flags (`--open`, `--filled`), same part names | one GLB per pose |
-| Video, animation, turntable, "desarmándose" | posed per frame from the assembled GLB; `--explode T` in the generator for lint | rendering-animations-with-jolteon |
+| Video, animation, turntable, "desarmándose" | posed per frame from the assembled GLB; `--explode T` in the generator for lint | directing-product-videos, rendering-animations-with-jolteon |
 | Checking the inside (no exploded view asked) | `--open` pose or `--cut` half-section | verification renders; deliver them only if useful |
 
 ## Pipeline shape

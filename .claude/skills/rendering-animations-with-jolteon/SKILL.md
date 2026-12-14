@@ -8,19 +8,12 @@ description: Use when asked for a video, animation, turntable, disassembly ("des
 ## Overview
 Jolteon renders stills: it has no timeline, shutter or motion blur. A video is **one generated `.jolt` per frame**, posed by a script, rendered in a resumable loop, and encoded with ffmpeg. Plan the budget before rendering a single final frame.
 
-**REQUIRED:** rendering-with-jolteon (scene, materials, lighting) and verifying-renders-before-delivery (still checks; video checks below).
+**REQUIRED:** directing-product-videos (choreography, shots, animatic feedback), rendering-with-jolteon (scene, materials, lighting) and verifying-renders-before-delivery (still checks; video checks below).
 
 ## Plan first
-1. **Choreography** in one source (`explode.py` or `anim.py`): each part's keyframes from the real motion.
-   - Disassembly follows the real order: what comes off first moves first, one phase at a time, with an ease in and out.
-   - A threaded part turns and rises together: rise = turns × lead (lead = pitch × number of starts). A right-hand thread unscrews **counter-clockwise seen from above**.
-   - **It turns until the thread is free**: turns = engaged thread length ÷ lead, read from `params.py` (e.g. 12 mm engaged at 2 mm pitch = 6 turns). Only after that does it lift away. Fewer turns with the same rise is a fake: the viewer sees a part sliding off a thread. Speed the turns up if the shot is short; don't cut them. Don't stylise the pitch either (for example one turn rising 16 mm): with the real turns, the rise is the real engaged length, and a close-up of the joint makes it readable.
-   - Assert it in the choreography script: total angle ÷ 360 equals engaged length ÷ lead, and the rise during the turns equals the engaged length.
-   - Hold the start and the final exploded pose for ≥ 2 s each. The final pose must show every part's displacement: a part that moved along the line of sight looks still installed, so pick that view's azimuth off its axis.
-   - Parts smaller than ~20 px in the wide shot need their own closer shot or a slower camera move.
-2. **Budget**: `frames × sub-renders per frame × seconds per render`. The denoiser adds a fixed few seconds per render (3.5–6 s measured) whatever the spp, so N sub-renders pay it N times. Cost also grows with how much of the frame the subject fills: a close-up costs more than a wide shot. Other sessions' `jolteon` processes on the same machine (`pgrep -a jolteon`, `uptime`) can double or triple the time: re-estimate under that load, and don't kill processes you didn't start. If the total exceeds the time you have, cut frames (fps, duration) or resolution before cutting spp.
-3. **Animatic** at 480×270, `pt`, 4 spp, every frame: check timing, framing and the order. In a wide shot no part leaves the frame. In a cut-in, only the parts that shot is about must stay inside, and the rest is cropped on purpose. Leave ≥ 0.6 s of wide shot between two cut-ins. `engine="fast"` looks CG and misleads.
-4. **Send the animatic to the user and wait for feedback** on motion and camera before rendering any final frame: encode it to MP4, send it with a contact sheet and a one-line description of each camera move. Finals are hours of CPU; a camera change after them throws all of it away.
+Choreography, shot list, animatic and user feedback: **REQUIRED SUB-SKILL** directing-product-videos. Jolteon specifics for those steps:
+- **Animatic** at 480×270, `pt`, 4 spp, every frame. `engine="fast"` looks CG and misleads.
+- **Budget**: `frames × sub-renders per frame × seconds per render`. The denoiser adds a fixed few seconds per render (3.5–6 s measured) whatever the spp, so N sub-renders pay it N times. Cost also grows with how much of the frame the subject fills: a close-up costs more than a wide shot. Other sessions' `jolteon` processes on the same machine (`pgrep -a jolteon`, `uptime`) can double or triple the time: re-estimate under that load, and don't kill processes you didn't start. If the total exceeds the time you have, cut frames (fps, duration) or resolution before cutting spp.
 
 ## Rendering the frames
 - **Pose on the assembled GLB** with `move`/`rot` in each frame's `.jolt`. Don't export a GLB per frame. `rot(x,y,z)` is degrees, `Rz·Ry·Rx`, about the **world origin**, applied after the part's current transform. Rotate about a pivot `p` with `move(-p) | rot(...) | move(p)`. There is no hierarchy: compose parent and child poses yourself. GLB coordinates map to Jolteon as (x, −z, y). Lint a sample of poses (e.g. 10) in Sculta with the generator's `--explode T` flag.
