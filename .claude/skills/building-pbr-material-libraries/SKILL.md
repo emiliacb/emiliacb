@@ -19,7 +19,7 @@ Core rule: **values come from physics, not from examples.** Upstream doc example
 | Dielectric | IOR ~1.5 (1.45–1.55); albedo sRGB ≥ ~0.03 (coal) and ≤ ~0.9 (fresh snow). Black paint/rubber ≈ 0.04–0.05 sRGB, not 0 |
 | Colour space | Write **sRGB** in the library; convert to **linear** for Jolteon `base=` and shader `rgb()`. For metals, define in linear F0 and convert to sRGB for glTF |
 | Roughness | Name the finish (satin paint 0.4–0.5, gloss 0.2–0.3, machined 0.25–0.35, cast 0.5–0.6); one entry per finish, not per part |
-| Tinted metal (heat tint, olive/yellow chromate) | Still `metallic=1`; tint the F0 and check it against a reference photo. This is the only reason to move off the F0 table |
+| Tinted metal (heat tint) / conversion film (olive or yellow chromate, dyed anodise) | Either a metal with tinted F0, or a dielectric film colour over metal (`substrate="metal"`). Choose one, say why in `desc`, add a `ref` photo. These are the only reasons to leave the F0 table |
 | Thin-film `irid` | Only for finishes that really are iridescent (yellow-zinc passivation). Not on heat-tinted steel — it renders violet |
 
 ## Library shape
@@ -39,7 +39,7 @@ def part_materials(glb):       # node -> material; raise if a material isn't in 
 - **Shot context layers on top** (`jolt(part, name, dust=0.4)` for a field shot), never by editing the library entry.
 
 ## Gate (run in the build, not by hand)
-1. Parse the GLB: every primitive has a material; every material name ∈ LIB; count parts per material.
+1. Parse the GLB: every primitive has a material; every material name ∈ LIB; count parts per material. Allow a per-part material set (hollow parts carry paint + primer) instead of "one material per part".
 2. Assert each LIB entry: `metallic in (0,1)`; metals' linear base within the F0 table; dielectric albedo in range.
 3. The render script reads materials only through `part_materials` → `jolt`. No literal `base=` in `.jolt` files.
 4. `jolt()` rejects any kwarg not in `jolteon spec` (Jolteon silently ignores misspellings).

@@ -41,5 +41,6 @@ Also: `inspect` doesn't list materials or bounds — read the GLB JSON. GLB extr
 
 ## Common Mistakes
 - Applying one `mat` to a hollow section and losing the inside colour.
+- A radius-based "inside" test also catches the external face of end closures/bulkheads — gate those by normal direction too, and check a crop.
 - Shader constants (axis height, radius) hard-coded instead of emitted from the same numbers as the placement.
 - "Left/right" ambiguity: state whether it's viewer's left or the object's port side.
