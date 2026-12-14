@@ -58,5 +58,5 @@ area_light("card", size=(0.45, 0.25), ev=0.2, temp=5600, pos=(0.0821, -0.2255, 0
 area_light("bg", size=(0.5, 0.5), ev=1.2, temp=3800, pos=(-0.0948, 0.24894, 0.39415), target=(-0.2137, 0.72583, 0.05), spread=60)
 
 # --- camera: shot S3, 135 mm full-frame equivalent f/11.0
-camera(lens=810.000000, shift=(0.250000, -1.388889), pos=(-0.11129, -0.27639, 0.13543), target=(0, 0, 0.06947), fstop=66.000000, focus=0.27417)
+camera(lens=810.000000, shift=(1.500000, 1.500000), pos=(-0.11129, -0.27639, 0.13543), target=(0, 0, 0.06947), fstop=66.000000, focus=0.27417)
 render(engine="pt", res=(320, 180), spp=128, bounces=8, tone="agx", denoise="atrous", bloom=0.02, ev=-4.2, dark_field=true, seed=43, strict=false)

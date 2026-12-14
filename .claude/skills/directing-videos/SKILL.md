@@ -44,7 +44,7 @@ Use several of these per video, each one motivated by the action:
 - **Dolly zoom** once, at the most dramatic moment, if at all.
 
 ### Lenses
-- Change the focal length between shots, not only the distance:
+- Change the focal length between shots, not only the distance (focal lengths are full-frame equivalents, 36 mm sensor width):
   - **wide (18–28 mm)** close to the object for energy and strong perspective;
   - **normal (35–50 mm)** for the overview;
   - **long (85–135 mm)** for compressed, elegant shots;
@@ -75,12 +75,15 @@ Use several of these per video, each one motivated by the action:
 - **Anything that matters and is smaller than ~20 px** in a wide shot gets a close shot or a follow cam.
 - **Framing:** in a wide shot nothing leaves the frame. In a close shot only what the shot is about must stay inside.
 - **Final state:** it must show what changed. A part that moved along the line of sight looks still installed, so pick that view's angle off its axis.
-- **Fill the frame:** a tall subject (an exploded stack, a tower, a standing figure) fills ~20 % of a 16:9 frame. Choose the aspect (16:9, 1:1, 9:16), or tilt and track the camera, so the subject reads.
+- **Fill the frame:** a tall subject (an exploded stack, a tower, a standing figure) fills ~20 % of a 16:9 frame. Choose the aspect (16:9, 1:1, 9:16) if the user hasn't fixed one, or frame and track the camera, so the subject reads.
+- **Fit the rules to the duration:** in a short video, scale holds and shot lengths down together, overlap phases where the real mechanics allow, or ask for more time. Say which rule you bent.
 - **Pacing:** commercial and trailer shots usually last 1–3 s; a calm walkthrough can hold 4–8 s. Hold longer only on the reveal and the final pose.
 - **Lighting from every angle:** check each shot's angle in the animatic.
   - A flat polished face swings from bright to black as it turns, and reads as a flash.
   - A dark surface can go black from the reverse angle.
-  - Fix these with lights or angles, not in post.
+  - Detect a flash by measuring the mean brightness of the subject per frame: a swing of more than ~20 % at the facet rate is a strobe.
+  - Fix these with lights or angles, not in post. Raising or lowering the camera a few degrees changes what flat faces reflect and often removes the strobe.
+  - A 4-spp animatic darkens dark surfaces: judge exposure on a few frames rendered at final spp.
 - **Cost:** a moving camera needs several times the samples per frame to stop the grain boiling (see the renderer's skill). Budget it, and cut the duration or resolution before you cut the camera work. Say the cost of each move in the shot list.
 
 ## 3. Animatic and feedback (mandatory)
