@@ -107,7 +107,7 @@ PHOTOS = {
                           "main_wheel_contact_stbd": (276, 505), "main_wheel_contact_port": (522, 497)}),
     # Dassault Aviation: Super Etendard Modernise landing on a carrier, 3/4 FRONT-RIGHT, long
     # lens, gear and hook down (in flight: no tyre contacts, body frame)
-    "landing": dict(file="da_DA00018383_Si.jpg", fov=None, fov_range=(1.0, 30.0), init=None,
+    "landing": dict(file="da_DA00018383_Si.jpg", fov=2.5, init=None,
                     hold=("fin_tip_le",),
                     pts={"nose_tip": (1187, 374), "wing_tip_te_port": (36, 620),
                          "wing_tip_le_stbd": (1417, 545), "tp_tip_port": (350, 437),
