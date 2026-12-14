@@ -63,6 +63,7 @@ Core rule: **eval output is not proof.** It omits instances and materials. Verif
 | THIN_WALL | Intentional skins (filter plates, sheet metal, backdrops) | No allowlist exists: accept if thickness is deliberate, and list each accepted part and its thickness in the README |
 | FLOATING_SHELL (with WT=ok, genus 1) | A cut broke through and left a loose shell | Never accept: fix the cutter profile |
 | FLOATING_SHELL on a part that is meant to be several pieces (left + right, a pair of pylons) | One part holds disjoint solids | Emit one named part per piece (`pylon_l`, `pylon_r`) |
+| After changing outer sections (loft, fuselage, shell), a cockpit tub, gun port or other inner cut pokes through the skin or ends up buried inside it; `lint` says nothing | Inner cuts are positioned from old dimensions, not from the new surface | Derive inner cuts from the same section function as the skin. After any section change, look at a `--cut` section and a close render of each cut |
 
 ## Structure that scales
 - **One parametric generator** (Python emitting `.sculta`) with flags (`--exploded`, `--game`), not one hand-written file per part. Variants then share dimensions and names.

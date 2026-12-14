@@ -66,6 +66,7 @@ Core rule: **`strict=PASS` checks exposure, clipping, noise and visibility — n
 | No fisheye lens | — | Distort in post |
 | A posed part ends up somewhere else | `rot(x,y,z)` is degrees, `Rz·Ry·Rx`, about the **world origin**, applied after the current transform; there is no node hierarchy; GLBs load Y-up→Z-up, a GLB point (x,y,z) lands at (x, −z, y) | Rotate about a pivot `p` with `move(-p) \| rot(...) \| move(p)`; compose parent and child transforms yourself |
 | Wide shot costs as much as a close-up of the hero | spp is spent on the whole frame | `focus(parts="a,b", context_spp=4)` (pt only) gives full spp only where paths touch those parts; it changes the surrounding pixels, so don't use it for window composites |
+| A decal (number, letters) is stretched or bent | Decals are projected: on a strongly curved area or across a transition between surfaces the projection stretches | Place it on the flattest area of the same location, check it in a crop at final resolution, or split it into pieces that each sit on one surface |
 
 Also: `inspect` doesn't list materials or bounds — read the GLB JSON. GLB extras may claim `mm`; Sculta GLBs are metres.
 

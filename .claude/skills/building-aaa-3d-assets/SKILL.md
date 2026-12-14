@@ -67,7 +67,8 @@ Build only the variants the brief needs — all from one generator, with stable 
 4. Variants the brief needs (table above).
 5. **Lookdev** on the shot's set. The rest pose comes from the mesh, not from a guessed z:
    - put the **hero's** lowest points on the set's **top surface**, not on the set's own base;
-   - assert it numerically from the GLBs, with the hero's minimum z within 0.5 mm of the top's z. GLBs are Y-up: "z" here is the GLB's Y, with each node's full transform applied. A built-in Jolteon set has no GLB: `studio_cyclorama`'s floor is z=0.
+   - assert it numerically from the GLBs, with the hero's minimum z within 0.5 mm of the top's z.
+   - An object that rests at an attitude (an aircraft sitting nose-up on its gear, a tilted tool) is posed as one global rotation about its contact points. Decals and shader masks are then placed in the **body frame** and transformed with it. Keep a level variant for photo matches and skip the contact check for it. GLBs are Y-up: "z" here is the GLB's Y, with each node's full transform applied. A built-in Jolteon set has no GLB: `studio_cyclorama`'s floor is z=0.
 
    For lighting metal and glass, see rendering-with-jolteon.
 6. **Finals** with strict on. First render each final shot once at lookdev resolution with the **final spp** and strict on (the 480 px probe above; low spp always fails NOISE_OK): a strict FAIL at full size costs the whole render and writes no PNG. Then view each final in full and in crops against the brief.

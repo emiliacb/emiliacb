@@ -18,7 +18,9 @@ A replica is only as right as the photos it was checked against. Numbers from a 
   - `generator=categorymembers` on the object's category avoids the search backend when search is busy.
 - Other sources: the Wikipedia article's `/api/rest_v1/page/media-list/<title>`, museum, manufacturer and air-force/navy pages, and three-view drawings.
 - Save each image in `refs/` with its URL and licence in `refs/SOURCES.md`.
-- **If no photo can be fetched after retrying for a while, stop and tell the user** and ask them for photos. Don't deliver a replica checked only against numbers as if it matched.
+- A rate limit can last the whole session. If the first downloads fail, **ask the user for photos right away** and keep trying other sources while you wait.
+- **If no photo can be fetched, stop and tell the user**, and ask them for photos. Don't deliver a replica checked only against numbers as if it matched; this overrides any "don't stall" advice.
+- If a category is missing (no rear or top photo), say so in `SOURCES.md` and the README, use the three-view for it, and ask the user.
 
 ## 2. Feature list before modelling
 From the photos, write `refs/FEATURES.md`: the features that make this object *this one* and not a look-alike. For each feature, give where it is, what shape it has and how big it is relative to a known length. Look at each photo for:
@@ -27,19 +29,21 @@ From the photos, write `refs/FEATURES.md`: the features that make this object *t
 - where things start and end along the length;
 - the bumps, fairings, antennas, probes and markings that show in more than one photo.
 
-Each feature must be traceable to a photo.
+Each feature must be traceable to a photo. Include the **paint scheme and markings** of the exact airframe or unit: colours of every surface (underside too), numbers, insignia and where they sit. Don't invent markings.
 
 ## 3. Low-res sweep of the model
 Render the GLB at ~480 px, 16 spp with even light, from a ring of views:
 - 8 azimuths at a low and a high elevation;
 - straight side, front, rear, top and bottom.
 
-For straight views use a narrow lens from far away (`fov=5`, near-orthographic; Jolteon has no orthographic camera). Tile them into one sheet, view it next to the matching photos and list every difference you see.
+For straight views use a narrow lens from far away (near-orthographic; Jolteon has no orthographic camera). `fov=` is clamped silently at 5°: for narrower views (telephoto photos often need 2–4°) set `lens=` in mm, which is not clamped. Tile them into one sheet, view it next to the matching photos and list every difference you see.
 
 ## 4. Match specific photos
 For each key photo (at least the side, the top or a three-view, and two 3/4 views), reproduce its camera:
-1. Estimate the photo's lens: a telephoto shot (flat perspective, distant subject) needs a small `fov`; a close wide shot needs a large one.
-2. Aim with `pos/target` and iterate until **3 or more landmarks** line up with the photo: tips, wheel centres, a canopy frame, a corner. Use the same aspect and crop as the photo.
+1. Estimate the photo's lens and **fix it**: a telephoto shot (flat perspective, distant subject) needs a narrow lens, a close wide shot a wide one. Lens and distance trade off against each other, so solving for both at once drifts.
+2. **Solve the camera, don't iterate by hand.** Mark **6 or more landmarks** on the photo, spread in depth: tips, wheel centres, a canopy frame, a corner. Project the same 3D points from the GLB and fit `pos/target` by least squares (Gauss–Newton or Levenberg–Marquardt in numpy). Hold 1–2 landmarks out as a check. Use the same aspect and crop as the photo.
+   - Report the fit as RMS residual in px and in % of the object's length.
+   - Jolteon's camera has no roll: render wider, then rotate and crop in post to match a tilted photo.
 3. Compare **side by side and as an overlay**. Open the result and crop the differences:
    ```bash
    python3 -c "from PIL import Image; a=Image.open('refs/side.jpg').convert('RGB'); b=Image.open('match/side.png').convert('RGB').resize(a.size); Image.blend(a,b,0.5).save('match/side_overlay.png')"
@@ -47,9 +51,12 @@ For each key photo (at least the side, the top or a three-view, and two 3/4 view
 4. Once the landmarks used to place the camera line up, **every remaining difference is a geometry error**. Fix the model, not the camera: don't move the camera per feature to hide a mismatch.
 5. Write each mismatch as a measurement, for example "nose tip 3 % of length ahead of the photo" or "intake lip 40 px lower", then fix it and re-render the same match.
 
+## When references disagree
+Photos of the exact variant beat drawings: three-views are often redrawn, low-resolution and inconsistent between their own views. Where they disagree, measure both, choose one and write the choice and the size of the difference in the README.
+
 ## 5. Done when
 - Every feature in `FEATURES.md` is present and passes in at least one matched photo.
-- The overlays show no silhouette difference larger than ~2 % of the object's length.
+- The overlays show no silhouette difference larger than ~2 % of the object's length: measure it as landmark RMS (fit and held-out) and by looking at the outline overlay, per photo.
 - The README shows each match as photo | render | overlay, with the remaining differences listed honestly.
 
 ## Common Mistakes
@@ -57,5 +64,6 @@ For each key photo (at least the side, the top or a three-view, and two 3/4 view
 - Modelling from memory of "what this kind of object looks like": you get the generic one.
 - Giving up on photos after one rate-limit error.
 - Matching a sister model or a different version than the one asked for.
+- Invented paint or markings, or a light underside when the photos show it dark.
 - Moving the camera until each part lines up on its own: the overlay then proves nothing.
 - Comparing at a different lens: perspective changes proportions as much as a geometry error does.
