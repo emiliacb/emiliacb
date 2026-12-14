@@ -5,6 +5,9 @@ every material comes from materials.py.
   gen_moka.py                       assembled, lid closed   (default)
   gen_moka.py --lid 62              lid open 62 degrees about the hinge pin (a pose, not a new model)
   gen_moka.py --cutaway             y>0 half removed, cut faces painted 'section_cut' (verification only)
+  gen_moka.py --explode T           every part posed as in the disassembly video at motion-clock time T seconds, seen
+                                    from the collector at rest (explode.py is the single choreography source; used to
+                                    lint intermediate poses: clearances do not depend on the frame)
   gen_moka.py --only boiler,valve   emit just those parts (debug)
 
 Frames: pot axis = Z through the origin, z=0 is the base.  Handle on the +X flat, spout on -X,
@@ -14,6 +17,7 @@ import argparse
 import math
 import sys
 
+import explode as EX
 import materials as M
 import params as P
 from scl import (C8, Script, cylz, n, pts2, pts3, rev, rev8, smooth_path, v3)
@@ -21,6 +25,7 @@ from scl import (C8, Script, cylz, n, pts2, pts3, rev, rev8, smooth_path, v3)
 S = Script()
 CUTAWAY = False
 LID_DEG = 0.0
+EXPLODE = None          # motion-clock time (s) of an intermediate disassembly pose, or None for the assembled pot
 TILT_B = math.degrees(math.atan(-(P.B_A_TOP - P.B_A_BOT) / P.B_Z_TOP))          # boiler facet lean (inward going up)
 TILT_C = math.degrees(math.atan((P.C_A_TOP - P.C_A_BOT) / (P.C_Z_TOP - P.C_Z_BOT)))  # collector facet lean (outward going up)
 AL, AI = "alu_polished", "alu_cast_raw"
@@ -43,10 +48,25 @@ def lid_pose(expr):
             f" | move({n(P.HINGE_X)}, 0, {n(P.HINGE_Z)})")
 
 
+def pose_ops(name):
+    """explode.py's ops for a part at time EXPLODE, in Sculta syntax (mm), seen from the collector at rest (see
+    explode.chains_in_collector_frame: Sculta refuses a rigid transform on the collector mesh)."""
+    if EXPLODE is None:
+        return ""
+    out = ""
+    for kind, v in EX.chains_in_collector_frame(EX.state(EXPLODE)).get(name, []):
+        if kind == "move":
+            v = tuple(c * 1000.0 for c in v)
+        if max(abs(c) for c in v) < 1e-9:
+            continue
+        out += f" | {kind}({', '.join(n(c) for c in v)})"
+    return out
+
+
 def emit(name, expr):
     if CUTAWAY:
         expr += "\n  | cut(_halfspace)"
-    S.part(name, expr)
+    S.part(name, expr + pose_ops(name))
 
 
 # =============================================================================== boiler
@@ -306,14 +326,17 @@ BUILDERS = [("boiler", boiler), ("valve", valve), ("funnel", funnel), ("filter_p
 
 
 def main():
-    global CUTAWAY, LID_DEG
+    global CUTAWAY, LID_DEG, EXPLODE
     ap = argparse.ArgumentParser()
     ap.add_argument("--lid", type=float, default=0.0)
+    ap.add_argument("--explode", type=float, default=None, help="disassembly pose at motion-clock time T (s), see explode.py")
     ap.add_argument("--cutaway", action="store_true")
     ap.add_argument("--only", default="")
     ap.add_argument("--out", default="-")
     args = ap.parse_args()
-    CUTAWAY, LID_DEG = args.cutaway, args.lid
+    CUTAWAY, LID_DEG, EXPLODE = args.cutaway, args.lid, args.explode
+    if EXPLODE is not None and (CUTAWAY or LID_DEG):
+        sys.exit("--explode replaces --lid / --cutaway")
     only = set(filter(None, args.only.split(",")))
     if CUTAWAY:
         S.helper("_halfspace", f"box(400, 200, 400, at=(0, 100, 100)) | {mats('section_cut')}")

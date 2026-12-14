@@ -3,7 +3,8 @@
 #   ./build.sh              generate -> sculta eval --strict -> lint -> GLB material gate
 #   ./build.sh --renders    ... and then every final shot (slow: minutes per image)
 #   ./build.sh --previews   ... and the cheap lookdev set instead (960x600, 24 spp)
-#   ./build.sh --video      ... and the disassembly video (frames are resumable; ~2-3 h on 4 shared cores) -> renders/disassembly.mp4
+#   ./build.sh --video      ... and the disassembly video: pose lint, final frames (resumable; ~2 h on 4 cores), encode, verify
+#                           -> renders/disassembly.mp4  (animatic first: python3 render/make_video.py --anim)
 # Needs: sculta 0.4.6, jolteon (both in ~/.cargo/bin), python3 + numpy + Pillow.
 set -euo pipefail
 cd "$(dirname "$0")"
@@ -52,8 +53,37 @@ if [[ "${1:-}" == "--renders" || "${1:-}" == "--previews" ]]; then
   python3 render/make_shot.py "${1}"
 fi
 if [[ "${1:-}" == "--video" ]]; then
-  echo "== 5. disassembly video: 204 frames at 1280x720 (skips frames already in out/video/frames), then grade + ffmpeg"
-  python3 render/make_video.py --render --res 1280x720 --spp 48 --focus 12
+  echo "== 5a. pose lint: 15 poses of the choreography (explode.py) through Sculta; the collector stays at rest and every"
+  echo "       other part takes the inverse of its motion (Sculta refuses a rigid transform on the collector mesh)"
+  mkdir -p out/pose
+  for T in 0 0.8 1.6 2.5 3.4 4.3 5.2 6.1 7.0 8.4 9.8 10.6 12.0 14.5 15.45; do
+    tag=$(printf "%05.2f" "$T" | tr -d .)
+    python3 gen_moka.py --explode "$T" --out "out/pose/p$tag.sculta"
+    sculta eval --scene --strict --unit mm --out "out/pose/p$tag.glb" "out/pose/p$tag.sculta" > "out/pose/p$tag.eval.txt"
+    sculta lint --unit mm --json "out/pose/p$tag.sculta" > "out/pose/p$tag.lint.json" || true
+  done
+  python3 - <<'PY'
+import glob, json
+base = json.load(open("out/lint_moka.json"))
+bf = {f["part"] for f in base["findings"]}
+worst = 0
+for p in sorted(glob.glob("out/pose/p*.lint.json")):
+    new = {f["part"] for f in json.load(open(p))["findings"]} - bf
+    worst += len(new)
+    if new:
+        print("   NEW interpenetration in", p, sorted(new))
+print(f"   {len(glob.glob('out/pose/p*.lint.json'))} poses linted, {worst} interpenetrations beyond the assembled model's 6 press fits")
+PY
+  echo "== 5b. disassembly video (every step is resumable; ~2 h on 4 cores): final frames, held frames, grade + ffmpeg, check"
+  python3 render/make_video.py --plan | tail -n 4
+  mkdir -p out/video
+  [[ -f out/video/frames.csv ]] || python3 -c "import csv,sys; sys.path[:0]=['render','.']; import make_video as m; csv.writer(open('out/video/frames.csv','w',newline='')).writerow(m.CSV_FIELDS)"
+  common=(--render --res 1280x720 --spp 48 --focus 12 --hold-spp 384 --every 2)
+  python3 render/make_video.py "${common[@]}" --from 0 > out/video/render_w0.log 2>&1 &   # two workers: one hides the other's serial phases
+  python3 render/make_video.py "${common[@]}" --from 1 > out/video/render_w1.log 2>&1 &
+  wait
+  python3 render/make_video.py --fill-holds
   python3 render/make_video.py --encode
+  python3 render/make_video.py --verify renders/disassembly.mp4
 fi
 echo "done."

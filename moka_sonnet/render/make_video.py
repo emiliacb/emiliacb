@@ -1,21 +1,24 @@
 #!/usr/bin/env python3
-"""Disassembly video of the moka pot: timeline -> per-frame .jolt -> jolteon (pt) -> motion blur -> ffmpeg.
+"""Disassembly video of the moka pot: choreography (explode.py) -> per-frame .jolt -> jolteon (pt) -> motion blur ->
+grade -> ffmpeg.
 
-Jolteon has no animation command, so every frame is its own still: this script owns the timeline (poses of
-every GLB node as a function of time), the camera path (auto-framed from the posed bounding boxes, smoothed),
-emits one .jolt per frame (materials only through materials.py), renders K sub-frames per frame for motion
-blur and encodes the PNG sequence with ffmpeg.
+Jolteon has no animation command, so every frame is its own still: explode.py owns the poses of every GLB node as a
+function of time, this script owns the camera (a slow auto-framed orbit plus three close-up cut-ins for the small
+parts), emits one .jolt per frame (materials only through materials.py), renders K sub-frames per frame for motion blur
+(averaged in linear light), logs every strict check per frame, and encodes the PNG sequence with ffmpeg.
 
-  make_video.py --plan                              timeline, exploded layout, camera table, framing check
+  make_video.py --plan                              timeline, exploded layout, shots, framing check, sub-frame counts
   make_video.py --frame N [--res WxH] [--spp S]     render output frame N (-> out/video/test/)
-  make_video.py --anim [--res WxH] [--spp S] [--every N]   low-cost animatic -> out/video/anim/
-  make_video.py --render [--from A] [--to B]        final frames -> out/video/frames/f%04d.png (skips existing)
-  make_video.py --encode [--out FRAMES_DIR] [--video X.mp4] [--crf N]   grade (numpy) + ffmpeg -> renders/disassembly.mp4
+  make_video.py --anim [--every N --from A]         animatic: 480x270, pt, 4 spp, every frame -> out/video/anim/
+  make_video.py --render [--from A] [--to B]        final frames -> out/video/frames/f%04d.png (resumable) + frames.csv
+  make_video.py --sheet DIR OUT [--every N]         contact sheet of every Nth PNG in DIR
+  make_video.py --encode [--out FRAMES_DIR] [--video X.mp4] [--crf N]   grade + ffmpeg -> renders/disassembly.mp4
+  make_video.py --verify X.mp4                      decode the mp4: PSNR vs the graded frames, temporal stability
 Everything runs from out/video (absolute paths inside the .jolt).
 """
 import argparse
+import csv
 import glob
-import json
 import math
 import os
 import re
@@ -30,9 +33,11 @@ ROOT = os.path.dirname(HERE)
 sys.path.insert(0, ROOT)
 sys.path.insert(0, HERE)
 
+import explode as E            # noqa: E402
 import make_env as ENV         # noqa: E402
 import materials as M          # noqa: E402
 import params as P             # noqa: E402
+from explode import HOLD0, T, chain_matrix, chains, clamp01, seg, smooth, smoother, state   # noqa: E402
 
 OUT = os.path.join(ROOT, "out")
 VID = os.path.join(OUT, "video")
@@ -41,55 +46,71 @@ GLB = os.path.join(OUT, "moka.glb")
 n = M._n
 
 FPS = 24
+NFRAMES = int(round(E.DURATION * FPS))
 FOV_V = 20.0                       # vertical field of view (deg), constant: a long lens compresses the stack
 ASPECT = 16 / 9
-MARGIN = 0.085                     # free border around the posed assembly (fraction of the half-frame)
+MARGIN = 0.085                     # free border around the posed assembly in the wide shot (fraction of the half-frame)
 SHUTTER = 0.5                      # shutter angle 180 deg: exposure = half a frame interval
-MIN_SUB_SPP = 20                   # a sub-frame never gets fewer samples than this (atrous needs something to work with)
+MIN_SUB_SPP = 12                   # a sub-frame never gets fewer samples than this (the denoiser darkens dark surfaces below ~8)
 SUB_PX = 4.0                       # max distance (px) between neighbouring sub-frame exposures of the fastest corner
 KMAX = 8                           # max sub-frames per output frame
-CTX_MIN = 12                       # floor of the focus() context spp of a sub-frame (see render_frame)
-
-# ----------------------------------------------------------------------------- math helpers
-def clamp01(x):
-    return min(1.0, max(0.0, x))
+CTX_MIN = 8                        # floor of the focus() context spp of a sub-frame (see render_frame)
+HIDDEN = ("funnel", "filter_plate", "gasket", "handle_rivet", "rivet_0", "rivet_1", "hinge_pin", "valve",
+          "lid_screw", "bracket", "handle")    # hero(false): hidden or tiny at some point of the film (strict VIS_OK)
 
 
-def smoother(u):
-    u = clamp01(u)
-    return u * u * u * (u * (6 * u - 15) + 10)
+def tm_of(f):
+    """Motion-clock time (explode.py) of output frame f: the film starts HOLD0 seconds before the first move."""
+    return f / FPS - HOLD0
 
 
-def smooth(u):
-    u = clamp01(u)
-    return u * u * (3 - 2 * u)
+F_END = int(math.ceil((E.END + HOLD0) * FPS - 1e-9))      # first frame of the closing hold (all moves done, no cut-in)
 
 
-def out_back(u, c=0.9):
-    u = clamp01(u)
-    return 1 + (c + 1) * (u - 1) ** 3 + c * (u - 1) ** 2
+def hold_key(f):
+    """The frame that is actually rendered for output frame f.  While nothing moves and the camera is at rest (the opening
+    hold, the closing hold, and the seconds of a cut-in before and after its action) the pictures are identical, so they
+    share ONE render (bit-identical by construction).  Everything else renders itself."""
+    tm = tm_of(f)
+    if tm <= 1e-9:
+        return 0
+    sh = shot_at(tm)
+    if tm >= E.END - 1e-9 and sh is None:
+        return F_END
+    if sh is not None:                         # a cut-in rests (camera and part) before and after its action
+        if tm <= sh["act"][0] + 1e-9:
+            return int(math.ceil((sh["t"][0] + HOLD0) * FPS - 1e-9))
+        if tm >= sh["act"][1] - 1e-9:
+            return int(math.ceil((sh["act"][1] + HOLD0) * FPS - 1e-9))
+    return f
 
 
-def seg(t, t0, t1):
-    return clamp01((t - t0) / (t1 - t0))
-
-
-def mat_t(d):
-    m = np.eye(4)
-    m[:3, 3] = d
-    return m
-
-
-def mat_r(rx, ry, rz):
-    """Same convention as Jolteon Mat4::from_euler_deg: Rz * Ry * Rx (degrees)."""
-    a, b, c = (math.radians(v) for v in (rx, ry, rz))
-    ca, sa, cb, sb, cc, sc = math.cos(a), math.sin(a), math.cos(b), math.sin(b), math.cos(c), math.sin(c)
-    rx_ = np.array([[1, 0, 0], [0, ca, -sa], [0, sa, ca]])
-    ry_ = np.array([[cb, 0, sb], [0, 1, 0], [-sb, 0, cb]])
-    rz_ = np.array([[cc, -sc, 0], [sc, cc, 0], [0, 0, 1]])
-    m = np.eye(4)
-    m[:3, :3] = rz_ @ ry_ @ rx_
-    return m
+def fill_holds(outdir, tag="f", csv_path=None):
+    """Copy the held render to every frame that shares it (atomic copies).  Returns the number of copies made."""
+    import shutil
+    n_copied = 0
+    rows = {}
+    if csv_path and os.path.exists(csv_path):
+        with open(csv_path, newline="") as fh:
+            rows = {int(r["frame"]): r for r in csv.DictReader(fh)}
+    for f in range(NFRAMES):
+        k = hold_key(f)
+        if k == f:
+            continue
+        src, dst = os.path.join(outdir, f"{tag}{k:04d}.png"), os.path.join(outdir, f"{tag}{f:04d}.png")
+        if os.path.exists(dst) or not os.path.exists(src):
+            continue
+        tmp = dst + ".part"
+        shutil.copyfile(src, tmp)
+        os.replace(tmp, dst)
+        n_copied += 1
+        if csv_path and k in rows and f not in rows:
+            r = rows[k]
+            with open(csv_path, "a", newline="") as fh:
+                csv.writer(fh).writerow([f, f"{f / FPS:.3f}", f"{tm_of(f):.3f}", f"hold (copy of f{k:04d})", 0, "0.0",
+                                         r["noise_p95_max"], r["black_pct_max"], r["blown_pct_max"], r["clip_px_max"],
+                                         r["nan_px_max"], r["strict_failures_other_than_noise"]])
+    return n_copied
 
 
 # ----------------------------------------------------------------------------- node bounds (Jolteon world, Z-up, m)
@@ -124,102 +145,27 @@ def boxes():
     return BOXES
 
 
-# ----------------------------------------------------------------------------- the timeline
-# (start, end) seconds of every move; overlaps are deliberate (cascade).  Order = how it is really done: open the
-# lid, unscrew the top chamber WITH the hinged lid, then pull the hinge pin, free the lid, knob and screw, and lift
-# gasket, filter plate and funnel out of the boiler (top first), finally the safety valve.
-T = dict(
-    open=(0.80, 2.00),      # lid opens on the hinge
-    unscrew=(1.95, 4.45),   # collector + handle + (hinged) lid: one full turn, then lifts away
-    pin=(4.45, 5.15),       # hinge pin slides out along its axis
-    lid_lift=(4.85, 5.75),  # freed lid rises off the bracket ears ...
-    lid_flat=(5.25, 6.35),  # ... and swings flat again
-    knob=(5.95, 6.85),      # knob lifts, screw spins out downwards
-    gasket=(3.95, 4.95),
-    plate=(4.35, 5.35),
-    funnel=(4.75, 5.75),
-    valve=(6.05, 6.85),
-)
-DURATION = 8.5
-NFRAMES = int(round(DURATION * FPS))
-
-LID_OPEN_DEG = 100.0
-HINGE = np.array([P.HINGE_X, 0.0, P.HINGE_Z]) / 1000.0
-PIN_OUT = 0.042
-LID_EXTRA = 0.0366                 # lid rise above the (lifted) collector in the exploded layout
-KNOB_UP, SCREW_DOWN, SCREW_TURNS = 0.022, 0.030, 3.0
-COLL_DZ_THREAD, COLL_DZ_TOTAL = 0.016, 0.1314
-GASKET_DZ, PLATE_DZ, FUNNEL_DZ = 0.108, 0.090, 0.072
-VALVE_OUT = 0.050
-_tilt = math.atan2(P.B_A_BOT - P.B_A_TOP, P.B_Z_TOP)          # facet lean (rad)
-VALVE_DIR = np.array([0.0, -math.cos(_tilt), math.sin(_tilt)])  # outward normal of the front flat
-
-COLLECTOR_GROUP = ("collector", "bracket", "handle", "handle_rivet", "rivet_0", "rivet_1")
-
-
-def state(t):
-    s = {}
-    s["lid_open"] = LID_OPEN_DEG * out_back(smooth(seg(t, *T["open"])))
-    s["lid_phi"] = s["lid_open"] * (1.0 - smoother(seg(t, *T["lid_flat"])))
-    s["lid_dz"] = LID_EXTRA * smoother(seg(t, *T["lid_lift"]))
-    s["pin_out"] = PIN_OUT * smoother(seg(t, *T["pin"]))
-    k = smoother(seg(t, *T["knob"]))
-    s["knob_up"], s["screw_down"], s["screw_turn"] = KNOB_UP * k, SCREW_DOWN * k, 360.0 * SCREW_TURNS * k
-    u = seg(t, *T["unscrew"])
-    s["theta"] = 360.0 * smooth(u)
-    s["coll_dz"] = COLL_DZ_THREAD * smooth(u / 0.45) + (COLL_DZ_TOTAL - COLL_DZ_THREAD) * smoother((u - 0.35) / 0.65)
-    s["gasket_dz"] = GASKET_DZ * smoother(seg(t, *T["gasket"]))
-    s["plate_dz"] = PLATE_DZ * smoother(seg(t, *T["plate"]))
-    s["funnel_dz"] = FUNNEL_DZ * smoother(seg(t, *T["funnel"]))
-    s["valve_out"] = VALVE_OUT * smoother(seg(t, *T["valve"]))
-    return s
-
-
-def rot_about(p, rx, ry, rz):
-    return [("move", tuple(-v for v in p)), ("rot", (rx, ry, rz)), ("move", tuple(p))]
-
-
-def chains(st):
-    """node -> ordered list of world-frame ops (Jolteon move/rot semantics: each op is applied after the previous)."""
-    coll = [("rot", (0.0, 0.0, st["theta"])), ("move", (0.0, 0.0, st["coll_dz"]))]
-    lid = rot_about(HINGE, 0.0, st["lid_phi"], 0.0) + [("move", (0.0, 0.0, st["lid_dz"]))] + coll
-    c = {}
-    c["lid"] = lid
-    c["lid_knob"] = [("move", (0.0, 0.0, st["knob_up"]))] + lid
-    c["lid_screw"] = [("rot", (0.0, 0.0, st["screw_turn"])), ("move", (0.0, 0.0, -st["screw_down"]))] + lid
-    c["hinge_pin"] = [("move", (0.0, -st["pin_out"], 0.0))] + coll
-    for nm in COLLECTOR_GROUP:
-        c[nm] = coll
-    c["gasket"] = [("move", (0.0, 0.0, st["gasket_dz"]))]
-    c["filter_plate"] = [("move", (0.0, 0.0, st["plate_dz"]))]
-    c["funnel"] = [("move", (0.0, 0.0, st["funnel_dz"]))]
-    d = VALVE_DIR * st["valve_out"]
-    c["valve"] = [("move", tuple(d))]
-    return c
-
-
-def chain_matrix(ops):
-    m = np.eye(4)
-    for kind, v in ops:
-        m = (mat_t(v) if kind == "move" else mat_r(*v)) @ m
-    return m
-
-
-def posed_points(st):
+def posed_points(st, nodes=None):
     """node -> (8,3) world corners of its bounding box at this state."""
     ch = chains(st)
     pts = {}
     for nm, bx in boxes().items():
+        if nodes is not None and nm not in nodes:
+            continue
         m = chain_matrix(ch.get(nm, []))
         pts[nm] = (np.c_[bx, np.ones(8)] @ m.T)[:, :3]
     return pts
 
 
 # ----------------------------------------------------------------------------- camera
-def az_el(t):
-    """Orbit: ease-in from the beauty angle, then keeps drifting to the end (the exploded hold is never static)."""
-    u = t / DURATION
-    return -34.0 + 30.0 * (0.6 * smoother(u) + 0.4 * u), 8.5 + 11.5 * smooth(seg(t, 1.8, 7.3))
+AZ0, AZ1 = -34.0, -8.0             # wide orbit; the strip ring (make_env.VIDEO_BOXES) was searched on -38..-8 (+ k x 45 deg)
+
+
+def az_el(tm):
+    """Wide shot: the orbit starts with the first move and comes to rest with the last one (smoother ease at both ends), so
+    the opening and closing holds are fixed-camera, fixed-pose frames; elevation rises while the stack grows."""
+    tc = min(max(tm, 0.0), E.END)
+    return AZ0 + (AZ1 - AZ0) * smoother(tc / E.END), 8.5 + 11.5 * smooth(seg(tc, 1.5, 7.0))
 
 
 def view_basis(az, el):
@@ -232,8 +178,8 @@ def view_basis(az, el):
     return pos_dir, f, r, u
 
 
-def fit_frame(pts, az, el):
-    """Target + distance that keep every posed box corner inside the frame with MARGIN."""
+def fit_frame(pts, az, el, margin=MARGIN):
+    """Target + distance that keep every posed box corner inside the frame with `margin`."""
     allp = np.concatenate(list(pts.values()))
     pos_dir, f, r, u = view_basis(az, el)
     tv, th = math.tan(math.radians(FOV_V) / 2), math.tan(math.radians(FOV_V) / 2) * ASPECT
@@ -244,7 +190,7 @@ def fit_frame(pts, az, el):
         tgt = tgt + u * (uu.max() + uu.min()) / 2 + r * (rr.max() + rr.min()) / 2
     rel = allp - tgt
     uu, rr, ww = rel @ u, rel @ r, rel @ f
-    d = max(((np.abs(uu) / (tv * (1 - MARGIN))) - ww).max(), ((np.abs(rr) / (th * (1 - MARGIN))) - ww).max())
+    d = max(((np.abs(uu) / (tv * (1 - margin))) - ww).max(), ((np.abs(rr) / (th * (1 - margin))) - ww).max())
     return tgt, d
 
 
@@ -271,11 +217,12 @@ _CAM = None
 
 
 def camera_track():
-    """Per-frame (t, az, el, target, dist) at a fine grid (4 samples per frame), smoothed + framing-safe."""
+    """Wide shot: per-time (target, dist) on a fine grid (4 samples per frame) over the motion (0..END), smoothed +
+    framing-safe.  Outside that interval the camera is clamped, i.e. at rest."""
     global _CAM
     if _CAM is not None:
         return _CAM
-    ts = np.arange(0, DURATION + 1e-9, 1 / (FPS * 4))
+    ts = np.arange(0.0, E.END + 1e-9, 1 / (FPS * 4))          # the camera is at rest before 0 and after END
     raw_t, raw_d = [], []
     for t in ts:
         az, el = az_el(t)
@@ -295,20 +242,64 @@ def camera_track():
     return _CAM
 
 
-def camera_at(t):
+# Cut-in shots.  The hinge pin (10 px wide), the lid screw (12 px) and the valve (20 px) are too small in the wide frame,
+# so each gets its own closer shot from the side that shows its motion (side views of axis-parallel moves), cut in for the
+# length of the move.  Azimuths are the wide orbit's (-38..-8) plus multiples of 45 deg: the four facet-reflection
+# directions are the same set, so the strip ring (make_env.VIDEO_BOXES) lights these shots the same way.
+# A shot's target and distance are fitted once on the posed boxes of its nodes over the whole interval, then a slow
+# push-in; the nodes listed stay inside the frame, everything else may be cut by it.
+SHOTS = [
+    dict(name="pin", t=(T["pin"][0] - 0.25, T["pin"][1] + 0.35), act=T["pin"], az=78.0, el=24.0, drift=-5.0,
+         nodes=("hinge_pin", "bracket"), margin=0.16, push=0.05),
+    dict(name="knob", t=(T["knob"][0] - 0.25, T["knob"][1] + 0.35), act=T["knob"], az=-20.0, el=10.0, drift=6.0,
+         nodes=("lid", "lid_knob", "lid_screw"), margin=0.14, push=0.04),
+    dict(name="valve", t=(T["valve"][0] - 0.25, E.END), act=T["valve"], az=-62.0, el=12.0, drift=5.0,
+         nodes=("valve",), margin=0.30, push=0.04),
+]
+_SHOT_FIT = {}
+
+
+def shot_at(tm):
+    for s in SHOTS:
+        if s["t"][0] <= tm < s["t"][1]:
+            return s
+    return None
+
+
+def shot_fit(s):
+    if s["name"] not in _SHOT_FIT:
+        pts = []
+        for tt in np.linspace(s["t"][0], s["t"][1], 25):
+            pts += list(posed_points(state(tt), s["nodes"]).values())
+        _SHOT_FIT[s["name"]] = fit_frame({i: p for i, p in enumerate(pts)}, s["az"], s["el"], s["margin"])
+    return _SHOT_FIT[s["name"]]
+
+
+def camera_at(tm, shot=-1):
+    """(az, el, target, distance) at motion-clock time tm; `shot` = the shot dict (or None for the wide shot) chosen
+    for the whole frame, default: whatever shot tm falls in."""
+    if shot == -1:
+        shot = shot_at(tm)
+    if shot is not None:
+        tgt, d0 = shot_fit(shot)
+        u = seg(tm, *shot["act"])          # the drift and push-in run with the action; before and after it the camera rests
+        az = shot["az"] + shot["drift"] * (u - 0.5)
+        return az, shot["el"], tgt, d0 * (1.0 - shot["push"] * smooth(u))
     ts, t_s, d_s, _, _ = camera_track()
-    az, el = az_el(t)
-    tgt = np.array([np.interp(t, ts, t_s[:, i]) for i in range(3)])
-    d = float(np.interp(t, ts, d_s))
+    az, el = az_el(tm)
+    tgt = np.array([np.interp(tm, ts, t_s[:, i]) for i in range(3)])     # np.interp clamps outside [0, END]: camera at rest
+    d = float(np.interp(tm, ts, d_s))
     return az, el, tgt, d
 
 
-def project_check(t):
-    """Worst-case border of the posed assembly in frame (0 = centre .. 1 = edge) at time t."""
-    az, el, tgt, d = camera_at(t)
+def project_check(tm, shot=-1):
+    """Worst-case border (0 = centre .. 1 = edge) of the posed assembly (wide) or of the shot's nodes at time tm."""
+    if shot == -1:
+        shot = shot_at(tm)
+    az, el, tgt, d = camera_at(tm, shot)
     pos_dir, f, r, u = view_basis(az, el)
     pos = tgt + pos_dir * d
-    allp = np.concatenate(list(posed_points(state(t)).values()))
+    allp = np.concatenate(list(posed_points(state(tm), shot["nodes"] if shot else None).values()))
     rel = allp - pos
     w = rel @ f
     tv = math.tan(math.radians(FOV_V) / 2)
@@ -358,12 +349,17 @@ def pot_lines(st):
             L.append(M.jolt(node, mats_[0]))
     for mname, nodes in group.items():
         L.append(M.jolt_group("rivets", nodes, mname))
+    for node in HIDDEN:                       # parts that are hidden or tiny at some point: strict VIS_OK is not about them
+        if node in pm and not node.startswith("rivet_"):
+            L.append(f"{node} = {node} | hero(false)")
+    if group:
+        L.append("rivets = rivets | hero(false)")
     return L
 
 
-def jolt_text(t, res, spp, seed, env_path, strict=False, adaptive=None, focus_ctx=0):
-    st = state(t)
-    az, el, tgt, d = camera_at(t)
+def jolt_text(tm, res, spp, seed, env_path, strict=False, adaptive=None, focus_ctx=0, shot=-1):
+    st = state(tm)
+    az, el, tgt, d = camera_at(tm, shot)
     pos_dir, f, r, u = view_basis(az, el)
     pos = tgt + pos_dir * d
     L = ["# generated by render/make_video.py -- do not edit by hand",
@@ -387,10 +383,11 @@ def sub_count(f, res, kmax=None, sub_px=None):
     """Sub-frames needed so that neighbouring exposures are <= SUB_PX apart (max projected motion inside the shutter)."""
     kmax = kmax or KMAX
     sub_px = sub_px or SUB_PX
-    t0 = f / FPS
+    t0 = tm_of(f)
     dt = SHUTTER / FPS
+    shot = shot_at(t0)
     pa, pb = posed_points(state(t0 - dt / 2)), posed_points(state(t0 + dt / 2))
-    az, el, tgt, d = camera_at(t0)
+    az, el, tgt, d = camera_at(t0, shot)
     pos_dir, fw, r, u = view_basis(az, el)
     pos = tgt + pos_dir * d
     tv = math.tan(math.radians(FOV_V) / 2)
@@ -411,19 +408,30 @@ _ENV_DONE = None
 
 
 def env_file(force=False):
-    """env_video.hdr is written once per process (the pure-Python RLE writer takes ~4 s)."""
+    """env_video.hdr: written atomically, and only when make_env.py is newer (several workers may run at once)."""
     global _ENV_DONE
     path = os.path.join(VID, "env_video.hdr")
-    if _ENV_DONE is None or force or not os.path.exists(path):
+    src = os.path.join(HERE, "make_env.py")
+    stale = (not os.path.exists(path)) or os.path.getmtime(path) < os.path.getmtime(src)
+    if (_ENV_DONE is None and stale) or force:
         os.makedirs(VID, exist_ok=True)
-        ENV.write_hdr(path, ENV.build_video())
-        _ENV_DONE = path
+        tmp = f"{path}.{os.getpid()}.part"
+        ENV.write_hdr(tmp, ENV.build_video())
+        os.replace(tmp, path)
+    _ENV_DONE = path
     return path
 
 
 def parse_log(log):
-    m = re.search(r"noise_p95=([0-9.]+)", log)
-    return float(m.group(1)) if m else None
+    """Everything the strict oracle printed, per render: noise, exposure, clipping, failures (also with --no-strict)."""
+    g = lambda pat: (re.search(pat, log) or [None, None])[1]
+    fails = []
+    m = re.search(r"strict_failures:\n((?:  - .*\n?)+)", log)
+    if m:
+        fails = [ln.strip()[2:] for ln in m.group(1).splitlines()]
+    return dict(noise=float(g(r"noise_p95=([0-9.]+)") or -1), black=float(g(r"black=([0-9.]+)%") or -1),
+                blown=float(g(r"blown=([0-9.]+)%") or -1), clip=int(g(r"clip=(\d+)") or 0), nan=int(g(r"nan=(\d+)") or 0),
+                fails=fails)
 
 
 def render_still(jolt_path, png, strict=False, extra=()):
@@ -447,7 +455,8 @@ def lin_to_srgb(a):
 
 
 def render_frame(f, res, spp, outdir, tag="f", kfix=None, seed0=7, strict=False, keep=False, focus_ctx=0):
-    """Render output frame f with K sub-frames (total samples = spp), average in linear light -> PNG."""
+    """Render output frame f with K sub-frames (total samples = spp), average in linear light -> PNG.
+    Returns (png, K, seconds, [parsed log of every sub-render])."""
     from PIL import Image
     os.makedirs(outdir, exist_ok=True)
     env = env_file()
@@ -456,7 +465,8 @@ def render_frame(f, res, spp, outdir, tag="f", kfix=None, seed0=7, strict=False,
     # the focus() context pixels (everything that never touches the pot) get focus_ctx samples in total, not per sub-frame:
     # they are the bulk of the cost of a sub-render, and K averaged sub-frames already add up
     ctx_k = max(min(CTX_MIN, focus_ctx), int(math.ceil(focus_ctx / k))) if focus_ctx else 0
-    t0 = f / FPS
+    t0 = tm_of(f)
+    shot = shot_at(t0)                        # one shot per frame: a cut never falls inside an exposure
     dt = SHUTTER / FPS
     acc = None
     stats = []
@@ -465,7 +475,7 @@ def render_frame(f, res, spp, outdir, tag="f", kfix=None, seed0=7, strict=False,
         name = f"{tag}{f:04d}_{i}"
         jp = os.path.join(VID, "jolt", name + ".jolt")
         os.makedirs(os.path.dirname(jp), exist_ok=True)
-        open(jp, "w").write(jolt_text(ts, res, spp_k, seed0 + i, env, strict=strict, focus_ctx=ctx_k))
+        open(jp, "w").write(jolt_text(ts, res, spp_k, seed0 + i, env, strict=strict, focus_ctx=ctx_k, shot=shot))
         png = os.path.join(VID, "jolt", name + ".png")
         sec, log = render_still(jp, png, strict=strict)
         stats.append((sec, parse_log(log)))
@@ -483,39 +493,89 @@ def render_frame(f, res, spp, outdir, tag="f", kfix=None, seed0=7, strict=False,
     return dst, k, sum(s[0] for s in stats), [s[1] for s in stats]
 
 
+CSV_FIELDS = ["frame", "t_film", "t_motion", "shot", "K", "secs", "noise_p95_max", "black_pct_max", "blown_pct_max",
+              "clip_px_max", "nan_px_max", "strict_failures_other_than_noise"]
+
+
+def log_row(path, f, k, secs, shot, logs):
+    new = not os.path.exists(path)
+    other = sorted({x.split(":")[0] + (":" + x.split("'")[1] if "'" in x else "")
+                    for lg in logs for x in lg["fails"] if not x.startswith("NOISE_OK")})
+    with open(path, "a", newline="") as fh:
+        w = csv.writer(fh)
+        if new:
+            w.writerow(CSV_FIELDS)
+        w.writerow([f, f"{f / FPS:.3f}", f"{tm_of(f):.3f}", shot["name"] if shot else "wide", k, f"{secs:.1f}",
+                    max(lg["noise"] for lg in logs), max(lg["black"] for lg in logs), max(lg["blown"] for lg in logs),
+                    max(lg["clip"] for lg in logs), max(lg["nan"] for lg in logs), "; ".join(other)])
+
+
 # ----------------------------------------------------------------------------- commands
 def cmd_plan():
-    bx = boxes()
-    st = state(DURATION)
-    pts = posed_points(st)
-    print(f"{NFRAMES} frames @ {FPS} fps = {DURATION:.1f} s;  fov_v={FOV_V}  margin={MARGIN}")
+    print(f"{NFRAMES} frames @ {FPS} fps = {E.DURATION:.2f} s (hold {E.HOLD0} + motion {E.END} + hold {E.HOLD1} + fade {E.FADE_OUT});"
+          f"  fov_v={FOV_V}  wide margin={MARGIN}")
+    print("phases (motion clock s -> film frame):")
+    for k, (a, b) in sorted(T.items(), key=lambda kv: kv[1]):
+        print(f"  {k:9s} {a:6.2f} .. {b:6.2f} s   frames {int(round((a + HOLD0) * FPS)):3d} .. {int(round((b + HOLD0) * FPS)):3d}")
+    print("shots:")
+    for s in SHOTS:
+        tgt, d = shot_fit(s)
+        f0, f1 = int(math.ceil((s["t"][0] + HOLD0) * FPS)), int(math.ceil((s["t"][1] + HOLD0) * FPS))
+        worst = max(max(project_check(tm_of(f), s)) for f in range(f0, f1))
+        print(f"  {s['name']:6s} frames {f0:3d}..{f1 - 1:3d}  az={s['az']:6.1f} el={s['el']:4.1f} dist={d:5.3f} "
+              f"target=({tgt[0]*1000:6.1f},{tgt[1]*1000:6.1f},{tgt[2]*1000:6.1f}) worst border of {','.join(s['nodes'])}: {worst:.3f}")
+    pts = posed_points(state(E.END))
     print("final layout (z min..max, mm; x extent):")
-    order = sorted(pts, key=lambda k: pts[k][:, 2].min())
-    for nm in order:
+    for nm in sorted(pts, key=lambda k: pts[k][:, 2].min()):
         p = pts[nm]
         print(f"  {nm:13s} z {p[:,2].min()*1000:7.1f} .. {p[:,2].max()*1000:7.1f}   x {p[:,0].min()*1000:7.1f} .. {p[:,0].max()*1000:7.1f}"
               f"   y {p[:,1].min()*1000:7.1f} .. {p[:,1].max()*1000:7.1f}")
     print("camera + framing check (worst border: 1.00 = frame edge):")
-    for f in range(0, NFRAMES + 1, 12):
-        t = f / FPS
+    for f in range(0, NFRAMES, 12):
+        t = tm_of(f)
         az, el, tgt, d = camera_at(t)
         bu, br = project_check(t)
-        print(f"  t={t:5.2f}s az={az:6.1f} el={el:5.1f} dist={d:5.3f} target=({tgt[0]*1000:6.1f},{tgt[1]*1000:6.1f},{tgt[2]*1000:6.1f}) border v={bu:.3f} h={br:.3f}")
-    worst = max(max(project_check(f / FPS)) for f in range(NFRAMES + 1))
-    print(f"worst border over all frames: {worst:.3f} (must be < 1)")
+        sh = shot_at(t)
+        print(f"  f={f:3d} t={f / FPS:5.2f}s {'wide' if sh is None else sh['name']:5s} az={az:6.1f} el={el:5.1f} dist={d:5.3f} "
+              f"target=({tgt[0]*1000:6.1f},{tgt[1]*1000:6.1f},{tgt[2]*1000:6.1f}) border v={bu:.3f} h={br:.3f}")
+    worst = max(max(project_check(tm_of(f))) for f in range(NFRAMES))
+    print(f"worst border over all frames (wide: whole assembly; shots: their nodes): {worst:.3f} (must be < 1)")
     ks = [sub_count(f, (1280, 720)) for f in range(NFRAMES)]
-    print("sub-frames per frame (1280x720):", "".join(str(k) for k in ks))
-    print("total sub-frame renders:", sum(ks))
+    print("sub-frames per frame (1280x720):", "".join(str(min(k, 9)) for k in ks))
+    print("total sub-frame renders:", sum(ks), " frames with K>1:", sum(1 for k in ks if k > 1))
+
+
+def cmd_sheet(frames_dir, out, every=12, cols=6, tile_w=320):
+    from PIL import Image
+    files = sorted(glob.glob(os.path.join(frames_dir, "*.png")))[::every]
+    if not files:
+        raise SystemExit("no frames")
+    im0 = Image.open(files[0])
+    tw, th = tile_w, int(round(tile_w * im0.height / im0.width))
+    rows = int(math.ceil(len(files) / cols))
+    sheet = Image.new("RGB", (cols * tw, rows * th), (0, 0, 0))
+    from PIL import ImageDraw
+    dr = ImageDraw.Draw(sheet)
+    for i, p in enumerate(files):
+        x0, y0 = (i % cols) * tw, (i // cols) * th
+        sheet.paste(Image.open(p).convert("RGB").resize((tw, th), Image.LANCZOS), (x0, y0))
+        m = re.search(r"(\d+)\.png$", os.path.basename(p))
+        if m:                                                   # frame number and film time in the corner
+            f = int(m.group(1))
+            dr.text((x0 + 4, y0 + 3), f"{f}  {f / FPS:.2f}s", fill=(255, 220, 90))
+    sheet.save(out)
+    print(f"{len(files)} frames -> {out} ({sheet.width}x{sheet.height})")
 
 
 # ----------------------------------------------------------------------------- grade + encode
-# Post chain (display-referred, after Jolteon's AgX tone map): gentle S-curve, soft vignette, fades, and a little
-# luma grain that doubles as dither (the backdrop is a very smooth dark gradient and 8-bit 4:2:0 H.264 bands
-# without it). Done in numpy and piped to ffmpeg so there is no hidden colour-matrix conversion between filters
-# (several ffmpeg filters only take YUV and would auto-insert a BT.601 swscale step); ffmpeg does exactly one
-# RGB -> YCbCr conversion with the BT.709 matrix, limited range, and tags the stream accordingly.
-POST = dict(s_curve=0.20, vignette=0.24, grain=0.85, fade_in=0.5, fade_out=0.7)
+# Post chain (display-referred, after Jolteon's AgX tone map): gentle S-curve, soft vignette, fades, and a very small
+# STATIC luma dither (same pattern every frame, so static regions stay bit-identical in time; the backdrop is a very
+# smooth dark gradient and 8-bit 4:2:0 H.264 bands without it).  Done in numpy and piped to ffmpeg so there is no hidden
+# colour-matrix conversion between filters (several ffmpeg filters only take YUV and would auto-insert a BT.601
+# swscale step); ffmpeg does exactly one RGB -> YCbCr conversion with the BT.709 matrix, limited range, and tags it.
+POST = dict(s_curve=0.20, vignette=0.24, dither=0.6, fade_in=E.FADE_IN, fade_out=E.FADE_OUT)
 _VIG = {}
+_DITHER = {}
 
 
 def vignette_field(w, h, v):
@@ -527,13 +587,14 @@ def vignette_field(w, h, v):
     return _VIG[key]
 
 
-def grade_frame(a8, f, nf, post=POST):
-    """a8: HxWx3 uint8 sRGB -> graded HxWx3 uint8 (deterministic: grain is seeded by the frame number)."""
-    h, w = a8.shape[:2]
-    x = a8.astype(np.float32) / 255.0
-    s = post["s_curve"]
-    x = (1 - s) * x + s * (x * x * (3 - 2 * x))                         # mild contrast, no hue shift to speak of
-    x = x * vignette_field(w, h, post["vignette"])
+def dither_field(w, h, sigma):
+    key = (w, h, sigma)
+    if key not in _DITHER:
+        _DITHER[key] = (np.random.default_rng(1234).standard_normal((h, w, 1)).astype(np.float32) * (sigma / 255.0))
+    return _DITHER[key]
+
+
+def fade_gain(f, nf, post=POST):
     t = f / FPS
     dur = nf / FPS
     k = 1.0
@@ -541,9 +602,18 @@ def grade_frame(a8, f, nf, post=POST):
         k *= smooth(clamp01(t / post["fade_in"]))
     if post["fade_out"] > 0:
         k *= smooth(clamp01((dur - (t + 1.0 / FPS)) / post["fade_out"]))
-    x = x * k
-    rng = np.random.default_rng(1000 + f)
-    x = x + (rng.standard_normal((h, w, 1)).astype(np.float32) * (post["grain"] / 255.0))
+    return k
+
+
+def grade_frame(a8, f, nf, post=POST):
+    """a8: HxWx3 uint8 sRGB -> graded HxWx3 uint8 (deterministic)."""
+    h, w = a8.shape[:2]
+    x = a8.astype(np.float32) / 255.0
+    s = post["s_curve"]
+    x = (1 - s) * x + s * (x * x * (3 - 2 * x))                         # mild contrast, no hue shift to speak of
+    x = x * vignette_field(w, h, post["vignette"])
+    x = x * fade_gain(f, nf, post)
+    x = x + dither_field(w, h, post["dither"])
     return np.clip(x * 255.0 + 0.5, 0, 255).astype(np.uint8)
 
 
@@ -559,17 +629,20 @@ def ffmpeg_cmd(w, h, out, crf=14, fps=FPS):
             "-movflags", "+faststart", "-an", out]
 
 
-def cmd_encode(frames_dir, out, f0=0, f1=None, crf=14, post=POST):
-    from PIL import Image
+def frame_files(frames_dir, f0=0, f1=None):
     files = sorted(glob.glob(os.path.join(frames_dir, "f[0-9][0-9][0-9][0-9].png")))
-    if f1 is None:
-        f1 = len(files)
     files = files[f0:f1]
     if not files:
         raise SystemExit(f"no frames in {frames_dir}")
     nums = [int(re.search(r"f(\d{4})\.png$", p).group(1)) for p in files]
     if nums != list(range(nums[0], nums[0] + len(nums))):
         raise SystemExit(f"frame sequence has holes: {sorted(set(range(nums[0], nums[-1] + 1)) - set(nums))[:10]}")
+    return files
+
+
+def cmd_encode(frames_dir, out, f0=0, f1=None, crf=14, post=POST):
+    from PIL import Image
+    files = frame_files(frames_dir, f0, f1)
     w, h = Image.open(files[0]).size
     os.makedirs(os.path.dirname(out) or ".", exist_ok=True)
     tmp = out + ".part.mp4"
@@ -585,16 +658,79 @@ def cmd_encode(frames_dir, out, f0=0, f1=None, crf=14, post=POST):
     print(f"encoded {nf} frames {w}x{h} @ {FPS} fps -> {out} ({os.path.getsize(out) / 1e6:.2f} MB)")
 
 
+def decode_frames(video, w, h):
+    """Yield the mp4's frames as HxWx3 uint8 RGB, converted back with the BT.709 / limited-range matrix it was written with."""
+    cmd = ["ffmpeg", "-v", "error", "-i", video, "-vf",
+           "scale=in_color_matrix=bt709:in_range=tv:out_range=pc:flags=accurate_rnd+full_chroma_int,format=rgb24",
+           "-f", "rawvideo", "-pix_fmt", "rgb24", "-"]
+    pr = subprocess.Popen(cmd, stdout=subprocess.PIPE)
+    size = w * h * 3
+    while True:
+        buf = pr.stdout.read(size)
+        if len(buf) < size:
+            break
+        yield np.frombuffer(buf, np.uint8).reshape(h, w, 3)
+    pr.wait()
+
+
+def psnr(a, b):
+    mse = float(np.mean((a.astype(np.float32) - b.astype(np.float32)) ** 2))
+    return 99.0 if mse < 1e-9 else 10 * math.log10(255.0 ** 2 / mse)
+
+
+def cmd_verify(video, frames_dir, post=POST):
+    """Decode the mp4 and check it: PSNR against the graded frames (encode fidelity) and against the raw PNGs, plus the
+    temporal stability of a static backdrop box.  Prints a summary; flags frames that fall below 38 dB."""
+    from PIL import Image
+    files = frame_files(frames_dir)
+    nf = len(files)
+    w, h = Image.open(files[0]).size
+    pg, pr_, steps_hold, steps_move, prev, prev_dec, bad = [], [], [], [], None, None, []
+    held_diff, held_png = [], []
+    nonconst_gain = {i for i in range(nf) if abs(fade_gain(i, nf, post) - 1.0) > 1e-6}
+    raw_prev = None
+    for i, (dec, p) in enumerate(zip(decode_frames(video, w, h), files)):
+        raw = np.asarray(Image.open(p).convert("RGB"))
+        gr = grade_frame(raw, i, nf, post)
+        pg.append(psnr(dec, gr))
+        pr_.append(psnr(dec, raw))
+        box = dec[20:120, 20:200].astype(np.float32).mean(axis=2)          # static backdrop corner (vignetted, never covered)
+        same = i > 0 and hold_key(i) == hold_key(i - 1) and i not in nonconst_gain and (i - 1) not in nonconst_gain
+        if prev is not None:
+            (steps_hold if same else steps_move).append(float(np.abs(box - prev).mean()))
+        if same:                                                           # whole decoded frame vs the previous one in the same hold
+            held_diff.append(float(np.abs(dec.astype(np.int16) - prev_dec.astype(np.int16)).max()))
+            held_png.append(bool(np.array_equal(raw, raw_prev)))
+        prev, prev_dec, raw_prev = box, dec, raw
+        if pg[-1] < 38:
+            bad.append(i)
+    print(f"decoded {len(pg)} of {nf} frames")
+    print(f"PSNR decoded mp4 vs graded frames (encode fidelity): mean {np.mean(pg):.2f} dB  min {np.min(pg):.2f} (frame {int(np.argmin(pg))})")
+    print(f"PSNR decoded mp4 vs raw PNGs (includes the grade, so not an encode figure): mean {np.mean(pr_):.2f} dB  min {np.min(pr_):.2f}")
+    if steps_move:
+        print(f"static backdrop box in moving frames, mean |change| per frame: mean {np.mean(steps_move):.3f} levels  "
+              f"max {np.max(steps_move):.3f} (frame {int(np.argmax(steps_move)) + 1})")
+    if held_diff:
+        print(f"held frames ({len(held_diff)} consecutive pairs at constant fade gain): source PNGs bit-identical in "
+              f"{sum(held_png)}/{len(held_png)}; decoded frame-to-frame max |diff| {np.max(held_diff):.0f} levels, "
+              f"{int(np.sum(np.array(held_diff) == 0))} pairs bit-identical after H.264")
+    print("frames below 38 dB vs graded:", bad[:20])
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--plan", action="store_true")
     ap.add_argument("--frame", type=int)
     ap.add_argument("--anim", action="store_true")
     ap.add_argument("--render", action="store_true")
+    ap.add_argument("--fill-holds", action="store_true", help="copy the held renders to the identical frames (after --render/--anim)")
+    ap.add_argument("--hold-spp", type=int, default=384, help="spp of the two held renders (opening and closing hold; no focus)")
     ap.add_argument("--encode", action="store_true")
-    ap.add_argument("--res", default="1280x720")
-    ap.add_argument("--spp", type=int, default=64)
-    ap.add_argument("--every", type=int, default=6)
+    ap.add_argument("--sheet", nargs=2, metavar=("DIR", "OUT"))
+    ap.add_argument("--verify", metavar="MP4")
+    ap.add_argument("--res", default=None)
+    ap.add_argument("--spp", type=int, default=None)
+    ap.add_argument("--every", type=int, default=1)
     ap.add_argument("--from", dest="f0", type=int, default=0)
     ap.add_argument("--to", dest="f1", type=int, default=None)
     ap.add_argument("--sub", type=int, default=None)
@@ -608,43 +744,60 @@ def main():
     ap.add_argument("--ctxmin", type=int, default=None, help="min focus context spp of a sub-frame (default CTX_MIN)")
     ap.add_argument("--focus", type=int, default=0, help="focus(): context spp for pixels that never touch the pot (0 = off)")
     a = ap.parse_args()
-    res = tuple(int(v) for v in a.res.split("x"))
     global SUB_PX, KMAX, MIN_SUB_SPP, CTX_MIN
     SUB_PX = a.subpx or SUB_PX
     KMAX = a.kmax or KMAX
     MIN_SUB_SPP = a.minsub or MIN_SUB_SPP
     CTX_MIN = a.ctxmin or CTX_MIN
+    res = tuple(int(v) for v in (a.res or ("480x270" if a.anim else "1280x720")).split("x"))
     if a.plan:
         cmd_plan()
     elif a.frame is not None:
         outdir = a.out or os.path.join(VID, "test")
-        dst, k, sec, noise = render_frame(a.frame, res, a.spp, outdir, tag="t", kfix=a.sub, strict=a.strict, keep=False, focus_ctx=a.focus)
-        print(f"frame {a.frame}: {dst}  K={k}  {sec:.1f}s  noise_p95={noise}")
+        dst, k, sec, logs = render_frame(a.frame, res, a.spp or 48, outdir, tag="t", kfix=a.sub, strict=a.strict, keep=False, focus_ctx=a.focus)
+        print(f"frame {a.frame}: {dst}  K={k}  {sec:.1f}s  noise_p95={[lg['noise'] for lg in logs]}  "
+              f"other fails={[x for lg in logs for x in lg['fails'] if not x.startswith('NOISE_OK')]}")
+    elif a.fill_holds:
+        outdir = a.out or os.path.join(VID, "anim" if a.anim else "frames")
+        tag = "a" if "anim" in outdir else "f"
+        csv_path = None if tag == "a" else os.path.join(os.path.dirname(outdir.rstrip("/")), "frames.csv")
+        print(f"{fill_holds(outdir, tag, csv_path)} held frames copied")
     elif a.anim:
         outdir = a.out or os.path.join(VID, "anim")
-        for f in range(a.f0, (a.f1 if a.f1 is not None else NFRAMES + 1), a.every):
-            dst, k, sec, noise = render_frame(f, res, a.spp, outdir, tag="a", kfix=a.sub or 1, focus_ctx=a.focus)
-            print(f"{f:4d} {sec:5.1f}s  noise={noise}", flush=True)
+        for f in range(a.f0, (a.f1 if a.f1 is not None else NFRAMES), a.every):
+            if hold_key(f) != f or os.path.exists(os.path.join(outdir, f"a{f:04d}.png")):
+                continue
+            dst, k, sec, logs = render_frame(f, res, a.spp or 4, outdir, tag="a", kfix=a.sub or 1, focus_ctx=a.focus)
+            print(f"{f:4d} {sec:5.1f}s", flush=True)
+        fill_holds(outdir, "a")
     elif a.render:
         outdir = a.out or os.path.join(VID, "frames")
         os.makedirs(outdir, exist_ok=True)
+        csv_path = os.path.join(os.path.dirname(outdir.rstrip("/")), "frames.csv")
         f1 = a.f1 if a.f1 is not None else NFRAMES
-        for f in range(a.f0, f1):
+        for f in range(a.f0, f1, a.every):
             dst = os.path.join(outdir, f"f{f:04d}.png")
-            if os.path.exists(dst):
+            if os.path.exists(dst) or hold_key(f) != f:       # held frames are copies of one render (--fill-holds)
                 continue
+            held = f in (0, F_END)
             for attempt in range(3):
                 try:
-                    dst, k, sec, noise = render_frame(f, res, a.spp, outdir, tag="f", kfix=a.sub, strict=a.strict, focus_ctx=a.focus)
+                    dst, k, sec, logs = render_frame(f, res, a.hold_spp if held else (a.spp or 48), outdir, tag="f", kfix=a.sub,
+                                                     strict=a.strict, focus_ctx=0 if held else a.focus)
                     break
                 except RuntimeError as e:
                     print(f"frame {f:4d} attempt {attempt + 1} failed: {str(e)[-300:]}", flush=True)
             else:
                 raise SystemExit(f"frame {f} failed 3 times")
-            print(f"frame {f:4d} K={k} {sec:6.1f}s noise_p95={[round(x, 3) for x in noise]}", flush=True)
+            log_row(csv_path, f, k, sec, shot_at(tm_of(f)), logs)
+            print(f"frame {f:4d} K={k} {sec:6.1f}s noise_p95={[round(lg['noise'], 3) for lg in logs]}", flush=True)
+    elif a.sheet:
+        cmd_sheet(a.sheet[0], a.sheet[1], every=a.every if a.every > 1 else 12)
     elif a.encode:
         cmd_encode(a.out or os.path.join(VID, "frames"), a.video or os.path.join(REN, "disassembly.mp4"),
                    f0=a.f0, f1=a.f1, crf=a.crf)
+    elif a.verify:
+        cmd_verify(a.verify, a.out or os.path.join(VID, "frames"))
 
 
 if __name__ == "__main__":
