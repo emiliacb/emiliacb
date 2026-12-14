@@ -16,9 +16,10 @@ Core rule: **eval output is not proof.** It omits instances and materials. Verif
 |---|---|---|
 | Parse error on a line that looks fine | `//` is not a comment; the error points elsewhere | Comments are `#` only |
 | Error "statement must be an assignment" | Bare expressions are rejected | `x = ...` for everything |
-| Revolved tube/ring is a solid cylinder | `revolve` auto-closes to the axis, even for an annular profile | `revolve(outer) \| cut(revolve(bore))`, bore longer than the part |
+| Revolved tube/ring is a solid cylinder | `revolve` auto-closes to the axis, even for an annular profile | `revolve(outer) \| cut(revolve(bore))`, bore longer than the part; or a constant-section ring with `extrude2d(..., holes=)` |
 | `arithmetic: expected number` | `a - b` is numeric only; it is **not** a mesh boolean | `a \| cut(b)` ; also `\| add(b)`, `\| intersect(b)`, `union([a, b])` |
 | Hollow body is `WT=ok` but downstream reports 2 components | The cavity is fully enclosed (a void inside a solid) | Open the cavity (bore through the neck/end) unless a sealed void is intended |
+| `unknown flag '--camera'` / `'--help'` on `eval` | `--camera` belongs to `sculta render`; help is `sculta --help` | `sculta render model.sculta --scene --camera cam.json --out view.png` |
 | `segs` rejected | Max 128 | Use 128 |
 | Rotated part lands far away | `\| rot()` pivots about the **world origin**; `rot=` kwarg pivots about the primitive centre | Build at origin, rotate, then `move`; or use `rot=` |
 | Axis confusion | `rot(0,90,0)` maps the revolve axis +Z to +X; `rot(-phi,0,0)` maps +Z to (0, sin phi, cos phi) | Test with a 1-part probe |
