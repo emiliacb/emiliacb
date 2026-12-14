@@ -6,7 +6,17 @@ description: Use when writing or debugging Jolteon-Pipe (.jolt) scenes or render
 # Rendering with Jolteon
 
 ## Overview
-Field notes on top of the upstream docs. **Read upstream first:** `~/src/jolteon/SKILL.md` and `jolteon spec`. Not installed? `curl -fsSL https://raw.githubusercontent.com/wrong-nebula/sculta/main/docs/agent-setup.md`.
+Field notes on top of the upstream docs. **Read upstream first:** `~/src/jolteon/SKILL.md` and `jolteon spec`. Not installed? See below.
+
+## Install and configure
+Sculta's `agent-setup.md` does not cover Jolteon, and Jolteon has no npm package. Ask before installing Rust, touching an existing clone, or editing any config.
+```bash
+git clone https://github.com/wrong-nebula/jolteon.git ~/src/jolteon
+(cd ~/src/jolteon && cargo build --release --bin jolteon --bin jolteon-mcp)
+```
+- Jolteon has no `--version`. Check the install with `~/src/jolteon/target/release/jolteon spec | head -n 1`, which prints `Jolteon-Pipe v0.1 ...`.
+- GPU builds are optional: `--features gpu`, Metal on macOS or Vulkan with ray-query drivers. Then render with `--backend gpu`.
+- MCP only if asked: `claude mcp add jolteon -- ~/src/jolteon/target/release/jolteon-mcp`.
 
 Core rule: **`strict=PASS` checks exposure, clipping, noise and visibility — not materials or appearance.** Look at every image (see verifying-renders-before-delivery).
 
@@ -28,12 +38,32 @@ Core rule: **`strict=PASS` checks exposure, clipping, noise and visibility — n
 | NOISE_OK fails at 16–32 spp (CPU) | CPU pt needs more samples; `--backend gpu` needs `--features gpu` | Iterate at low spp with `--no-strict` or `engine="fast"`; finals at ~192 spp **with strict** |
 | VIS_OK fails for many tiny parts | Sub-pixel fasteners report "outside frustum" | `screws_group \| hero(false)`; also on the set/table, or strict fails on clipping |
 | Strict FAIL wrote no PNG | By design | Fix the failure; a `--no-strict` final must be disclosed |
+| `render(..., strict=false)` still fails strict | `jolteon eval` uses its own CLI flag (default strict) and ignores the script's `strict=` | Pass `--no-strict` on the command line |
+| VIS_OK fails on glass, liquid in glass, or fully enclosed parts | Visibility rays pass through transmissive surfaces; enclosed parts are never hit | `hero(false)` on transmissive and internal objects; keep the opaque hero as `hero(true)` |
+| NOISE_OK fails at 192 spp on a dark backdrop | Near-black background pixels dominate the noise metric | `render(..., dark_field=true)` for dark-field product shots |
+| `lens=36` frames wider than 36 mm on a non-square image | `camera()` converts focal length using the aspect known at that line, before `render(res=)` | Set `fov=` (vertical degrees) directly for non-square frames |
+| A `mat()` kwarg is rejected by your validator but works | `spec` lists only part of `mat()` | Also valid: `trans_color, wear_color, wear_rough, smudge_mm, spec, diff_rough, emission_color, bevel, grain_scale, cavity_dirt, joint` |
+| `mat("glass")` looks different from its kwargs | A name that matches a preset starts from that preset | Unique names (`glass_lk`) plus `from=` |
+| An object behaves like a different one | A script variable with an object's name shadows it | Don't reuse GLB node names as variable names |
+| Bare metal gets bluish-grey flecks / turns darker | `edge_wear`, `scratches`: chips force metalness 0.95–0.98 in `wear_color` (default bluish grey). `smudge`: darkens base up to 24 % (below F0) | On bare metal, set `wear_color` to the metal's own F0 or skip wear; age with roughness. Keep `smudge` ≤ 0.1 on metals |
+| `finish="cast_stipple"` adds texture you didn't ask for | It applies an implicit ~38 µm bump | Use it only for genuinely stippled castings |
+| `aniso` has no direction | Anisotropy needs glTF tangents | In Sculta add `\| tangents(mode="radial")` to turned parts |
+| Coloured liquid (coffee, wine) looks like painted plastic | Liquid colour is **absorption**, not `base` | Jolteon reads `KHR_materials_volume` (`attenuationColor`, `attenuationDistance`) from the GLB. Sculta doesn't write it: patch the GLB after export (or tint with `trans_color` in a shader) |
+| `rot`/`move` lands a group in the wrong place | They act about the world origin | Rotate at the origin, then move; `place()` rests the bbox minimum. Pass `x=`, `y=` explicitly |
+| `incident()` meter reads 0 lux | The meter point is inside a solid | Put it just above the surface (+1 mm along the normal) |
 | `frame(...)` leaves subject small | Fits a bounding sphere | Compute camera from per-part bboxes, or set `pos/target/fov` by hand |
 | Import not found | Relative paths resolve from the **script's directory** | Paths relative to the `.jolt`, or absolute |
 | `eval --help` renders a default scene; `800x400` read as a file | CLI quirks | Resolution lives in `render(res=(w,h))` |
 | No fisheye lens | — | Distort in post |
 
 Also: `inspect` doesn't list materials or bounds — read the GLB JSON. GLB extras may claim `mm`; Sculta GLBs are metres.
+
+## Lighting metal and glass
+- **Polished metal shows reflections, not shading.** Each flat facet mirrors one direction. Decide what every facet sees (softbox, dark card, black void) and place lights for those directions. A big softbox everywhere reads as white plastic. The fix is dark surroundings and shaped lights, not roughness.
+- **Find which light makes a highlight**: drop one light 3 stops at a time and compare. Don't change roughness or several lights at once.
+- **Glass** needs something to refract: a graded backdrop or edge lights. Liquid inside glass is a separate object (see modeling-realistic-construction).
+- Meter with `incident()` and use its `ev_hint` for `render(ev=)` instead of guessing exposure.
+- `area_light(..., target=)` and `aim(..., offset=)` exist for placing lights precisely.
 
 ## Workflow
 1. Generate the `.jolt` from a script (`make_*.py`) that reads node→material from the GLB and emits material groups from the material library. Never hand-maintain hundreds of `mat()` lines.

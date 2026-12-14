@@ -6,7 +6,19 @@ description: Use when turning a Sculta or other multi-part GLB into a game/engin
 # Conditioning with Hullyeah
 
 ## Overview
-Field notes on top of the upstream docs. **Read upstream first:** `~/src/hullyeah/SKILL.md` and `hullyeah spec`. Not installed? `curl -fsSL https://raw.githubusercontent.com/wrong-nebula/sculta/main/docs/agent-setup.md`.
+Field notes on top of the upstream docs. **Read upstream first:** `~/src/hullyeah/SKILL.md` and `hullyeah spec`. Not installed? See below.
+
+## Install and configure
+Sculta's `agent-setup.md` does not cover Hullyeah. Ask before installing Rust or Node, touching an existing clone, or editing any config.
+```bash
+git clone https://github.com/wrong-nebula/hullyeah.git ~/src/hullyeah
+(cd ~/src/hullyeah && cargo build --release)
+```
+- Check: `~/src/hullyeah/target/release/hullyeah --version` prints `hullyeah 0.4.x`.
+- Binaries: `hullyeah` and `hullyeah-mcp`, called by absolute path.
+- Without cargo: `npx -y hullyeah-3d`. The bin is named `hullyeah-3d`.
+- MCP only if asked: `claude mcp add hullyeah -- ~/src/hullyeah/target/release/hullyeah-mcp`.
+- Skip this tool entirely unless a game or engine asset is a deliverable.
 
 Core rule: **condition a game variant, not the showpiece.** Hollow shells, internals and hundreds of screws give wrong mass and useless hulls.
 

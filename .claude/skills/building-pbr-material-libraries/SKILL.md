@@ -18,7 +18,9 @@ Core rule: **values come from physics, not from examples.** Upstream doc example
 | Metal base colour | Measured F0, **linear**: steel 0.56–0.58 · stainless 0.58 · aluminium 0.91–0.92 · gold (1.00, 0.77, 0.34) · copper (0.95, 0.64, 0.54) · brass (0.91, 0.78, 0.42) · nickel (0.66, 0.61, 0.53) · cadmium ~0.75 · zinc ~0.66 · chromium 0.55 · titanium 0.54 |
 | Dielectric | IOR ~1.5 (1.45–1.55); albedo sRGB ≥ ~0.03 (coal) and ≤ ~0.9 (fresh snow). Black paint/rubber ≈ 0.04–0.05 sRGB, not 0 |
 | Colour space | Write **sRGB** in the library; convert to **linear** for Jolteon `base=` and shader `rgb()`. For metals, define in linear F0 and convert to sRGB for glTF |
-| Roughness | Name the finish (satin paint 0.4–0.5, gloss 0.2–0.3, machined 0.25–0.35, cast 0.5–0.6); one entry per finish, not per part |
+| Roughness | Name the finish: polished metal 0.08–0.15, gloss paint 0.2–0.3, machined 0.25–0.35, satin paint 0.4–0.5, cast 0.5–0.6. One entry per finish, not per part. At 0.3, polished aluminium reads as grey paint |
+| Transmissive (glass, liquids) | Albedo rule doesn't apply. Glass: near-white base, `trans=1`, IOR 1.5–1.52. Water and coffee: IOR 1.33, colour from **absorption** (`KHR_materials_volume` in the GLB), not from `base` |
+| Wear on bare metal | Jolteon's `edge_wear`/`scratches` chips and `smudge` change metalness and base colour (see rendering-with-jolteon). Set `wear_color` to the metal's F0 or skip them |
 | Tinted metal (heat tint) / conversion film (olive or yellow chromate, dyed anodise) | Either a metal with tinted F0, or a dielectric film colour over metal (`substrate="metal"`). Choose one, say why in `desc`, add a `ref` photo. These are the only reasons to leave the F0 table |
 | Thin-film `irid` | Only for finishes that really are iridescent (yellow-zinc passivation). Not on heat-tinted steel — it renders violet |
 
@@ -42,12 +44,13 @@ def part_materials(glb):       # node -> material; raise if a material isn't in 
 1. Parse the GLB: every primitive has a material; every material name ∈ LIB; count parts per material. Allow a per-part material set (hollow parts carry paint + primer) instead of "one material per part".
 2. Assert each LIB entry: `metallic in (0,1)`; metals' linear base within the F0 table; dielectric albedo in range.
 3. The render script reads materials only through `part_materials` → `jolt`. No literal `base=` in `.jolt` files.
-4. `jolt()` rejects any kwarg not in `jolteon spec` (Jolteon silently ignores misspellings).
+4. `jolt()` rejects any kwarg that is in neither `jolteon spec` nor the extra list in rendering-with-jolteon (`spec` is incomplete). Jolteon silently ignores misspellings.
 5. Tinted metals carry a `ref` (photo) field; warn until it's filled.
+6. For a part with two materials, either split its primitives into objects named `<part>__<material>` when emitting, or keep the GLB materials and don't override them in Jolteon.
 
 ## Common Mistakes
 - Instanced fasteners exporting material-less (material lives on the `inst()` prototype — see modeling-with-sculta).
 - Reusing `mat("name")` bare in Sculta → default grey.
-- Naming a Jolteon override the same as the GLB material → `from=` ambiguous.
+- Naming a Jolteon override the same as the GLB material, or two GLBs sharing a material name, makes `from=` ambiguous. Prefix materials per asset.
 - Darkening a metal's F0 to make it look "aged" or "dirty": age with roughness, cavity, dust and wear instead.
 - Hand-editing the generated lookdev; regenerate instead.

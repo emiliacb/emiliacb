@@ -6,7 +6,26 @@ description: Use when writing or debugging Sculta-Pipe (.sculta) models, when sc
 # Modeling with Sculta
 
 ## Overview
-Field notes on top of the upstream docs. **Read upstream first, every time:** `~/src/sculta/SKILL.md` and `sculta spec` (plus `sculta spec --topic scene|deform|curves|uv|remesh`). Not installed? `curl -fsSL https://raw.githubusercontent.com/wrong-nebula/sculta/main/docs/agent-setup.md`.
+Field notes on top of the upstream docs. **Read upstream first, every time:** `~/src/sculta/SKILL.md` and `sculta spec` (plus `sculta spec --topic scene|deform|curves|uv|remesh`). Not installed? See below.
+
+## Install and configure
+Check first: `~/src/sculta/target/release/sculta --version` prints `sculta 0.4.x`.
+
+Ask first, and show the exact change before making it:
+- before installing Rust or Node;
+- before touching an existing `~/src/sculta`;
+- before editing shell profiles or MCP/agent config files.
+
+The native build is recommended, and it's needed for local `load()` and for `sculta inspect`. It requires `cargo` and `git`:
+```bash
+git clone https://github.com/wrong-nebula/sculta.git ~/src/sculta
+(cd ~/src/sculta && cargo build --release)
+```
+- Binaries: `~/src/sculta/target/release/sculta` and `sculta-mcp`. Call them by absolute path. Symlink them onto PATH only if the person agrees.
+- Without cargo: `npx -y sculta-3d`. That's WASM on Node 18+, with no local `load()` or `inspect`.
+- MCP only if asked: `claude mcp add sculta -- ~/src/sculta/target/release/sculta-mcp`.
+- Units: metres by default (glTF, games). Use `units("mm")` for print and CAD.
+- The upstream procedure is `curl -fsSL https://raw.githubusercontent.com/wrong-nebula/sculta/main/docs/agent-setup.md`. It **prints** a 6-step guide, ending `End of setup file.`, and installs nothing. It covers Sculta only.
 
 Core rule: **eval output is not proof.** It omits instances and materials. Verify the exported GLB.
 
@@ -30,9 +49,12 @@ Core rule: **eval output is not proof.** It omits instances and materials. Verif
 | Part turns default grey | `mat("name")` with no args creates a new grey | Always pass full args — generate them from one function (see building-pbr-material-libraries) |
 | Inner faces of a hollow part come out in the outer paint | A trailing `\| mat()` repaints every face, including those the cutter made | `part \| mat(paint) \| cut(_cutter_with_primer_mat)` — **mat before cut** keeps two materials |
 | GLB lacks normal/roughness maps | glTF export carries PBR **factors** only | Do texture-level detail in the renderer |
-| GRAZING_GAP (`min_dist` < ~0.08 mm) | Near-touching faces: rounding in emitted coordinates, fasteners off the skin's facet grid | Emit coordinates with 6 decimals; snap roll angles to multiples of 360/segs; sink 0.001 mm or open to a deliberate ≥0.2 mm clearance |
+| GRAZING_GAP (`min_dist` < ~0.08 mm) | Near-touching faces: rounding in emitted coordinates, fasteners off the skin's facet grid | Emit coordinates with 6 decimals; snap roll angles to multiples of 360/segs; either **overlap** 0.001 mm into the mating part or open to a deliberate ≥0.2 mm clearance |
+| `sheet()` part is offset by half its thickness | `t=` is centred on the surface | Offset the surface by `t/2` |
+| Bevel or inset on an `extrude2d` part is smaller than asked | It is clamped silently to fit | Check the size in the preview; keep bevels below half the thinnest wall |
+| Offset polygon has spikes ("swallowtails") at sharp corners | Mitred offsets self-intersect at acute angles | Round the corners first, or limit the miter |
 | PART_INTERSECTION | Fittings sunk to hide seams | Fine on solids; on thin skins they poke through (see modeling-realistic-construction) |
-| THIN_WALL | Intentional skins | Accept if thickness is deliberate; record why |
+| THIN_WALL | Intentional skins (filter plates, sheet metal, backdrops) | No allowlist exists: accept if thickness is deliberate, and list each accepted part and its thickness in the README |
 | FLOATING_SHELL (with WT=ok, genus 1) | A cut broke through and left a loose shell | Never accept: fix the cutter profile |
 
 ## Structure that scales

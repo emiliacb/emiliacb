@@ -16,7 +16,21 @@ AAA = **one source of truth per concern**, every output generated from it, every
 - rendering-with-jolteon — lookdev and final renders
 - verifying-renders-before-delivery — before any image is sent or committed
 
-Install the toolchain: `curl -fsSL https://raw.githubusercontent.com/wrong-nebula/sculta/main/docs/agent-setup.md`.
+## Setup (before anything else)
+1. Check all three tools: `for t in sculta hullyeah jolteon; do ls ~/src/$t/target/release/$t; done`.
+2. For any missing tool, follow the **Install and configure** section of that tool's skill.
+3. Scripts call the binaries by absolute path:
+   ```bash
+   BIN=${STACK_BIN:-$HOME/src}
+   SCULTA=$BIN/sculta/target/release/sculta
+   HULL=$BIN/hullyeah/target/release/hullyeah
+   JOLT=$BIN/jolteon/target/release/jolteon
+   ```
+4. A cloud or ephemeral container loses `~/src`. Rebuild there; a clean clone and build of all three takes about 2.5 min.
+5. Budget CPU time before planning iterations. With `pt` on about 4 cores:
+   - lookdev at 720×480 and 32 spp takes about 25 s;
+   - a final at 1600×1067 and 192 spp takes 10–12 min.
+   Do lookdev at low resolution and render finals once.
 
 ## Deliverables decide the variants
 Build only the variants the brief needs — all from one generator, with stable part names:
@@ -28,6 +42,7 @@ Build only the variants the brief needs — all from one generator, with stable 
 | Game / engine / physics | `--game` (solid exterior, no sub-cm detail) | conditioning-with-hullyeah |
 | 3D print | assembled, single watertight shell or print-split parts | `sculta --strict`, export `.3mf`/`.stl` |
 | Scene ("sobre una mesa", "en el pasto") | separate set generator, same material library | rest pose from the mesh |
+| A pose or contents for one shot (lid open, liquid inside, drawer out) | generator flags (`--open`, `--filled`), same part names | one GLB per pose |
 
 ## Pipeline shape
 
@@ -40,13 +55,17 @@ Build only the variants the brief needs — all from one generator, with stable 
 | Build | `build.sh` (`--renders` for slow finals) | everything above |
 
 ## Order of work
-1. **References**: photos/drawings/data sheets; dimension table with source or "assumed". Ask one line if the object is ambiguous (model, size, variant).
+1. **References**: photos, drawings, data sheets. Build a dimension table, and give each row a source or the word "assumed". Ask one line if the object is ambiguous (model, size, variant). If images can't be fetched, don't stall: fill the table from known data and proportions, mark those rows assumed, and list them in the README as the first limitation.
 2. **Materials library** first; **generator** at assembled pose, every part named, built as manufactured.
 3. **Previews**: Sculta preview + a Jolteon look; silhouette against the references.
 4. Variants the brief needs (table above).
-5. **Lookdev** on the shot's set; rest pose from the mesh (lowest points), not a guessed z.
+5. **Lookdev** on the shot's set. The rest pose comes from the mesh, not from a guessed z:
+   - put the **hero's** lowest points on the set's **top surface**, not on the set's own base;
+   - assert it numerically from the GLBs, with the hero's minimum z within 0.5 mm of the top's z.
+
+   For lighting metal and glass, see rendering-with-jolteon.
 6. **Finals** with strict on; view each image in full and in crops against the brief.
-7. **README** + commit sources, generators, small GLBs, final PNGs; gitignore heavy intermediates.
+7. **README**, then commit the sources, generators, small GLBs and final PNGs, unless the user said not to commit. Gitignore heavy intermediates.
 
 ## Definition of done
 - Sculta strict: all parts `WT=ok`; lint fixed or justified.

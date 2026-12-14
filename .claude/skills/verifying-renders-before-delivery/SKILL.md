@@ -14,9 +14,10 @@ A render is delivered when **you have looked at it** and it answers the brief �
 1. **Open the file you're delivering** (the actual path, after any post-process) with the image viewer tool. Not the preview, not the log.
 2. **Compare against the brief, item by item** — angle ("from above", "show the tail"), what must be visible (hollow bores, grass coverage), lens (fisheye), distance.
 3. **Compare against the previous version.** Name what changed. If you can't see the change you made, it didn't land.
-4. **Crop the risky areas** at full resolution: metals, thin parts, joints, edges of the ground, anything you just changed.
-5. **Diagnose every defect to a root cause** before fixing. Example: violet metal = thin-film `irid`, not "missing material". Read the material that's actually applied.
-6. Only then send/commit. Say what you checked and what remains imperfect.
+4. **Check contact numerically**: from the GLBs, the hero's lowest z must equal the set's top z within 0.5 mm. Sunk or floating objects are easy to miss by eye.
+5. **Crop the risky areas** at full resolution: metals, thin parts, joints, edges of the ground, anything you just changed.
+6. **Diagnose every defect to a root cause** before fixing. Example: violet metal = thin-film `irid`, not "missing material". Read the material that's actually applied.
+7. Only then send/commit. Say what you checked and what remains imperfect.
 
 ## Never destroy outputs to satisfy a hook
 - `git checkout -- *.png`, `git restore`, `git stash`, or `rm` on render outputs **overwrites work** — including a render that just finished or is still writing.

@@ -20,6 +20,7 @@ Core rule: **every part must make sense in isolation** — picked up off the tab
 | Cast / forged (valve bodies, brackets, engine parts) | Draft, generous fillets, machined faces only where parts mate (different material/roughness) |
 | Wood / furniture | Real joinery (tenon, dowel, dado), grain-direction parts, 0.5–2 mm edge rounds, visible end grain |
 | Glass / transparent | Real thickness both faces; it shows what's behind, so model it |
+| Liquid / foam in a container | Its own closed solid, 0.05–0.1 mm inside the wall, never coincident with it; a meniscus lip at the wall; a foam or crema layer as a separate part on top. Bubbles are small spheres on the surface that don't intersect the wall. Colour from absorption (see building-pbr-material-libraries) |
 | Moving parts (lids, levers, hinges, flaps, wheels) | Pin or shaft through a hole, a visible running gap (0.5–1 mm), a stop |
 
 ## Everywhere
