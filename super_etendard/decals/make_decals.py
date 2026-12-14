@@ -4,7 +4,7 @@
 Layout and colours follow the photos of 3-A-209 (refs/user/user_photo_3.png,
 user_photo_5.png): white "09" behind the radome, white "3-A-209" above the wing
 root, white "ARMADA" on the rear fuselage, celeste/white/celeste bands on the
-fin tip, small "0759" on the fin, white anchor under the starboard wing, red
+fin tip, small "0759" on the fin, white anchor on the upper wings, red
 ejection-warning triangle. Fonts and exact sizes are approximations.
 Colours are sRGB; Jolteon decals sample the PNG as straight-alpha sRGB.
 """
@@ -58,7 +58,7 @@ def fin_flash():
 
 
 def anchor():
-    """white naval anchor (no roundel), as painted under the wing of 3-A-209."""
+    """white naval anchor (no roundel), as painted on the upper wings of 3-A-209 (user_photo_5, c01)."""
     n = 512 * SS
     im = Image.new("RGBA", (n, n), (0, 0, 0, 0))
     d = ImageDraw.Draw(im)

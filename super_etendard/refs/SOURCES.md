@@ -2,9 +2,9 @@
 
 All images are copyrighted by their owners and are kept here **for reference only**
 (measuring proportions, matching cameras). They are not redistributed in any render and
-are not licensed for reuse. Wikimedia Commons (API, REST media-list and
-upload.wikimedia.org) answered HTTP 429 on every attempt during this rebuild, so no
-Commons image is included.
+are not licensed for reuse. Revision 4 added the museum (aatlse.org, all-andorra.com)
+and Wikimedia Commons images listed under *Added in revision 4*; Commons rate-limited
+(HTTP 429) for several minutes before they came through, and one file (c07) never did.
 
 | File | What it shows | Variant | Source / URL | Licence |
 |---|---|---|---|---|
@@ -17,6 +17,36 @@ Commons image is included.
 | `user/user_photo_3.png` | Same picture as `ara_super_etendard.jpg` (pixel-identical content, 800 x 502) | Super Etendard, Armada Argentina, 3-A-209 | **enviada por el usuario** | as supplied by the user, reference only |
 | `user/user_photo_4.png` | Parked on its gear, low 3/4 front-left: short black radome, large D intake with red lip right under the canopy, twin trailing-link nose gear, nose-high stance, drop tanks, fin-tip antenna fairing (watermarked stock photo) | Super Etendard Modernise (Marine nationale) | **enviada por el usuario** | as supplied by the user, reference only |
 | `user/user_photo_5.png` | 3-A-209 from below / starboard, banking: overall dark grey incl. undersides, white "3-A-209", "ARMADA", "09", white anchor under the starboard wing, celeste/white/celeste fin-tip bands, "0759" on the fin, jet pipe | Super Etendard, Armada Argentina, 3-A-209 | **enviada por el usuario** | as supplied by the user, reference only |
+
+## Added in revision 4
+
+| File | What it shows | Variant | Source / URL | Licence |
+|---|---|---|---|---|
+| `aatlse_sem_01.jpg` | 3/4 front-right, level, under restoration: pointed radome with metal base ring, probe tube on the nose top, D intake | SEM (Toulouse museum) | https://aatlse.org/wp-content/uploads/2019/10/sem_01.jpg (page https://aatlse.org/en/appareils/dassault-super-etendard-modernise/) | unknown, reference only |
+| `aatlse_sem_02.jpg` | Rear 3/4, wings folded, on a trailer: jet pipe, rear fuselage, fold line | SEM | https://aatlse.org/wp-content/uploads/2019/10/sem_02.jpg | unknown, reference only |
+| `aatlse_sem_03.jpg` | Front view in a hangar (small) | SEM | https://aatlse.org/wp-content/uploads/2019/10/sem_03.jpg | unknown, reference only |
+| `aatlse_sem_04.jpg` | Night, low 3/4 front-right on its gear (wide angle): radome cone, probe, starboard intake, nose and main gear | SEM | https://aatlse.org/wp-content/uploads/2019/10/sem_04.jpg | unknown, reference only |
+| `aa_sem64_rear34.png` | SEM 64, rear 3/4, wings folded, Musee de l'Air | SEM | https://all-andorra.com/wp-content/uploads/2018/05/Dassault-Breguet-Super-Etendard-min.png (page https://all-andorra.com/dassault-super-etendard-sem/) | unknown, reference only |
+| `aa_main_gear.png` | Main gear trailing arm, close-up | SEM | https://all-andorra.com/wp-content/uploads/2018/05/Dassault-Breguet-Super-Etendard_train_wheel_details-min.png | unknown, reference only |
+| `aa_sem02_profile.png` | Profile of "02" (probably a prototype; not used for shape) | prototype? | all-andorra.com, file `Dassault-Super-Étendard-SEM_1-min.png` on the same page | unknown, reference only |
+| `commons/c01.jpg` | 3-A-211 touching down on USS Abraham Lincoln, 3/4 rear-right, high | Armada Argentina | Commons (DPLA, US Navy), see `commons/index.json` | Public domain |
+| `commons/c02.jpg`, `c03.jpg`, `c15.jpg` | deck touch-and-goes, small | Armada Argentina | Commons (US Navy) | Public domain |
+| `commons/c04.jpg` | 3-A-207 profile with gear down | Armada Argentina | Commons (US Navy) | Public domain |
+| `commons/c05.jpg` | 3-A-213 on USS Ronald Reagan | Armada Argentina | https://commons.wikimedia.org/wiki/File:Argentine_Navy_Dassault_Super_Etendard_jet_on_USS_Ronald_Reagan.jpg | Public domain |
+| `commons/c06.jpg` | from below-front | Armada Argentina | https://commons.wikimedia.org/wiki/File:Argentine_navy_Super_Etendard.JPEG | Public domain |
+| `commons/c08.jpg` | mostly an F-14 (not used) | - | https://commons.wikimedia.org/wiki/File:DN-SC-93-02578.jpg | Public domain |
+| `commons/c09.jpg` | **top view** of 3-A-204 and 3-A-202 in flight, 1982: planform, drop tanks, white anchors on the upper wings | Armada Argentina | https://commons.wikimedia.org/wiki/File:Etendard_en_1982.jpg (1280 px thumbnail) | Public domain |
+| `commons/c10.jpg` | nose from front-above at Espora: radome, probe tube, red intake covers | Armada Argentina | https://commons.wikimedia.org/wiki/File:Macri_en_la_Base_Comandante_Espora_01.jpg | CC BY 2.5 ar |
+| `commons/c11.jpg` | cockpit | Armada Argentina | https://commons.wikimedia.org/wiki/File:Macri_en_la_Base_Comandante_Espora_02.jpg | CC BY 2.5 ar |
+| `commons/c12.jpg` | 3-A-211 refuelling, port 3/4: probe extended, drop tanks | Armada Argentina | https://commons.wikimedia.org/wiki/File:SUEreabasteciendo1.jpg | CC BY 2.5 |
+| `commons/c13.jpg` | 3-A-204 in a hangar, 3/4 front-left | Armada Argentina | https://commons.wikimedia.org/wiki/File:Super_Etendard_ARA_204.jpg | CC BY 2.5 |
+| `commons/c14.jpg` | profile of "02" | Aeronavale | https://commons.wikimedia.org/wiki/File:Super_Etendart_(2854143365).jpg | CC BY-SA 2.0 |
+
+Full titles, licences and page URLs: `commons/index.json`. Not obtained: `c07`
+("Avion Super Etendard de Argentina en vuelo", CC BY 4.0, probably the same picture as
+`user/user_photo_3.png`). Gaps that remain: no true head-on or rear photo of an
+Argentine aircraft with a known lens, no underside planform, no photo of 3-A-209's
+current upper-wing markings.
 
 Data sheet numbers (length 14.31 m, span 9.60 m, height 3.86 m, wing area 28.4 m2,
 45 deg LE sweep) come from the en/fr Wikipedia articles and the aerospaceweb.org data

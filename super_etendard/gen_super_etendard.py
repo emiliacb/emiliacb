@@ -200,22 +200,28 @@ def fuselage():
     emit(f"_body = {xloft(body)}")
 
     # ---- D intakes (starboard; port mirrored by y -> -y) ---------------------
+    # r4: the lip is the WIDEST point of the cowl (photos: a thin red-lined lip round a
+    # black D opening, the cowl narrowing behind it). The stand-off is measured from the
+    # fuselage max half-width AT THE LIP (constant), not from the local half-width, which
+    # grows aft and used to make the cowl bulge out behind a recessed lip.
+    y_lip = float(FW(P.INT_X0)) + P.INT_OUT
+
     def intake_sec(x, side, inner_gap, shrink, closed_inner=True):
         t = (x - P.INT_X0) / (P.INT_X1 - P.INT_X0)
         t = min(max(t, 0.0), 1.0)
-        z0 = P.INT_Z0 + (0.12 * t ** 1.3)
-        z1 = P.INT_Z1 - (0.18 * t ** 1.3)
+        z0 = P.INT_Z0 + (0.10 * t ** 1.3)
+        z1 = P.INT_Z1 - (0.22 * t ** 1.3)
         zc = (z0 + z1) / 2 + Z0
         B = (z1 - z0) / 2 - shrink
         ymid = fus_halfwidth(x, zc)
-        d = (P.INT_DEPTH + P.SPLITTER_GAP) * intake_fade(t) - 0.04
-        y_out = ymid + d - shrink
+        off0 = y_lip - fus_halfwidth(P.INT_X0, (P.INT_Z0 + P.INT_Z1) / 2 + Z0)
+        y_out = min(ymid + off0 * intake_fade(t), y_lip) - shrink
         if inner_gap is None:
             y_in = min(fus_halfwidth(x, z0 + Z0), fus_halfwidth(x, z1 + Z0)) - 0.05
         else:
             y_in = ymid + inner_gap
         A = max(y_out - y_in, 0.01)
-        n = 2.1   # D section: flat inboard, near-elliptic outer lip (user_photo_4) r3
+        n = 2.0   # D section: flat inboard (splitter), half-ellipse outer lip (photos) r4
         pts = []
         for i in range(25):
             th = -math.pi / 2 + math.pi * i / 24
@@ -234,7 +240,7 @@ def fuselage():
         xd1 = P.DUCT_X1     # blind end ahead of the wing-root box
         for x in stations(P.INT_X0 - 0.10, xd1, 0.10):
             xe = max(x, P.INT_X0)
-            s = intake_sec(xe, side, P.SPLITTER_GAP + 0.003, 0.022)
+            s = intake_sec(xe, side, P.SPLITTER_GAP + 0.003, P.INT_LIP_T)
             k = max(0.0, (x - P.INT_X0) / (xd1 - P.INT_X0))
             yz = [(side * sy, -sx) for sx, sy in s]           # back to (|y|, z)
             yc = sum(p[0] for p in yz) / len(yz)
@@ -505,8 +511,8 @@ def wing(side, tag):
     yp = P.PYLON_Y
     le = w_le(yp)
     c = w_c(yp)
-    x0, x1 = le + 0.10 * c, le + 0.62 * c
-    zlow = w_z(yp) - 0.30
+    x0, x1 = le + 0.05 * c, le + 0.45 * c
+    zlow = w_z(yp) + P.TANK_DZ + P.TANK_R - 0.08      # foot sunk into the drop tank (also at its tapering rear)
     ztop = w_z(yp) - 0.01
     def pyl(zz, inset):
         pts = []
@@ -518,6 +524,24 @@ def wing(side, tag):
         return ccw([(x, side * yp + y) for x, y in pts])
     part(f"pylon_{tag}", f"loft([({f(zlow)}, {pts2(pyl(zlow, 0.10))}), ({f(zlow + 0.06)}, {pts2(pyl(zlow + 0.06, 0.0))}),"
          f" ({f(ztop)}, {pts2(pyl(ztop, 0.0))})]) | {pg}", ["se_paint_grey"])
+    # drop tank (r4) [P: c09 top view, user_photo_3/4/5, landing photo]: ogive nose,
+    # parallel middle, long tapered tail; axis parallel to the fuselage datum
+    L_, R_ = P.TANK_L, P.TANK_R
+    prof = []
+    n = 40
+    for i in range(n + 1):
+        u = L_ * i / n
+        if u < 1.30:
+            rr = R_ * math.sqrt(max(1 - ((1.30 - u) / 1.30) ** 2, 0.0)) ** 0.85
+        elif u > L_ - 1.60:
+            t = (u - (L_ - 1.60)) / 1.60
+            rr = R_ * (1 - 0.82 * t ** 1.6)
+        else:
+            rr = R_
+        prof.append((max(rr, 0.0005) if 0 < i < n else 0.0005, u))
+    tz = w_z(yp) + P.TANK_DZ
+    part(f"tank_{tag}", f"revolve({pts2([(0, 0)] + prof + [(0, L_)])}, segs=48) | rot(0, 90, 0)"
+         f" | move({f(P.TANK_X0)}, {f(side * yp)}, {f(tz)}) | {pg}", ["se_paint_grey"])
 
 
 # ------------------------------------------------------------------ tail
@@ -690,7 +714,7 @@ def undercarriage():
     wheel("nose_R", x, hy, R, W, wht, zc=zc)
     wheel("nose_L", x, -hy, R, W, wht, zc=zc)
     ceil = Z0 + NGB_TOP + 0.02      # 2 cm into the bay ceiling
-    xs = x - 0.26                    # leg axis, ahead of the axle
+    xs = x - P.NOSE_LINK             # leg axis, ahead of the axle (trailing link) r4
     zk = zc + 0.11                   # trailing-link pivot (knuckle)
     zp = zk + 0.34                   # bottom of the outer cylinder
     part("nlg_strut", f"union([cyl(0.058, {f(ceil - zp)}, segs=32, at=({f(xs)}, 0, {f((ceil + zp) / 2)})),"
@@ -726,16 +750,54 @@ def details(fin_le, fin_te):
     zc_ = Z0 + FZB(1.15) + 0.01
     part("pitot", f"union([tube({pts3([(1.20, 0.10, zc_ + 0.02), (1.17, 0.10, zc_ - 0.10), (1.02, 0.10, zc_ - 0.12)])}, r=0.009),"
          f" cyl(0.006, 0.05, segs=24, axis=x, at=(0.995, 0.10, {f(zc_ - 0.12)}))]) | {M('se_steel')}", ["se_steel"])
-    # retracted refuelling probe: fairing on the nose top ahead of the windscreen
+    # refuelling probe housing (r4): a horizontal tube on the nose top, its rounded front
+    # overhanging the radome base, carried on a narrow web faired into the skin; the probe
+    # nozzle shows as a dark cap at the front [P: sem_04, user_photo_4, landing photo]
     x0, x1 = P.PROBE
-    yo = 0.0
-    prof = [(0.060 * math.sin(math.pi * min(i / 16 / 0.25, 1) / 2) ** 0.7 * (1 - max(0, (i / 16 - 0.8) / 0.2) ** 2) ** 0.5 + 0.0005,
-             x0 + (x1 - x0) * i / 16) for i in range(17)]
-    zt = min(fus_top_z(x0 + 0.1, yo), fus_top_z(x1, yo)) - 0.012
-    part("probe_fairing", f"revolve({pts2([(0, x0)] + prof + [(0, x1)])}, segs=32) | rot(0, 90, 0)"
-         f" | move(0, {f(yo)}, {f(zt + 0.005)}) | {M('se_paint_grey')}", ["se_paint_grey"])
-    part("probe_tip", f"sphere(0.05, segs=32) | scale(1.15, 1, 0.9) | move({f(x0 + 0.03)}, {f(yo)}, {f(zt + 0.012)})"
+    zf, zr = Z0 + P.PROBE_Z[0], Z0 + P.PROBE_Z[1]
+    tilt = math.degrees(math.atan2(zr - zf, x1 - x0))      # rear end higher
+
+    def za(u):
+        return zf + (zr - zf) * (u - x0) / (x1 - x0)
+    r = P.PROBE_R
+    n = 20
+    L_ = math.hypot(x1 - x0, zr - zf)
+    prof = []
+    for i in range(n + 1):           # hemispherical front, constant tube, tapered tail
+        u = L_ * i / n
+        if u < r:
+            rr = math.sqrt(max(r * r - (r - u) ** 2, 0.0))
+        elif u > L_ - 0.35:
+            rr = r * (1 - 0.55 * ((u - (L_ - 0.35)) / 0.35) ** 2)
+        else:
+            rr = r
+        prof.append((max(rr, 0.0005) if 0 < i < n else 0.0005, u))
+    # full-width fairing under the tube, blending into the nose top (no visible neck)
+    web = []
+    for u in stations(x0 + 0.10, x1, 0.10):
+        zt = fus_top_z(u, 0.0)
+        zlo, zhi = zt - 0.06, za(u)
+        if zhi < zlo + 0.02:
+            zhi = zlo + 0.02
+        web.append((u, ccw([(-zlo, -r * 1.55), (-zlo, r * 1.55), (-zhi, r * 0.97), (-zhi, -r * 0.97)])))
+    tube = (f"revolve({pts2([(0, 0)] + prof + [(0, L_)])}, segs=48) | rot(0, 90, 0) | rot(0, {f(-tilt)}, 0)"
+            f" | move({f(x0)}, 0, {f(zf)})")
+    part("probe_fairing", f"union([{tube}, {xloft(web)}]) | {M('se_paint_grey')}", ["se_paint_grey"])
+    za = zf
+    part("probe_tip", f"sphere({f(r * 0.45)}, segs=32) | scale(0.5, 1, 1) | move({f(x0 + 0.014)}, 0, {f(za + 0.001)})"
          f" | {M('se_paint_black')}", ["se_paint_black"])
+    # radome base ring (bare metal band, visible in every close photo) r4
+    ring = []
+    for u in (P.RADOME_END - 0.004, P.RADOME_END + 0.012, P.RADOME_END + 0.028, P.RADOME_END + 0.040):
+        pts = [fus_point(u, 2 * math.pi * i / NF) for i in range(NF)]
+        zw = FZW(u) + Z0
+        g = 0.006 if 0.0 < u - P.RADOME_END < 0.035 else -0.002
+        sec = []
+        for y, z in pts:
+            d = math.hypot(y, z - zw)
+            sec.append((y * (1 + g / d), zw + (z - zw) * (1 + g / d)))
+        ring.append((u, ccw([(-z, y) for y, z in sec])))
+    part("radome_ring", f"{xloft(ring)} | {M('se_steel')}", ["se_steel"])
     # gun muzzles inside their troughs
     gz = Z0 - GUN_Z
     for tag, sy in (("R", 1), ("L", -1)):

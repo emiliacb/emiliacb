@@ -157,12 +157,14 @@ for sgn, tag in ((-1, "p"), (1, "s")):
     for tgt in ("fin", "rudder", "fin_tip_fairing"):
         decal(f"finflash_{tgt}_{tag}", tgt, "finflash.png", (13.20, sgn * 0.05, zc), (2.7, 0.86, 0.14), (0, sgn, 0))
     decal(f"finserial_{tag}", "fin", "finserial.png", (12.45, sgn * 0.05, P.FRL + 1.78), (0.46, 0.14, 0.14), (0, sgn, 0))
-    # white anchor under each wing (seen under the starboard wing; port assumed symmetric)
+    # white anchor on the UPPER surface of each wing (r4: the solved camera of
+    # user_photo_5 is above the wing plane, and c01 / c09 show the anchors from above;
+    # r3 had put it underneath). Port assumed symmetric (c09, 1982, shows both).
     yw = 2.35
     le, c = GEN.w_le(yw), GEN.w_c(yw)
-    zl = GEN.w_z(yw) - 0.45 * GEN.w_tc(yw) * c
+    zl = GEN.w_z(yw) + 0.45 * GEN.w_tc(yw) * c
     decal(f"anchor_{tag}", f"wing_in_{'L' if sgn < 0 else 'R'}", "anchor.png",
-          (le + 0.45 * c, sgn * yw, zl), (0.95, 0.95, 0.10), (0, 0, -1), up=(-1, 0, 0))
+          (le + 0.45 * c, sgn * yw, zl), (0.95, 0.95, 0.10), (0, 0, 1), up=(-1, 0, 0))
 
 # ---------------------------------------------------------------- shots
 CX = 7.15   # aircraft centre (x)

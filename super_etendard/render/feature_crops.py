@@ -45,6 +45,8 @@ FEAT = {
     "f10_nose_gear": ((2.00, 3.50), (-0.45, 0.45), "world", (0.0, 1.25)),
     "f12_main_gear_port": ((7.50, 9.10), (-2.15, -1.20), "world", (0.0, 1.45)),
     "f12_main_gear_stbd": ((7.50, 9.10), (1.20, 2.15), "world", (0.0, 1.45)),
+    "f13_drop_tank_port": ((4.70, 9.80), (-2.95, -2.05), (-1.10, -0.05)),
+    "f13_drop_tank_stbd": ((4.70, 9.80), (2.05, 2.95), (-1.10, -0.05)),
 }
 H_OUT = 380           # crop height in the sheets
 MIN_PX = 45           # smaller than this on the photo: not readable

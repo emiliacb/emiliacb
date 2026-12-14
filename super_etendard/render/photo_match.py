@@ -115,6 +115,22 @@ PHOTOS = {
                     pts={"nose_tip": (1187, 374), "wing_tip_te_stbd": (36, 620),
                          "wing_tip_le_port": (1417, 545), "tp_tip_stbd": (350, 437),
                          "fin_tip_te": (582, 206), "fin_tip_le": (614, 194)}),
+    # Commons "Etendard en 1982" (PD): 3-A-204 (upper aircraft) from ABOVE, flying image-right;
+    # the only planform view. Starboard wing = image bottom. Fin tip seen obliquely.
+    "top": dict(file="commons/c09.jpg", fov=None, fov_range=(2.0, 40.0), init=None,
+                hold=("fin_tip_te",), closer=(("fin_tip_te", "pipe_exit"),),
+                pts={"nose_tip": (1208, 147), "wing_tip_te_port": (681, 11), "wing_tip_le_port": (780, 11),
+                     "wing_tip_te_stbd": (692, 317), "wing_tip_le_stbd": (790, 312),
+                     "tp_tip_stbd": (582, 175), "fin_tip_te": (577, 62)}),
+    # Commons (PD, US Navy): 3-A-211 touching down on USS Abraham Lincoln, 3/4 REAR-RIGHT, high.
+    # Nose on the image right seen from behind => camera on the STARBOARD side: the near wing
+    # (image bottom right) is the starboard one, the far tip on the image left is port.
+    "rear34": dict(file="commons/c01.jpg", fov=None, fov_range=(2.0, 40.0), init=None,
+                   hold=("wing_tip_te_stbd",),
+                   closer=(("wing_tip_le_stbd", "wing_tip_le_port"), ("fin_tip_te", "nose_tip")),
+                   pts={"nose_tip": (1036, 466), "fin_tip_te": (314, 459), "fin_tip_le": (405, 461),
+                        "tp_tip_port": (218, 559), "wing_tip_te_port": (143, 634),
+                        "wing_tip_le_stbd": (893, 719), "wing_tip_te_stbd": (786, 741)}),
 }
 
 

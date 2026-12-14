@@ -32,13 +32,16 @@ PITCH = 4.0           # [3V,P] deg nose-up, rotation about the main-wheel axle
 # z relative to FRL; n = superellipse exponent.  Profile from the 3-view side
 # view; widths from the plan view and the front-view radome diameter.     r2
 FUS = [
-    (0.000, 0.012, -0.223, -0.247, -0.235, 2.0),   # radome tip (no nose boom) [P] r3
-    (0.040, 0.066, -0.165, -0.303, -0.234, 2.0),
-    (0.120, 0.125, -0.101, -0.363, -0.232, 2.0),
-    (0.250, 0.182, -0.038, -0.422, -0.230, 2.0),
-    (0.420, 0.234, 0.018, -0.474, -0.228, 2.0),
-    (0.560, 0.266, 0.055, -0.509, -0.227, 2.05),
-    (0.700, 0.288, 0.080, -0.530, -0.225, 2.1),    # radome / fuselage seam: 0.61 x 0.58 m [3V,P] r3
+    (0.000, 0.010, -0.225, -0.245, -0.235, 2.0),   # radome tip (pointed cone) [P] r4
+    (0.015, 0.030, -0.204, -0.266, -0.235, 2.0),
+    (0.040, 0.053, -0.179, -0.290, -0.234, 2.0),
+    (0.080, 0.079, -0.152, -0.316, -0.234, 2.0),
+    (0.140, 0.109, -0.119, -0.347, -0.233, 2.0),
+    (0.220, 0.142, -0.084, -0.380, -0.232, 2.0),
+    (0.320, 0.177, -0.047, -0.415, -0.231, 2.0),
+    (0.430, 0.210, -0.011, -0.448, -0.229, 2.0),
+    (0.550, 0.242, 0.024, -0.480, -0.228, 2.0),
+    (0.700, 0.278, 0.064, -0.516, -0.226, 2.0),   # radome base 0.57 m (landing photo) [P] r4
     (1.000, 0.318, 0.130, -0.560, -0.215, 2.15),
     (1.300, 0.350, 0.190, -0.570, -0.200, 2.2),
     (1.600, 0.375, 0.265, -0.575, -0.185, 2.25),
@@ -54,7 +57,7 @@ FUS = [
     (13.00, 0.432, 0.640, -0.300, 0.110, 2.1),
     (13.35, 0.415, 0.585, -0.245, 0.170, 2.05),    # jet-pipe exit [3V]
 ]
-RADOME_END = 0.70     # [3V,P] black radome is short and blunt (was 1.55 m, grey) r2
+RADOME_END = 0.70     # [3V,P] black radome: short pointed cone, r ~ x^0.58 (r4; was a blunt dome)
 FUS_END = 13.35       # [3V] tail pipe exit plane (fin tip overhangs it ~1 m)  r2
 # dorsal spine: fairs the canopy back into the fuselage top (x, extra, half w) r2
 SPINE = [(3.990, 0.0, 0.40), (4.035, 0.265, 0.40), (4.50, 0.215, 0.37), (5.10, 0.165, 0.34),
@@ -74,13 +77,17 @@ WS_BOW_X = 2.35       # [P] windscreen / canopy arch
 CANOPY_GLASS_T = 0.008  # [A] stretched acrylic
 
 # ---- intakes (D-type, side) ---------------------------------------------  r2
-INT_X0 = 3.32         # [3V,P] lip station, under the rear canopy (was 4.0)
+INT_X0 = 3.20         # [P] lip station (r4: landing/parked/ara solved cameras give 3.1-3.3)
 INT_X1 = 7.60         # [3V] trunk fairing blends into the fuselage over the wing root
-INT_Z0, INT_Z1 = -0.40, 0.46    # [3V,P] lip bottom/top (FRL): 0.86 m tall (was 0.56) r3: raised per photo match
-INT_DEPTH = 0.33      # [3V,P,A] lip stand-off (plan 0.18-0.30, front view 0.45, inlet area ~0.27 m2 per side) r3
+INT_Z0, INT_Z1 = -0.29, 0.51    # [P] lip bottom/top (FRL), 0.80 m (r4: landing -0.29/+0.51, parked -0.30/+0.46, ara -0.25/+0.53)
+INT_DEPTH = 0.33      # [3V,P,A] (r3, unused in r4: see INT_OUT)
+INT_OUT = 0.46        # [P] r4: outer lip apex beyond the fuselage max half-width at the lip
+                      # (landing photo, solved camera held out at 0.9 px); the lip is the
+                      # WIDEST point of the cowl, which narrows behind it
+INT_LIP_T = 0.030     # [P,A] lip thickness: a thin, crisp lip around a black opening
 SPLITTER_GAP = 0.05   # [A] boundary-layer gap
 SPLITTER_LEN = 0.16   # [P] plate runs only a little ahead of the lip
-DUCT_X1 = 4.75        # [A] visible depth of the duct (blind end)
+DUCT_X1 = 5.50        # [A] r4: deeper blind duct (was 4.75): the photos read black inside the lip
 
 # ---- wing -----------------------------------------------------------------  r2
 WING_Z = -0.10        # [3V] root chord plane (FRL): mid-low wing
@@ -129,12 +136,20 @@ MAIN_Y = 1.75         # [3V] half track (track 3.50 m)
 MAIN_R, MAIN_W = 0.330, 0.19   # [A] main tyre radius/width
 NOSE_X = 2.85         # [P] nose axle
 NOSE_R, NOSE_W = 0.205, 0.125  # [P,A] TWIN nose wheels on a trailing link     r2
-NOSE_TRACK = 0.30     # [P,A] nose wheel centre-to-centre
+NOSE_TRACK = 0.20     # [P] nose wheel centre-to-centre (r4: wheels almost touch, one hides the other in both 3/4 photos)
+NOSE_LINK = 0.40      # [P] trailing link: leg axis this far ahead of the axle (r4: wheel clearly aft of the leg)
 
 # ---- small items ----------------------------------------------------------  r2
-PROBE = (1.34, 1.86)  # [P] retracted refuelling probe hump ahead of the windscreen
+PROBE = (0.66, 1.95)  # [P] r4: refuelling probe housing, a tube on the nose top whose rounded
+                      # front stands just over the radome base ring (sem_04, user_photo_4, landing)
+PROBE_R = 0.070       # [P] tube radius (~0.14 m dia.)
+PROBE_Z = (0.150, 0.300)  # [P] tube axis above FRL at the front / rear end (r4b: front lowered 5 cm, parked + landing crops); the profile photo's
+                      # top line rises 0.28 -> 0.32 -> 0.39 at x = 1.16 / 1.45 / 1.74 m
 HOOK_X = (10.70, 12.95)  # [A] stowed tail hook
-PYLON_Y = 2.05        # [A] inner wing pylons
+PYLON_Y = 2.50        # [P] inner wing pylons (r4: top camera c09 puts the tank axes at +-2.5 m; was 2.05 [A])
+TANK_X0, TANK_L = 5.60, 4.50   # [P] drop-tank nose station and length (r4: ara 5.65, parked 5.6, underside 5.95, top c09 5.0; tail ara 10.2)
+TANK_R = 0.25         # [P] tank max radius (user_photo_4 near tank about 0.5 m; c09/user_photo_5 0.3-0.45 m)
+TANK_DZ = -0.45       # [P,A] tank axis below the wing chord plane at the pylon (parked -0.35, top c09 -0.75 +-0.2)
 GUN_X = 3.95          # [P,A] 2 x DEFA 552 troughs below / behind the intakes
 
 # ---- derived: level-frame heights and the world transform ------------------

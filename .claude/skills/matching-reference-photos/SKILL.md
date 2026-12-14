@@ -47,8 +47,12 @@ For each key photo (at least the side, the top or a three-view, and two 3/4 view
 1. Estimate the photo's lens and **fix it**: a telephoto shot (flat perspective, distant subject) needs a narrow lens, a close wide shot a wide one. Lens and distance trade off against each other, so solving for both at once drifts.
 2. **Solve the camera, don't iterate by hand.** Mark **6 or more landmarks** on the photo, spread in depth: tips, wheel centres, a canopy frame, a corner. Project the same 3D points from the GLB and fit `pos/target` by least squares (Gauss–Newton or Levenberg–Marquardt in numpy). Hold 1–2 landmarks out as a check. Use the same aspect and crop as the photo.
    - Report the fit as RMS residual in px and in % of the object's length.
+   - A pure profile or top view has only ~4 extreme points: add inner landmarks (canopy corners, wheel centres, intake lip, a panel corner) to reach 6.
+   - Near-orthographic lenses allow a **mirrored or depth-inverted** solution that still matches the outline. Check that the solved camera is on the side the photo shows (which wing is nearer, which side the markings read on) and constrain the depth order of landmarks if needed.
+   - **Name sides from the object:** port and starboard (left and right as seen from inside, facing forward), top and bottom. In a 3/4 view, work out from the nose direction which side the camera is on before you label anything, and recheck labels against markings that are only on one side.
+   - Fit each photo with its own pose of moving parts (gear down or up, flaps, a flight attitude) or exclude those landmarks.
    - Jolteon's camera has no roll: render wider, then rotate and crop in post to match a tilted photo.
-3. Check the camera with an outline overlay. If the landmarks used to place it line up, the camera is right, and **every remaining difference is a model error**. Fix the model, not the camera: don't move the camera per feature to hide a mismatch. That is all the overlay is for: a matching outline says nothing about what is inside it.
+3. Check the camera with an outline overlay. If the landmarks used to place it line up, the camera is right, and **every remaining difference is a model error**. Fix the model, not the camera: don't move the camera per feature to hide a mismatch. An outline match says nothing about what is inside it. A 50/50 blend of photo and render, on the other hand, shows inner features out of place: use it in the crops below.
    ```bash
    python3 -c "from PIL import Image; a=Image.open('refs/side.jpg').convert('RGB'); b=Image.open('match/side.png').convert('RGB').resize(a.size); Image.blend(a,b,0.5).save('match/side_overlay.png')"
    ```
@@ -58,6 +62,8 @@ For each matched photo, and for each feature in `FEATURES.md` (from **at least t
 
 | Feature, photo | What the photo shows | What the render shows | 3D cause | Fix | Re-checked |
 |---|---|---|---|---|---|
+
+Above it, a table of the solved cameras: photo, variant, landmarks used, fit and held-out RMS. A row that relies on a weak camera says so.
 
 - **What the photo shows**, in words. Describe the shape, not the outline:
   - where it starts and ends;
@@ -72,12 +78,16 @@ For each matched photo, and for each feature in `FEATURES.md` (from **at least t
   - a panel line shows an edge.
 - **3D cause:** the geometry that would produce what the photo shows. For example: "the intake is a separate duct standing off the fuselage with a splitter gap, its lip is a rounded half-ring, the inside goes dark within 0.3 m". A cause is never "the outline is off".
 - **Fix** the generator, re-render the **same** crops, and look again. A row is closed only when the crops look alike, and you say so in the "Re-checked" column.
+- Render the crops with the **path tracer** at enough samples to read glass and dark cavities. A fast or raster engine lights cavities and darkens glass, and the comparison lies.
+- Project each crop box through the solved camera **with occlusion** (depth test against the model): don't crop a feature that is hidden behind another in that photo.
+- Above 4096 px Jolteon clamps the resolution silently: for a 2× telephoto crop, render the window with `shift=` and a narrower lens instead of a bigger frame.
 - When a photo is ambiguous, use another angle of the same feature. If no photo settles it, write it down and ask the user.
 
 ## 4c. Show the user before finals
-Send the sweep sheet, the photo matches, the feature crops and `DIFFS.md` to the user, with the differences you still see, and **wait for feedback** before final renders. The user sees errors that the numbers hide.
+Send the sweep sheet, the photo matches, the feature crops and `DIFFS.md` to the user, with the differences you still see, and **wait for feedback** before final renders. The user sees errors that the numbers hide. If you are a subagent, returning your report with those paths **is** the wait: stop there.
 
 ## When references disagree
+- **Sister variants** (another country's version, a later upgrade, a museum airframe): use them for shapes they share, never for the parts that differ (tanks, antennas, paint). Mark every photo with its variant in `SOURCES.md` and say in `DIFFS.md` which rows rely on a sister variant.
 Photos of the exact variant beat drawings: three-views are often redrawn, low-resolution and inconsistent between their own views. Where they disagree, measure both, choose one and write the choice and the size of the difference in the README.
 
 ## 5. Done when

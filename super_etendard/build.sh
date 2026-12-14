@@ -25,6 +25,8 @@ python3 render/glb_post.py out/match/level.glb out/match/level_split.glb out/mat
   && for i in $(seq -w 0 15); do $JOLT eval sweep_$i.jolt --no-strict --out ../out/match/sweep_$i.png > /dev/null 2>&1; done)
 python3 render/compare.py > /dev/null
 python3 render/photo_match.py > /dev/null
+python3 render/feature_crops.py > /dev/null      # photo | model crops per feature -> out/match/crops/
+python3 render/sweep_sheet.py > /dev/null       # sweep views paired with the nearest photo
 for s in hero profile rear cockpit; do python3 render/make_shot.py $s --final; done
 if [[ "${1:-}" == "--renders" ]]; then
   for s in hero profile rear cockpit; do
