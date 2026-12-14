@@ -32,3 +32,23 @@ Positions are body-frame metres aft of the radome tip (x), on a 14.31 m airframe
 Not modelled (seen in photos): pylon stores other than the drop tanks,
 the SEM-specific antennas of user_photo_4, the Exocet / buddy-pod fits. The inner pylons
 carry the drop tanks (r4); there are no outer pylons.
+
+## Critical parts (r4d, skill section 2), ranked
+
+The parts that decide whether the model reads as *this* aircraft: unique to the type, complex
+in 3D, large or seen in most photos. Each has its depth images in `out/match/depth/<part>/`
+(close views looking into / along / across it, and every sweep view where it is seen) and
+needs its own close photo comparison once a photo passes the alignment gate.
+
+| Rank | Part | Why critical | Features | Depth images |
+|---|---|---|---|---|
+| 1 | D intakes with red lip and splitter | unique shape; hollow, stands off the body, joins the trunk; under the canopy in every 3/4 view | 4, 5 | `depth/c2_intake_port/` |
+| 2 | Radome cone, metal ring and nose (probe tube, pitot) | the first thing seen in front views; compound curves | 1, 2, 13 | `depth/c1_radome_nose/` |
+| 3 | Windscreen and canopy | large, compound curves, sets the cockpit position | 3 | `depth/c3_canopy/` |
+| 4 | Fin with dorsal fillet and tip fairing | large, in every side and rear view; tip shape is type-specific | 7, 16 | `depth/c4_fin_tip/` |
+| 5 | Wing root / intake trunk junction | join between parts, blended surfaces | 5, 6 | `depth/c5_wingroot_trunk_port/` |
+| 6 | Dogtooth, fold line and anhedral of the wing | type-specific planform detail | 6 | `depth/c6_dogtooth_fold_port/` |
+| 7 | Low all-moving tailplane with acorn fairing | type-specific placement, join to the fin | 8 | `depth/c7_tailplane_acorn/` |
+| 8 | Rear fuselage and jet pipe | in every rear view; protruding pipe | 9 | `depth/c8_jetpipe_rear/` |
+| 9 | Twin-wheel trailing-link nose gear | complex, stands off, sets the stance | 10, 11 | `depth/c9_nose_gear/` |
+| 10 | Drop tanks on inner pylons | large in the Argentine photos; pylon stands off the wing | 19 | `depth/c10_tank_pylon_port/` |

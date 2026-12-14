@@ -32,14 +32,14 @@ and Wikimedia Commons images listed under *Added in revision 4*; Commons rate-li
 | `commons/c01.jpg` | 3-A-211 touching down on USS Abraham Lincoln, 3/4 rear-right, high | Armada Argentina | Commons (DPLA, US Navy), see `commons/index.json` | Public domain |
 | `commons/c02.jpg`, `c03.jpg`, `c15.jpg` | deck touch-and-goes, small | Armada Argentina | Commons (US Navy) | Public domain |
 | `commons/c04.jpg` | 3-A-207 profile with gear down | Armada Argentina | Commons (US Navy) | Public domain |
-| `commons/c05.jpg` | 3-A-213 on USS Ronald Reagan | Armada Argentina | https://commons.wikimedia.org/wiki/File:Argentine_Navy_Dassault_Super_Etendard_jet_on_USS_Ronald_Reagan.jpg | Public domain |
+| `commons/c05.jpg` | 3-A-213 on USS Ronald Reagan, touch-and-go (nose wheel off the deck): in flight / under load, not a gate photo | Armada Argentina | https://commons.wikimedia.org/wiki/File:Argentine_Navy_Dassault_Super_Etendard_jet_on_USS_Ronald_Reagan.jpg | Public domain |
 | `commons/c06.jpg` | from below-front | Armada Argentina | https://commons.wikimedia.org/wiki/File:Argentine_navy_Super_Etendard.JPEG | Public domain |
 | `commons/c08.jpg` | mostly an F-14 (not used) | - | https://commons.wikimedia.org/wiki/File:DN-SC-93-02578.jpg | Public domain |
 | `commons/c09.jpg` | **top view** of 3-A-204 and 3-A-202 in flight, 1982: planform, drop tanks, white anchors on the upper wings | Armada Argentina | https://commons.wikimedia.org/wiki/File:Etendard_en_1982.jpg (1280 px thumbnail) | Public domain |
-| `commons/c10.jpg` | nose from front-above at Espora: radome, probe tube, red intake covers | Armada Argentina | https://commons.wikimedia.org/wiki/File:Macri_en_la_Base_Comandante_Espora_01.jpg | CC BY 2.5 ar |
+| `commons/c10.jpg` | nose from front-above at Espora, on the ground, wide angle close-up: radome, probe tube, red intake covers (too few rigid landmarks for the gate) | Armada Argentina | https://commons.wikimedia.org/wiki/File:Macri_en_la_Base_Comandante_Espora_01.jpg | CC BY 2.5 ar |
 | `commons/c11.jpg` | cockpit | Armada Argentina | https://commons.wikimedia.org/wiki/File:Macri_en_la_Base_Comandante_Espora_02.jpg | CC BY 2.5 ar |
 | `commons/c12.jpg` | 3-A-211 refuelling, port 3/4: probe extended, drop tanks | Armada Argentina | https://commons.wikimedia.org/wiki/File:SUEreabasteciendo1.jpg | CC BY 2.5 |
-| `commons/c13.jpg` | 3-A-204 in a hangar, 3/4 front-left | Armada Argentina | https://commons.wikimedia.org/wiki/File:Super_Etendard_ARA_204.jpg | CC BY 2.5 |
+| `commons/c13.jpg` | 3-A-204 **parked** in a hangar, low 3/4 front-left, **outer wings folded**, no stores; 800 x 478 is the original size (r4d gate candidate, failed) | Armada Argentina | https://commons.wikimedia.org/wiki/File:Super_Etendard_ARA_204.jpg | CC BY 2.5 |
 | `commons/c14.jpg` | profile of "02" | Aeronavale | https://commons.wikimedia.org/wiki/File:Super_Etendart_(2854143365).jpg | CC BY-SA 2.0 |
 
 Full titles, licences and page URLs: `commons/index.json`. Not obtained: `c07`
@@ -56,3 +56,20 @@ The modelled variant is the **original Super Etendard as flown by the Armada Arg
 (3-A-209)**. `user_photo_4.png` and `da_DA00019997_Si.jpg` show the later French
 "Modernise" (SEM): its airframe outline is the same, but its markings and some antennas
 differ; it was used for shape only (stance, gear, intakes), not for markings.
+
+## Revision 4d: gate-eligible photos (skill section 1)
+
+The updated skill accepts for the alignment gate only photos of the aircraft **parked, on the
+ground, at rest**, and asks for at least 3 of the **exact variant**. Of the photos above:
+- **Exact variant at rest:** only `commons/c13.jpg` (3-A-204, wings folded, 800 px) and `commons/c10.jpg` (nose close-up).
+- **Sister variant (SEM) at rest:** `user/user_photo_4.png`, `aatlse_sem_04.jpg`, `aatlse_sem_01.jpg`.
+- **Everything else is in flight or touching down:** features and paint only.
+
+None passes the gate (see `DIFFS.md`).
+
+Searches in r4d for more photos:
+- **Wikimedia** (API and upload server): HTTP 429 all session.
+- **airhistory.net and airfighters.com:** HTTP 403. They have static-display photos of 3-A-202 (0752) at Base Comandante Espora.
+- **argentina.gob.ar:** only the 3-A-209 flight photo already here.
+
+**Needed from the user:** at least 3 high-resolution photos of an Argentine Super Etendard parked with its wings spread: a side view, a 3/4 front or rear view, and a top or underside view.

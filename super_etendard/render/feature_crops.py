@@ -2,8 +2,8 @@
 """Feature crops photo | render from the SAME solved camera (matching-reference-photos 4b).
 
 Each feature of refs/FEATURES.md is a 3D box in the level body frame. r4c:
-  * only photos that PASSED the alignment gate (photo_match.json gate_landmarks and
-    gate_edges) are cropped;
+  * only photos that PASSED the alignment gate (photo_match.json gate_passed:
+    landmarks, held-out edges, renderer check, photo eligible) are cropped;
   * the crop window comes from the model pixels that are VISIBLE in that photo's solved
     view and whose 3D point (planar depth Z + Cryptomatte coverage from the EXR written by
     photo_match.py) lies inside the box: a feature hidden behind another is not cropped;
@@ -83,7 +83,7 @@ def main():
     want = [a for a in sys.argv[1:] if not a.startswith("--")] or list(FEAT)
     only = [a[7:] for a in sys.argv[1:] if a.startswith("--photo")]
     index, skipped = {}, {}
-    passing = [k for k in PHOTOS if k in rep and rep[k].get("gate_landmarks") and rep[k].get("gate_edges")
+    passing = [k for k in PHOTOS if k in rep and rep[k].get("gate_passed")
                and (not only or k in only)]
     for k in PHOTOS:
         if k in rep and k not in passing:

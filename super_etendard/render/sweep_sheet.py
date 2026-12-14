@@ -63,7 +63,7 @@ def photos():
         az = math.degrees(math.atan2(dy, dx)) % 360
         el = math.degrees(math.atan2(dz, math.hypot(dx, dy)))
         out.append(dict(file=d["file"], az=az, el=el,
-                        note=f"solved '{key}', fit {d['fit_rms_pct_length']}% L"))
+                        note=f"solved '{key}', fit rms {d['fit_rms_px']} px"))
     for f, (az, el, note) in APPROX.items():
         out.append(dict(file=f, az=az, el=el, note="approx. view, " + note))
     return out
@@ -76,7 +76,7 @@ def main():
     js = os.path.join(OUT, "photo_match.json")
     if os.path.exists(js):
         for k, d in json.load(open(js)).items():
-            gate[d["file"]] = "PASSED gate" if d.get("gate_landmarks") and d.get("gate_edges") else "failed gate"
+            gate[d["file"]] = ("PASSED gate" if d.get("gate_passed") else ("in flight: features only" if not d.get("gate_eligible", True) else "failed gate"))
     cells = []
     for m in meta:
         fn = os.path.join(OUT, f"{m['name']}.png")

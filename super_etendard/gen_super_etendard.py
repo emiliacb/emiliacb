@@ -26,6 +26,8 @@ if "--level" in sys.argv:   # reference-matching variant: body frame, no static 
 # --gear-up (matching only, with --level): the in-flight pose of the photos taken with the
 # gear retracted - no undercarriage, nose-gear bay closed flush (doors shut)
 GEAR_UP = "--gear-up" in sys.argv
+FOLDED = "--folded" in sys.argv     # r4d: outer wings folded up (parked 3-A-204, commons/c13)
+CLEAN = "--clean" in sys.argv       # r4d: no pylons / drop tanks (parked 3-A-204)
 
 L = []          # emitted lines
 PARTS = []      # (name, material(s)) for the README / audit
@@ -475,6 +477,15 @@ def wing_piece(y0, y1, frac0, frac1, nose="flat", dogtooth=False, frac1_at=None,
     return secs
 
 
+def fold(expr, side):
+    """outer panel folded up about the hinge line (x axis at y = +-W_FOLD_Y, chord plane)."""
+    if not FOLDED:
+        return expr
+    yF, zh = P.W_FOLD_Y, w_z(P.W_FOLD_Y) + P.W_FOLD_HZ
+    return (f"{expr} | move(0, {f(-side * yF)}, {f(-zh)}) | rot({f(side * P.W_FOLD_DEG)}, 0, 0)"
+            f" | move(0, {f(side * yF)}, {f(zh)})")
+
+
 def wing(side, tag):
     g = P.W_GAP
     yF = P.W_FOLD_Y
@@ -486,7 +497,7 @@ def wing(side, tag):
     part(f"wing_slat_in_{tag}", f"{s1} | {pg}", ["se_paint_grey"])
     part(f"wing_slat_dt_{tag}", f"{s2} | {pg}", ["se_paint_grey"])
     s3 = span_loft(wing_piece(yF + 0.005, P.W_SEMI - 0.030, None, sl, dogtooth=True), side)
-    part(f"wing_slat_out_{tag}", f"{s3} | {pg}", ["se_paint_grey"])
+    part(f"wing_slat_out_{tag}", fold(f"{s3} | {pg}", side), ["se_paint_grey"])
     # inner wing box (root buried in the fuselage) -------------------------------
     r_fl = naca_half(P.FLAP_F, P.W_TC_ROOT)   # flap nose radius / chord (approx)
     box_te = P.FLAP_F - r_fl - 0.006
@@ -496,20 +507,22 @@ def wing(side, tag):
     part(f"wing_in_{tag}", f"{span_loft(secs, side)} | {pg}", ["se_paint_grey"])
     # outer folding panel ----------------------------------------------------------
     secs = wing_piece(yF + 0.005, P.W_SEMI - 0.030, sl, 1.0, gap_front=g)
-    part(f"wing_out_{tag}", f"{span_loft(secs, side)} | {pg}", ["se_paint_grey"])
+    part(f"wing_out_{tag}", fold(f"{span_loft(secs, side)} | {pg}", side), ["se_paint_grey"])
     # tip cap with nav light ------------------------------------------------------
     secs = wing_piece(P.W_SEMI - 0.026, P.W_SEMI - 0.024, None, 1.0, tip=True, dogtooth=True)
-    part(f"wing_tip_{tag}", f"{span_loft(secs, side)} | {pg}", ["se_paint_grey"])
+    part(f"wing_tip_{tag}", fold(f"{span_loft(secs, side)} | {pg}", side), ["se_paint_grey"])
     yl = P.W_SEMI - 0.004
     xl = w_le(yl) - P.W_DT_EXT + 0.32
     lens = "se_lens_green" if side > 0 else "se_lens_red"
-    part(f"navlight_{tag}", f"sphere(0.05, segs=24) | scale(2.4, 0.7, 0.55) | move({f(xl)}, {f(side * yl)}, {f(w_z(yl))})"
-         f" | {M(lens)}", [lens])
+    part(f"navlight_{tag}", fold(f"sphere(0.05, segs=24) | scale(2.4, 0.7, 0.55) | move({f(xl)}, {f(side * yl)}, {f(w_z(yl))})"
+         f" | {M(lens)}", side), [lens])
     # flap and aileron (rounded noses in the cove) -------------------------------------
     secs = wing_piece(P.FLAP_Y[0], P.FLAP_Y[1], P.FLAP_F, 1.0, nose="round")
     part(f"flap_{tag}", f"{span_loft(secs, side)} | {pg}", ["se_paint_grey"])
     secs = wing_piece(P.AIL_Y[0], P.AIL_Y[1], P.FLAP_F, 1.0, nose="round")
     part(f"aileron_{tag}", f"{span_loft(secs, side)} | {pg}", ["se_paint_grey"])
+    if CLEAN:
+        return
     # pylon ---------------------------------------------------------------------------
     yp = P.PYLON_Y
     le = w_le(yp)
