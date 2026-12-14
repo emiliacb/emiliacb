@@ -6,7 +6,12 @@ model from its solved camera (same size, same roll/crop), plus that render's EXR
 `--exr`, which carries the true Z and Cryptomatte IDs).
 
 What it does, on the window --box (a critical part):
-  1. estimates depth of the photo and of the render with depth_estimate.py (same model both);
+  1. picks the input framing on the RENDER, whose true depth is known: the whole frame, the
+     window with one window of context around it, or the window alone. Each is estimated, cut
+     to the window and scored against true Z; the framing with the lowest error is then used
+     for the photo too (same framing, same model). Measured: a small part needs the whole
+     frame (a tight crop doubles its error), a large one can do better cropped, so it is chosen
+     per window, never assumed (see "Preparing the input" in depth_estimate.py);
   2. fits both to the render's TRUE Z (robust, affine in inverse depth) -> metres;
   3. measures the error floor: estimated render depth vs true render depth. Differences below
      it are the estimator's own error, not a shape difference;
@@ -124,7 +129,8 @@ def main():
     ap.add_argument("--exr", required=True); ap.add_argument("--vfov", type=float, required=True)
     ap.add_argument("--box", help="x0,y0,x1,y1 in the full image (default: whole image)")
     ap.add_argument("--exclude", default="", help="Cryptomatte names (prefixes) that are not the object: set,floor")
-    ap.add_argument("--min-width", type=int, default=1000, help="upscale the window to at least this width")
+    ap.add_argument("--min-width", type=int, default=1000, help="upscale the window to at least this width (display only)")
+    ap.add_argument("--cache", help="folder for whole-frame estimates (default: <out>/../.depth_cache)")
     ap.add_argument("--out", required=True)
     a = ap.parse_args()
     _check_deps()
@@ -138,10 +144,22 @@ def main():
     W, H = photo.size
     obj = object_mask(ch, hdr, [x for x in a.exclude.split(",") if x]) & np.isfinite(Z) & (Z > 0)
     x0, y0, x1, y1 = map(int, a.box.split(",")) if a.box else (0, 0, W, H)
+    cache = a.cache or os.path.join(os.path.dirname(os.path.abspath(a.out)), ".depth_cache")
+    os.makedirs(cache, exist_ok=True)
+
+    def whole_frame(path, img):
+        """Estimate on the whole aligned frame once; reuse it for every --box."""
+        st = os.stat(path); tag = "".join(ch_ if ch_.isalnum() else "_" for ch_ in MODEL)
+        key = os.path.join(cache, f"{os.path.basename(path)}.{st.st_size}.{int(st.st_mtime)}.{tag}.npy")
+        if not os.path.exists(key):
+            np.save(key, estimate(img))
+        return np.load(key)
+
     s = max(1.0, a.min_width / (x1 - x0)); size = (round((x1 - x0) * s), round((y1 - y0) * s))
     P = photo.crop((x0, y0, x1, y1)).resize(size, Image.LANCZOS)
     R = render.crop((x0, y0, x1, y1)).resize(size, Image.LANCZOS)
-    zt = np.asarray(Image.fromarray(Z[y0:y1, x0:x1].astype(np.float32)).resize(size, Image.NEAREST), float)
+    up = lambda arr, res: np.asarray(Image.fromarray(arr[y0:y1, x0:x1].astype(np.float32)).resize(size, res), float)
+    zt = up(Z, Image.NEAREST)
     m = np.asarray(Image.fromarray(obj[y0:y1, x0:x1].astype(np.uint8) * 255).resize(size, Image.NEAREST)) > 0
     me = erode(m, 4)
     if me.sum() < 500:
@@ -149,7 +167,27 @@ def main():
     f = (H / 2) / np.tan(np.radians(a.vfov) / 2) * s
     cx, cy = (W / 2 - x0) * s, (H / 2 - y0) * s
 
-    zp = fit_to(estimate(P), zt, me); zr = fit_to(estimate(R), zt, me)
+    bw, bh = x1 - x0, y1 - y0
+    framings = {"whole": (0, 0, W, H),
+                "context": (max(0, x0 - bw), max(0, y0 - bh), min(W, x1 + bw), min(H, y1 + bh)),
+                "window": (x0, y0, x1, y1)}
+
+    def est(path, img, name):
+        fx0, fy0, fx1, fy1 = framings[name]
+        if name == "whole":
+            inv = whole_frame(path, img)
+        else:
+            inv = np.full((H, W), np.nan, np.float32); inv[fy0:fy1, fx0:fx1] = estimate(img.crop(framings[name]))
+        return up(inv, Image.BICUBIC)
+
+    tried = {}
+    for name in dict.fromkeys(framings):          # skip duplicates when the window is the frame
+        if name != "whole" and framings[name] == framings["whole"]:
+            continue
+        zr_ = fit_to(est(a.render, render, name), zt, me)
+        tried[name] = (float(np.median(np.abs(zr_ - zt)[me])), zr_)
+    framing = min(tried, key=lambda k: tried[k][0]); zr = tried[framing][1]
+    zp = fit_to(est(a.photo, photo, framing), zt, me)
     ext = float(np.ptp(zt[me]))
     floor_map = box_blur(np.where(me, np.abs(zr - zt), 0), 15) / np.maximum(box_blur(me.astype(float), 15), 1e-6)
     floor_p90 = float(np.percentile(np.abs(zr - zt)[me], 90))
@@ -168,7 +206,8 @@ def main():
     g = np.asarray(P.convert("L"), float) * 0.7; c = np.stack([g] * 3, -1)
     c[sig & (D < 0)] = [230, 40, 40]; c[sig & (D > 0)] = [40, 90, 230]
     Image.fromarray(c.astype(np.uint8)).save(os.path.join(a.out, "diff.png"))
-    rep = dict(model=MODEL, box=[x0, y0, x1, y1], object_depth_range_m=ext,
+    rep = dict(model=MODEL, box=[x0, y0, x1, y1], framing=framing,
+               floor_median_m_by_framing={k: v[0] for k, v in tried.items()}, object_depth_range_m=ext,
                floor_median_m=float(np.median(np.abs(zr - zt)[me])), floor_p90_m=floor_p90,
                floor_p90_pct_of_range=100 * floor_p90 / ext,
                significant_pct_of_object=100 * float(sig.sum()) / float(me.sum()),

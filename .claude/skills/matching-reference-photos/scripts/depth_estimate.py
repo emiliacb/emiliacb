@@ -22,6 +22,27 @@ as % of the object's depth range / median normal error (4 px blur):
     Depth-Anything-V2-Base  2.4 % / 11 deg   (CC-BY-NC-4.0)
     Depth-Anything-V2-Small 2.3 % / 13 deg   (Apache-2.0)
     Depth Pro 2 S           4.3 % / 24 deg   (research only)
+
+Preparing the input (measured with the default model on the same 5 renders; lower is better).
+Common advice for these models (crop to the subject, feed a larger input, average with a
+mirrored copy, grayscale or contrast-stretch to fight paint, denoise) was tested here:
+                                   whole object       part-sized windows (30, 22 % of object)
+    whole frame, native input      1.80 % / 10.8 deg   2.45 % /  9.8 deg   <- default
+    cropped to the object          2.12 % / 13.0 deg
+    mirrored copy averaged         2.12 % / 12.5 deg   (2x time)
+    grayscale                      2.34 % / 13.6 deg
+    contrast stretch (1 %)         2.11 % / 12.9 deg
+    input 2x larger (1036 px)      3.14 % / 18.5 deg   3.40 % / 13.6 deg   (10x time)
+    2x input fused as detail       -                   2.45 % / 10.5 deg
+    window + 1 window of context   -                   3.10 % / 12.1 deg
+    window alone (tight crop)      -                   5.53 % / 20.6 deg
+  Photo-like damage (800 px wide, JPEG q70, noise) costs ~0.1 point; a median-3 denoise
+  does not recover it.
+So: give estimate() the whole aligned frame as it is, the photo and the render prepared
+identically, and do not upscale, sharpen, denoise, recolour or mirror it. The exception is a
+part that fills a large share of the frame (one test window of 35 % of the frame was better
+cropped), which is why depth_compare.py picks the framing per window against the render's
+true depth instead of assuming one.
 """
 import argparse
 import os

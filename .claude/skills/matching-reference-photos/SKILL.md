@@ -141,7 +141,8 @@ A beauty render and an outline both hide form: a flat panel and a curved one can
 
 **Depth of the photo (estimated).** The steps above give the model's depth, not the photo's. `scripts/depth_compare.py` estimates both with the same monocular-depth model, so the form can be compared side by side:
 - Inputs: a photo that passed the gate, the render from its solved camera with the photo's lighting (4a2) and the same paint and markings, and that render's `--exr`. All three must be pixel-aligned and the same size.
-- Run it once per critical part, with `--box` around the part. The window is upscaled, so the estimate gets more pixels.
+- Run it once per critical part, with `--box` around the part. It picks how to frame the estimate (whole frame, window with context, or window alone) by testing each on the render against its true depth, and uses the same framing for the photo.
+- Prepare the photo only as the gate needs (crop, roll, size to match the render). Don't upscale, sharpen, denoise, recolour or mirror it for the estimator: measured, none of that helps and several make it worse (table in `scripts/depth_estimate.py`).
 - It fits both estimates to the render's true Z. It then measures the **error floor** (the estimate of the render against the true Z of the render) and maps only the photo-vs-render differences above that floor.
 - Output: `sheet.png` (relief and contours for photo, render and true Z), `diff.png` (red: the real surface is closer to the camera than the model; blue: farther) and `report.json`.
 - Setup and the model in use: see the top of `scripts/depth_estimate.py`. That file is the only place the model is named.
