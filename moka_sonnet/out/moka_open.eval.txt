@@ -1,0 +1,30 @@
+OK [164.64ms] parts=13 insts=2 unit=mm
+- boiler: V=664 F=1324 WT=ok NM=0 B=0 g=0 vol=79338.842 bbox=[-44.43,-44.43,0.00]..[44.43,44.43,65.80] size=[88.86,88.86,65.80]
+  tags: bevel(176) bevel_corner(64) bottom(128) cap(350) profile(32) side(512) top(62)
+- bracket: V=302 F=616 WT=ok NM=0 B=0 g=4 vol=1825.339 bbox=[41.22,-10.50,103.60]..[54.80,10.50,148.80] size=[13.58,21.00,45.20]
+  tags: back(27) bevel(30) bevel_corner(8) bottom(78) front(27) left(72) right(76) side(220)
+- collector: V=1142 F=2284 WT=ok NM=0 B=0 g=1 vol=82641.887 bbox=[-58.00,-44.93,51.80]..[45.85,44.93,139.00] size=[103.85,89.86,87.20]
+  tags: bevel(202) bevel_corner(16) bottom(292) cap(287) profile(346) side(747) top(412)
+- filter_plate: V=1995 F=4350 WT=ok NM=0 B=0 g=91 vol=1255.707 bbox=[-28.60,-28.60,50.80]..[28.60,28.60,51.30] size=[57.20,57.20,0.50]
+  tags: bottom(1186) side(1948) top(1216)
+- funnel: V=869 F=1786 WT=ok NM=0 B=0 g=13 vol=5338.392 bbox=[-29.80,-29.80,9.00]..[29.80,29.80,50.80] size=[59.60,59.60,41.80]
+  tags: cap(498) profile(936) side(352)
+- gasket: V=512 F=512 WT=ok NM=0 B=0 g=1 vol=2940.587 bbox=[-29.05,-29.05,51.30]..[29.05,29.05,57.20] size=[58.10,58.10,5.90]
+  tags: bevel(256) bore(64) bottom(64) side(64) top(64)
+- handle: V=407 F=810 WT=ok NM=0 B=0 g=0 vol=20782.893 bbox=[40.76,-12.50,91.98]..[92.35,12.50,132.33] size=[51.59,25.00,40.35]
+  tags: back(8) bevel(66) bevel_corner(32) bottom(6) cap_end(6) cap_start(6) front(8) left(4)
+- handle_rivet: V=305 F=606 WT=ok NM=0 B=0 g=0 vol=208.382 bbox=[43.77,-3.20,124.42]..[59.85,3.20,131.66] size=[16.08,6.40,7.23]
+  tags: bottom(22) left(56) side(48) surface(480)
+- hinge_pin: V=570 F=1136 WT=ok NM=0 B=0 g=0 vol=108.123 bbox=[48.00,-5.95,142.00]..[53.00,5.95,147.00] size=[5.00,11.90,5.00]
+  tags: side(80) surface(1056)
+- lid: V=664 F=1327 WT=ok NM=0 B=0 g=3 vol=12794.532 bbox=[0.05,-45.25,140.32]..[54.68,45.25,228.62] size=[54.63,90.50,88.30]
+  tags: back(58) bevel(92) bevel_corner(64) bottom(143) cap(114) front(60) left(4) profile(366)
+- lid_knob: V=497 F=670 WT=ok NM=0 B=0 g=0 vol=3740.633 bbox=[25.88,-10.50,184.05]..[45.14,10.50,204.42] size=[19.25,21.00,20.37]
+  tags: cap(152) profile(448) side(48) top(22)
+- lid_screw: V=224 F=332 WT=ok NM=0 B=0 g=0 vol=97.172 bbox=[25.41,-3.40,186.22]..[33.58,3.40,193.79] size=[8.17,6.80,7.57]
+  tags: bevel(112) bottom(30) side(112) top(78)
+- valve: V=258 F=512 WT=ok NM=0 B=0 g=0 vol=508.696 bbox=[-6.00,-44.00,42.27]..[6.00,-35.96,53.03] size=[12.00,8.04,10.76]
+  tags: bevel(204) bottom(26) side(156) top(126)
+instances: 2 (1 proto: rivet x2)
+diff: +boiler (vol=79338.842); +bracket (vol=1825.339); +collector (vol=82641.887); +filter_plate (vol=1255.707); +funnel (vol=5338.392); +gasket (vol=2940.587); +handle (vol=20782.893); +handle_rivet (vol=208.382); +hinge_pin (vol=108.123); +lid (vol=12794.532); +lid_knob (vol=3740.633); +lid_screw (vol=97.172); +valve (vol=508.696)
+WARN: line 26 ('_col_riser'): bevel: width=0.4 clamped to 0.0925 to fit edge geometry | line 35 ('collector'): bevel: multi-segment fillet pinched on tight junction; fell back to 1-segment chamfer; bevel: width=1.3 clamped to 1.1449 to fit edge geometry | line 69 ('lid_screw'): bevel: width=0.3 clamped to 0.0841 to fit edge geometry

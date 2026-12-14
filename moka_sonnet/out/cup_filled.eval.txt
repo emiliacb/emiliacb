@@ -1,0 +1,8 @@
+OK [197.42ms] parts=3 unit=mm
+- coffee: V=1922 F=2048 WT=ok NM=0 B=0 g=0 vol=69267.766 bbox=[-27.49,-27.49,7.07]..[27.49,27.49,49.60] size=[54.97,54.97,42.53]
+  tags: cap(256) profile(1792)
+- crema: V=770 F=896 WT=ok NM=0 B=0 g=0 vol=3481.587 bbox=[-27.81,-27.81,49.60]..[27.81,27.81,51.15] size=[55.61,55.61,1.55]
+  tags: cap(256) profile(640)
+- cup: V=13195 F=26390 WT=ok NM=0 B=0 g=1 vol=30599.664 bbox=[-31.89,-31.89,0.00]..[51.64,31.89,62.00] size=[83.53,63.77,62.00]
+  tags: cap(512) profile(23602) surface(1304) tube(972)
+diff: +coffee (vol=69267.766); +crema (vol=3481.587); +cup (vol=30599.664)

@@ -1,0 +1,13 @@
+units("mm")
+# BOILER: cast aluminium lower chamber (octagonal), hollow, funnel seat, plain bore for the collector spigot
+_boiler_cav = union([revolve([(0, 3.5), (44.589492, 3.5), (37.262125, 47), (0, 47)], segs=8) | rot(0, 0, 22.5), cyl(28, 4.6, segs=64, z0=46, at=(0, 0, 46)), cyl(31, 30, segs=64, z0=50, at=(0, 0, 50))]) | mat("alu_cast_raw", color=(0.960739, 0.964899, 0.96628), metallic=1, roughness=0.52)
+_boiler_recess = cyl(33, 1.2, segs=64, z0=-0.6, at=(0, 0, -0.6)) | mat("alu_cast_raw", color=(0.960739, 0.964899, 0.96628), metallic=1, roughness=0.52)
+boiler = revolve([(0, 0), (48.426227, 0), (37.342531, 65.8), (0, 65.8)], segs=8) | rot(0, 0, 22.5)
+  | bevel(bottom_rim, 2, segs=2)
+  | bevel(top_rim, 0.5)
+  | bevel(vertical, 1.3, segs=2)
+  | mat("alu_polished", color=(0.960739, 0.964899, 0.96628), metallic=1, roughness=0.24)
+  | cut(_boiler_cav)
+  | cut(_boiler_recess)
+# SAFETY VALVE: brass hex flange + body on the front (-Y) flat, axis normal to the leaning facet
+valve = union([cyl(6, 3.6, segs=6, z0=-0.6) | bevel(top_rim, 0.4), cyl(4.3, 6.8, segs=48, z0=-0.6) | bevel(top_rim, 0.9, segs=2)]) | cut(cyl(1.1, 2.0, segs=24, z0=5)) | rot(81.154407, 0, 0) | move(0, -37.347903, 47.5) | mat("brass_valve", color=(0.959347, 0.896244, 0.679976), metallic=1, roughness=0.27)

@@ -1,0 +1,6 @@
+stage = studio_cyclorama(size=3, color=(0.16,0.16,0.17), rough=0.85)
+moka = import("moka.glb", as="moka") | place(x=-0.03, z=0)
+cup = import("cup_filled.glb", as="cupg") | rot(0,0,-20) | place(x=0.12, y=-0.1, z=0)
+rig = env("studio_soft", ev=0) + area_light("key", size=(0.6,0.4), ev=4.5, temp=5600) | aim(moka, az=40, el=40, dist=1.3)
+cam = camera(fov=28) | frame(moka + cup, fill=0.78, az=20, el=16)
+render(engine="pt", res=(960,720), spp=32, tone="agx", denoise="atrous", strict=false)

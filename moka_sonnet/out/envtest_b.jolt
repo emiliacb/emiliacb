@@ -1,0 +1,4 @@
+ball = sphere(0.05, z0=0.05) | mat("chrome", base=(0.9,0.9,0.9), metallic=1, rough=0.02)
+rig = env("studio.hdr", ev=0, rot=-27, bg_ev=-1)
+cam = camera(lens=85, pos=(-0.4523,-0.8876,0.1872), target=(0,0,0.1))
+render(engine="pt", res=(480,300), spp=16, tone="agx", denoise="atrous", strict=false)
