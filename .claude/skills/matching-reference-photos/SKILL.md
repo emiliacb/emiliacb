@@ -139,6 +139,15 @@ A beauty render and an outline both hide form: a flat panel and a curved one can
 - Also make depth images for the views in the sweep where the part is seen, so you check the part from every side, not only from the photo angles.
 - A critical part is closed only when its form matches in the depth images **and** its photo crops look alike.
 
+**Depth of the photo (estimated).** The steps above give the model's depth, not the photo's. `scripts/depth_compare.py` estimates both with the same monocular-depth model, so the form can be compared side by side:
+- Inputs: a photo that passed the gate, the render from its solved camera with the photo's lighting (4a2) and the same paint and markings, and that render's `--exr`. All three must be pixel-aligned and the same size.
+- Run it once per critical part, with `--box` around the part. The window is upscaled, so the estimate gets more pixels.
+- It fits both estimates to the render's true Z. It then measures the **error floor** (the estimate of the render against the true Z of the render) and maps only the photo-vs-render differences above that floor.
+- Output: `sheet.png` (relief and contours for photo, render and true Z), `diff.png` (red: the real surface is closer to the camera than the model; blue: farther) and `report.json`.
+- Setup and the model in use: see the top of `scripts/depth_estimate.py`. That file is the only place the model is named.
+- What it can't see: details smaller than the floor (usually 2–5 % of the part's depth range), glass, polished metal, thin parts against the sky. Paint and lettering can show up as relief: that is why the render needs the same markings. Flat side views are the weakest.
+- A difference found only here is a lead, not a fix: confirm it in the photo's shading or in another photo before changing the model.
+
 ## 4c. Show the user before finals
 Send the sweep sheet, the photo matches, the feature crops and `DIFFS.md` to the user, with the differences you still see, and **wait for feedback** before final renders. The user sees errors that the numbers hide. If you are a subagent, returning your report with those paths **is** the wait: stop there.
 
