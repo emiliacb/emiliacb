@@ -35,3 +35,6 @@ export/
 
 # misc
 .DS_Store
+
+# python bytecode
+__pycache__/
