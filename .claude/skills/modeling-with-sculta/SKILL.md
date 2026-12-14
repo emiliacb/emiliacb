@@ -55,7 +55,9 @@ Core rule: **eval output is not proof.** It omits instances and materials. Verif
 | `sheet()` part is offset by half its thickness | `t=` is centred on the surface | Offset the surface by `t/2` |
 | Bevel or inset on an `extrude2d` part is smaller than asked | It is clamped silently to fit | Check the size in the preview; keep bevels below half the thinnest wall |
 | Offset polygon has spikes ("swallowtails") at sharp corners | Mitred offsets self-intersect at acute angles | Round the corners first, or limit the miter |
-| PART_INTERSECTION | Fittings sunk to hide seams | Fine on solids; on thin skins they poke through (see modeling-realistic-construction) |
+| PART_INTERSECTION | Fittings sunk to hide seams; intended press fits (rivets, valve, knob) | Fine on solids; on thin skins they poke through (see modeling-realistic-construction). The finding doesn't name the pair: read the `Intersecting` entries in the contacts list. Justify each intended one in a README table (pair, depth, reason) |
+| GLB has a single node | `sculta eval` without `--scene` exports only the last part | Always `--scene` for assemblies |
+| `bevel` "folds faces through each other" | Order of bevels on one part | Bevel the rims first, then vertical edges |
 | THIN_WALL | Intentional skins (filter plates, sheet metal, backdrops) | No allowlist exists: accept if thickness is deliberate, and list each accepted part and its thickness in the README |
 | FLOATING_SHELL (with WT=ok, genus 1) | A cut broke through and left a loose shell | Never accept: fix the cutter profile |
 | FLOATING_SHELL on a part that is meant to be several pieces (left + right, a pair of pylons) | One part holds disjoint solids | Emit one named part per piece (`pylon_l`, `pylon_r`) |

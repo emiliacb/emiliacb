@@ -29,7 +29,8 @@ AAA = **one source of truth per concern**, every output generated from it, every
 4. A cloud or ephemeral container loses `~/src`. Rebuild there; a clean clone and build of all three takes about 2.5 min.
 5. Budget CPU time before planning iterations. With `pt` on about 4 cores:
    - lookdev at 720×480 and 32 spp takes about 25 s;
-   - a final at 1600×1067 and 192 spp takes 10–12 min.
+   - a final at 1600×1067 and 192 spp takes 10–12 min; polished metal plus glass often needs 512–960 spp (30–40 min).
+   Predict the spp before the final: render at ~480 px wide with the final spp, strict on, and read `noise_p95` (it predicts the full-size value closely).
    These times assume the CPU is yours. Another render on the machine (`pgrep -a jolteon`) can double them: run finals one at a time.
    Do lookdev at low resolution and render finals once.
 
@@ -41,9 +42,10 @@ Build only the variants the brief needs — all from one generator, with stable 
 | Any render / model | assembled (default) | always |
 | Exploded view, teardown, "por cada pieza", cutaway | `--exploded`, `--part NAME`, `--cutaway` | modeling-realistic-construction |
 | Game / engine / physics | `--game` (solid exterior, no sub-cm detail) | conditioning-with-hullyeah |
-| 3D print | assembled, single watertight shell or print-split parts | `sculta --strict`, export `.3mf`/`.stl` |
+| 3D print | assembled, single watertight shell or print-split parts | `sculta eval --strict`, export `.3mf`/`.stl` |
 | Scene ("sobre una mesa", "en el pasto") | separate set generator, same material library | rest pose from the mesh |
 | A pose or contents for one shot (lid open, liquid inside, drawer out) | generator flags (`--open`, `--filled`), same part names | one GLB per pose |
+| Checking the inside (no exploded view asked) | `--open` pose or `--cut` half-section | verification renders; deliver them only if useful |
 
 ## Pipeline shape
 
@@ -65,7 +67,7 @@ Build only the variants the brief needs — all from one generator, with stable 
    - assert it numerically from the GLBs, with the hero's minimum z within 0.5 mm of the top's z. GLBs are Y-up: "z" here is the GLB's Y, with each node's full transform applied. A built-in Jolteon set has no GLB: `studio_cyclorama`'s floor is z=0.
 
    For lighting metal and glass, see rendering-with-jolteon.
-6. **Finals** with strict on. First render each final shot once at lookdev resolution with the **final spp** and strict on (≈2–3 min; low spp always fails NOISE_OK): a strict FAIL at full size costs the whole render and writes no PNG. Then view each final in full and in crops against the brief.
+6. **Finals** with strict on. First render each final shot once at lookdev resolution with the **final spp** and strict on (the 480 px probe above; low spp always fails NOISE_OK): a strict FAIL at full size costs the whole render and writes no PNG. Then view each final in full and in crops against the brief.
 7. **README**, then commit the sources, generators, small GLBs and final PNGs, unless the user said not to commit. Gitignore heavy intermediates.
 
 ## Definition of done

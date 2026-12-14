@@ -116,12 +116,27 @@ Strict notes (all six finals were rendered with `strict=true`; no `--no-strict` 
   changes the noise gate (RGB-sum normalisation, 12x instead of 5x the adaptive threshold).
 - Frames above 2,000,000 px (`hero`, `pot`) go through Jolteon's streaming PNG path, where the strict noise
   gate is not evaluated (the log prints `noise_p95=0.000`).  Their real noise was measured on 480 px probes with the same
-  spp and the same scene (0.088 and 0.080 against the 0.10 gate) and checked on 1:1 crops.  The three images at
+  spp and the same scene (0.088 and 0.080 against the 0.10 gate) and checked on 1:1 crops.  The four images at
   1440x900 do have the real gate (`open` 0.083).
 - Hidden internals (`funnel`, `filter_plate`, `gasket`), the board/slab and the coffee seen through the glass are
   `hero(false)`: strict VIS_OK would otherwise fail on parts that are meant to be invisible or occluded.
 
-RENDER_TABLE_PLACEHOLDER
+All six are `strict=PASS` (final run, no `--no-strict` image).  "noise gate" says whether `NOISE_OK` was really evaluated
+(see the strict notes above); times are wall clock on a shared 4-core machine.
+
+| File | Size | spp | Time | noise_p95 in the log (gate 0.10) | Shows |
+|---|---|---|---|---|---|
+| `renders/hero.png` | 1920x1200 | 896 | 23 min | 0.000, gate not evaluated (>2 Mpx); 480 px probe at 768 spp: 0.088 | pot + filled cup on the walnut board, three-quarter view, `lens=70` |
+| `renders/pot.png` | 1280x1600 | 896 | 18 min | 0.000, gate not evaluated (>2 Mpx); probe 0.080 | catalogue portrait of the closed pot, `lens=85`, slightly low |
+| `renders/open.png` | 1440x900 | 896 | 42 min | 0.083, real gate | lid open (62 deg), looking down into the collector from 44 deg elevation |
+| `renders/cup.png` | 1440x900 | 512 | 28 min | 0.081, real gate with `dark_field` (limit 0.24) | dark-field macro of the cup on black acrylic, `lens=100`, f/5.6 |
+| `renders/detail.png` | 1440x900 | 896 | 40 min | 0.085, real gate | hinge and handle close-up from the rear right, `lens=100` f/6.3 focused on the hinge (valve soft), `crop=true` |
+| `renders/cut.png` | 1440x900 | 960 | 27 min | 0.087, real gate | cutaway (y>0 half removed, section faces orange): funnel, filter plate, gasket, riser, wall thickness, hollow lid |
+
+`lens=N` is converted with the aspect of the config at the `camera()` statement; the `render(res=)` line comes last, so
+the default square aspect applies and `lens=85` gives 24 deg vertical (a real 85 mm on 36x24 mm would be 15 deg).  The
+numbers are nominal; the framings were tuned by eye.
+
 
 ## Known limits (honest list)
 

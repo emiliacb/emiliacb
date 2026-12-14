@@ -232,4 +232,8 @@ python3 render/make_video.py --qa --res 640x360 --spp 256   # strict completo, 1
   chicas son chicas (perno de bisagra ≈ 4 px, tornillos ≈ 12 px). Las piezas se mueven en línea
   recta con ease suave, sin manos ni física; arriba del horizonte de la mesada el fondo es
   negro. Sin sonido.
-- `out/` y `renders/*.log` son intermedios (ver `.gitignore`); nada fue commiteado.
+- Video: la baquelita (mango, perilla; rugosidad 0.24) tiene puntos claros sueltos. Subir la
+  rugosidad a 0.36 no bajó el ruido medido (20.5 vs 20.6 de desvío) y el hero a 192 spp
+  también los muestra; mientras la pieza está quieta quedan fijos, cuando se mueve cambian de
+  cuadro a cuadro.
+- `out/` es intermedio, se regenera con `./build.sh` (lo pesado está en `.gitignore`).

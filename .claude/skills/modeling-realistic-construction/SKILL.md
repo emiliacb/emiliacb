@@ -24,7 +24,8 @@ Core rule: **every part must make sense in isolation** — picked up off the tab
 | Moving parts (lids, levers, hinges, flaps, wheels) | Pin or shaft through a hole, a visible running gap (0.5–1 mm), a stop |
 
 ## Everywhere
-- **Gaps between parts** (0.2–1 mm) and **no razor edges** (bevel 0.2–1 mm): highlights on edges are what make a render read as real.
+- **Gaps between parts** (0.2–1 mm) where parts move or meet at a visible seam; parts that seat on each other (gasket, filter plate on its ledge, lid on a rim) are in flush contact, which lint reports as `FlushContact`, not a gap.
+- **No razor edges** (bevel 0.2–1 mm): highlights on edges are what make a render read as real.
 - **Fasteners** go through a hole into something (nut, boss, thread). Instance them; material on the prototype.
 - **Fittings on thin walls** are trimmed to the outer surface (`cut(skin_core)` + 0.3 mm overlap) — sunk fittings poke into the cavity. Add a doubler/boss inside where they carry load.
 - **Inside surfaces** get their own material (primer, bare metal, raw plastic). In Sculta put it on the cutting tool and give the part its `mat()` **before** the `cut()` (a trailing `mat()` repaints everything). Jolteon `mat()` overrides wipe it — see rendering-with-jolteon.

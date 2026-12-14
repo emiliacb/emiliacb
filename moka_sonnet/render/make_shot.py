@@ -160,7 +160,7 @@ SHOTS = {
         board="black", dark_field=True, env="cup",
         cam=dict(target=(0.010, 0.0, 0.032), dist=0.34, az=-14, el=12, lens=100, fstop=5.6),
         env_rot=0, res=(1440, 900), spp=512),
-    # hinge / handle / valve detail
+    # hinge and handle close-up
     "detail": dict(
         pot=dict(glb="moka.glb", at=(0.0, 0.0), hidden=HID),
         cup=None, board=True, cam=dict(target=(0.050, 0.0, 0.122), dist=0.40, az=48, el=20, lens=100, fstop=6.3),
@@ -170,8 +170,8 @@ SHOTS = {
     # cutaway (y>0 half removed): funnel, filter plate, gasket, riser, wall thickness
     "cut": dict(
         pot=dict(glb="moka_cut.glb", at=(0.0, 0.0), hidden=()),
-        cup=None, board=True, cam=dict(target=(0.010, 0.0, 0.085), dist=0.80, az=172, el=10, lens=85),
-        env_rot=0, res=(1440, 900), spp=640),
+        cup=None, board=True, cam=dict(target=(0.017, 0.0, 0.082), dist=0.52, az=172, el=10, lens=85),
+        env_rot=0, res=(1440, 900), spp=960),
 }
 
 

@@ -37,15 +37,20 @@ Core rule: **`strict=PASS` checks exposure, clipping, noise and visibility — n
 | Metal looks violet/magenta | Thin-film `irid` on metal | Remove `irid` unless the part is genuinely heat-tinted and you've seen it render. It's **not** a "missing material" |
 | Colours too light/saturated | `base=` is **linear**; Sculta `color=` is sRGB | Convert sRGB→linear for `base` |
 | Whites clip | `auto_ev=true` on bright subjects | Fixed `ev=` and check `blown` |
-| NOISE_OK fails at 16–32 spp (CPU) | CPU pt needs more samples; `--backend gpu` needs `--features gpu` | Iterate at low spp with `--no-strict` or `engine="fast"`; finals at ~192 spp **with strict** |
+| NOISE_OK fails at 16–32 spp (CPU) | CPU pt needs more samples; `--backend gpu` needs `--features gpu` | Iterate at low spp with `--no-strict` or `engine="fast"`; finals **with strict** at 192 spp for matte subjects, 512–960 for polished metal + glass. Limit: `noise_p95` ≤ 5×`adaptive` (0.10 by default) |
+| strict PASS shows `noise_p95=0.000` | Above **2,000,000 px** (no `focus`), Jolteon renders in streaming mode and **never measures noise**: NOISE_OK passes empty | Keep finals ≤ 2 Mpx (1600×1067 = 1.7 Mpx), or measure noise with a ≤ 2 Mpx probe at the same spp and report it |
+| PNG unreadable / truncated | Streaming mode writes the PNG progressively and deletes it if strict fails | Open it only after `jolteon` exits |
+| CLIP fails on a deliberate close-up (hero cut by the frame) | Strict expects the hero inside the frame | `render(..., crop=true)` |
 | VIS_OK fails for many tiny parts | Sub-pixel fasteners report "outside frustum" | `screws_group \| hero(false)`; also on the set/table, or strict fails on clipping |
 | Strict FAIL wrote no PNG | By design | Fix the failure; a `--no-strict` final must be disclosed |
 | `render(..., strict=false)` still fails strict | `jolteon eval` uses its own CLI flag (default strict) and ignores the script's `strict=` | Pass `--no-strict` on the command line |
 | VIS_OK fails on glass, liquid in glass, or fully enclosed parts | Visibility rays pass through transmissive surfaces; enclosed parts are never hit | `hero(false)` on transmissive and internal objects; keep the opaque hero as `hero(true)` |
-| NOISE_OK fails at 192 spp on a dark backdrop | Near-black background pixels dominate the noise metric | `render(..., dark_field=true)` for dark-field product shots |
+| NOISE_OK fails at 192 spp on a dark backdrop | Near-black background pixels dominate the noise metric | `render(..., dark_field=true)` for dark-field product shots. It also relaxes the noise limit from 5× to 12× `adaptive`: use it only when the frame really is dark-field, and say so in the README |
 | `lens=36` frames wider than 36 mm on a non-square image | `camera()` converts focal length using the aspect known at that line, before `render(res=)` | Set `fov=` (vertical degrees) directly for non-square frames |
 | A `mat()` kwarg is rejected by your validator but works | `spec` lists only part of `mat()` | Also valid: `trans_color, wear_color, wear_rough, smudge_mm, spec, diff_rough, emission_color, bevel, grain_scale, cavity_dirt, joint` |
 | `mat("glass")` looks different from its kwargs | A name that matches a preset starts from that preset | Unique names (`glass_lk`) plus `from=` |
+| A GLB node can't be referenced by name | Node names become DSL identifiers: only `[a-z0-9_]` | Name Sculta parts in lowercase snake_case |
+| Reflections land in the wrong place | The HDRI's rotation convention isn't obvious; a flat facet reflects light from twice its own azimuth | Calibrate `rot` once with a mirror sphere in the set before placing strips |
 | An object behaves like a different one | A script variable with an object's name shadows it | Don't reuse GLB node names as variable names |
 | Bare metal gets bluish-grey flecks / turns darker | `edge_wear`, `scratches`: chips force metalness 0.95–0.98 in `wear_color` (default bluish grey). `smudge`: darkens base up to 24 % (below F0) | On bare metal, set `wear_color` to the metal's own F0 or skip wear; age with roughness. Keep `smudge` ≤ 0.1 on metals |
 | `finish="cast_stipple"` adds texture you didn't ask for | It applies an implicit ~38 µm bump | Use it only for genuinely stippled castings |
