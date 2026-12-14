@@ -90,6 +90,18 @@ A comparison is only valid when the model and the object in the photo **coincide
    A photo that fails the gate is **not compared**. Re-solve its camera: more landmarks, the right lens, that photo's own pose of moving parts, or lens distortion near the frame edges. If you can't solve it, drop the photo and say so.
 4. Put the gizmo images and the angle table next to each comparison in `DIFFS.md` and in what you show the user.
 
+## 4a2. Copy the photo's lighting
+Shading is how you read form, so a render lit differently from the photo can't be compared in its shading: the same shape gets other highlights, other dark bands and other shadows. After a photo passes the gate, light its render like the photo:
+1. **Sun direction from shadows.** Find 3 or more cast shadows whose caster and shadow tip you can both mark: a strut's shadow on the ground, a part's shadow on the body, an edge's shadow on a panel.
+   - With the solved camera and the model (plus a ground plane when the object stands on one), each pair gives a 3D ray from the shadow point back through the caster: that is the light direction.
+   - Fit one direction (azimuth, elevation) to all pairs by least squares, and report the spread in degrees.
+   - Check: render shadow-only masks for the fitted sun and overlay them on the photo. The shadow edges must land on the photo's shadow edges.
+   - Confirm with a highlight: on a smooth curved part, the brightest point's normal is halfway between the light and the camera.
+2. **Sun or overcast.** Sharp shadow edges: a sun (`sun_light(az=, el=, angle=0.53)`) plus a sky. Soft or no shadows: an overcast or studio environment; then match where the shading darkens instead.
+3. **Key-to-fill ratio**: measure the brightness of one painted surface in sun and in shadow in the photo, and set the sky or fill so the render gives the same ratio. Match the exposure on a mid-grey area.
+4. Check Jolteon's azimuth and elevation convention first: render a vertical pole on a plane and see where its shadow falls.
+5. Compare in 4b only renders lit this way. If the lighting can't be solved (no usable shadows), say so in `DIFFS.md`, and lean on the depth images (4d), which don't depend on light.
+
 ## 4b. Understand each difference (the actual work)
 For each matched photo, and for each feature in `FEATURES.md` (from **at least two photos at different angles**), put photo | render side by side. Crop the feature at full resolution from both, from the same solved camera. **Open the crops and look.** Then fill one row of `refs/DIFFS.md` per difference:
 
@@ -138,6 +150,7 @@ Photos of the exact variant beat drawings: three-views are often redrawn, low-re
 
 ## 5. Done when
 - Every critical part has its close comparison and its depth images (4d), with the form described in `DIFFS.md`.
+- Every compared photo has its lighting solved from its shadows (4a2), or the reason it couldn't be.
 - Every feature in `FEATURES.md` has been compared photo | render from at least two angles, and every row of `DIFFS.md` is closed or listed as remaining.
 - Every view of the sweep has a photo next to it, or the gap is written down.
 - The user has seen the matches and `DIFFS.md`, and their feedback is addressed.
