@@ -71,42 +71,51 @@ def photos():
 
 def main():
     ph = photos()
+    meta = json.load(open(os.path.join(HERE, "match_meta.json")))["sweep"]
+    gate = {}
+    js = os.path.join(OUT, "photo_match.json")
+    if os.path.exists(js):
+        for k, d in json.load(open(js)).items():
+            gate[d["file"]] = "PASSED gate" if d.get("gate_landmarks") and d.get("gate_edges") else "failed gate"
     cells = []
-    k = 0
-    for el in (8, 35):
-        for az in range(0, 360, 45):
-            fn = os.path.join(OUT, f"sweep_{k:02d}.png")
-            v = vec(az, el)
-            best = min(ph, key=lambda p: ang(v, vec(p["az"], p["el"])))
-            cells.append((k, az, el, fn, best, ang(v, vec(best["az"], best["el"]))))
-            k += 1
+    for m in meta:
+        fn = os.path.join(OUT, f"{m['name']}.png")
+        v = vec(m["az"], m["el"])
+        best = min(ph, key=lambda p: ang(v, vec(p["az"], p["el"])))
+        cells.append((m, fn, best, ang(v, vec(best["az"], best["el"]))))
     cw, chh, lab = 480, 320, 30
     cols = 2
     rows = (len(cells) + cols - 1) // cols
     sheet = Image.new("RGB", (cols * 2 * cw + (cols - 1) * 20, rows * (chh + lab)), "white")
     d = ImageDraw.Draw(sheet)
-    for i, (k, az, el, fn, best, da) in enumerate(cells):
+    names = {0: "rear", 45: "rear-stbd", 90: "stbd", 135: "front-stbd", 180: "front",
+             225: "front-port", 270: "port", 315: "rear-port"}
+    for i, (m, fn, best, da) in enumerate(cells):
         x0 = (i % cols) * (2 * cw + 20)
         y0 = (i // cols) * (chh + lab)
         if os.path.exists(fn):
-            im = Image.open(fn).convert("RGB").resize((cw, chh))
-            sheet.paste(im, (x0, y0 + lab))
+            sheet.paste(Image.open(fn).convert("RGB").resize((cw, chh)), (x0, y0 + lab))
         pim = Image.open(os.path.join(REFS, best["file"])).convert("RGB")
         pim.thumbnail((cw, chh))
         sheet.paste(pim, (x0 + cw + (cw - pim.size[0]) // 2, y0 + lab + (chh - pim.size[1]) // 2))
-        side = {0: "rear", 45: "rear-stbd", 90: "stbd", 135: "front-stbd", 180: "front",
-                225: "front-port", 270: "port", 315: "rear-port"}[az]
-        d.text((x0 + 2, y0 + 2), f"sweep_{k:02d}  az {az} ({side}) el {el}", fill="black")
-        warn = "  NO PHOTO within 30 deg" if da > 30 else ""
+        if m["el"] == 90:
+            side = "STRAIGHT top"
+        elif m["el"] == -90:
+            side = "STRAIGHT bottom"
+        else:
+            side = ("STRAIGHT " if m["straight"] else "") + names[m["az"]]
+        d.text((x0 + 2, y0 + 2), f"{m['name']}  az {m['az']} ({side}) el {m['el']}  lens {m['lens']:.0f} mm, tight frame", fill="black")
+        warn = "  NO PHOTO within 30 deg (gap)" if da > 30 else ""
         d.text((x0 + cw + 2, y0 + 2),
                f"{best['file']}  az {best['az']:.0f} el {best['el']:.0f}  ({da:.0f} deg off){warn}",
                fill=(200, 0, 0) if warn else "black")
-        d.text((x0 + cw + 2, y0 + 15), best["note"], fill=(90, 90, 90))
+        d.text((x0 + cw + 2, y0 + 15), best["note"] + ("  [" + gate[best["file"]] + "]" if best["file"] in gate else ""),
+               fill=(90, 90, 90))
     p = os.path.join(OUT, "sweep_sheet.png")
     sheet.save(p)
     print("wrote", p)
-    for k, az, el, fn, best, da in cells:
-        print(f"sweep_{k:02d} az{az:3d} el{el:2d} -> {best['file']} ({da:.0f} deg)")
+    for m, fn, best, da in cells:
+        print(f"{m['name']} az{m['az']:4d} el{m['el']:4d} -> {best['file']} ({da:.0f} deg){' GAP' if da > 30 else ''}")
 
 
 if __name__ == "__main__":

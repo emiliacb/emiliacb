@@ -110,11 +110,13 @@ W_GAP = 0.008         # [A] control-surface gap
 
 # ---- fin and tailplane ----------------------------------------------------  r2
 FIN_ROOT_Z = 0.78     # [3V] fuselage top line under the fin (FRL)
-FIN_ROOT_LE = 10.00   # [3V] main LE at FIN_ROOT_Z (fillet runs further forward)
+FIN_ROOT_LE = 9.22    # [P] r4c: measured fin-LE edge angles in ara, landing, parked, rear34, c04, underside (65 deg sweep); 3-view 10.0
 FIN_ROOT_TE = 13.30   # [3V] TE meets the fuselage just ahead of the jet pipe
 FIN_TIP_Z = FIN_ROOT_Z + 1.95   # [3V] 1.95 m above the fuselage top
 FIN_TIP_C = 0.96      # [3V,P] (tip LE 13.35, tip TE 14.31)
 FIN_TIP_LE = LENGTH - FIN_TIP_C
+FIN_TIP_RISE = 0.10   # [P] r4c: tip line rises aft (TE top corner above the LE corner): ara, landing, underside,
+                      # parked, top c09 put the TE corner 0.03-0.23 m above the r4 model, the LE corner -0.02
 FIN_FILLET = [(0.55, 8.40), (0.70, 9.20), (0.80, 9.75), (0.92, 10.20)]   # [3V,A] (z, x)
 FIN_TC = 0.055        # [A]
 RUDDER_F = 0.70       # [A]
@@ -156,7 +158,7 @@ GUN_X = 3.95          # [P,A] 2 x DEFA 552 troughs below / behind the intakes
 # FRL is chosen so that the fin tip reaches HEIGHT after the nose-up pitch.
 _A = math.radians(PITCH)
 _TIP_X = FIN_TIP_LE + 0.5 * FIN_TIP_C
-_TIP_TOP = FIN_TIP_Z + 0.055      # tip fairing radius above the fin tip
+_TIP_TOP = FIN_TIP_Z + 0.055 + FIN_TIP_RISE / 2   # tip fairing radius above the (tilted) fin tip, mid-chord
 FRL = (HEIGHT - MAIN_R + (_TIP_X - MAIN_X) * math.sin(_A)) / math.cos(_A) + MAIN_R - _TIP_TOP
 
 

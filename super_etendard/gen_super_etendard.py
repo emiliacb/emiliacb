@@ -578,11 +578,17 @@ def fin():
         poly = piece_xz(a, c, tc, x_from, a + fr_to * c, 0.0, nose=nose, tscale=tscale)
         return ccw([(x, y) for x, y in poly])   # (x, y) section, loft along world z
 
+    # r4c: the tip is cut on a line that rises aft by FIN_TIP_RISE (photos: the TE top corner
+    # stands higher than the LE top corner); the loft runs up to the higher corner and the
+    # wedge above the tilted line is cut away
+    rise = P.FIN_TIP_RISE
+    zt_hi = zt + rise
+    tilt = math.atan2(rise, te(zt_hi) - le(zt))
     zr0, zr1 = Z0 + P.TP_Z + 0.14, zt - 0.10
     rf = P.RUDDER_F
     rte = rf - 0.006 / 1.6 - naca_half(rf, P.FIN_TC) - 0.004
     zs = sorted(set([zz for zz, _ in le_pts] + [Z0 + P.FIN_ROOT_Z + 0.25, zr0 - 0.006, zr0 - 0.004,
-                     zr1 + 0.004, zr1 + 0.006, zt]))
+                     zr1 + 0.004, zr1 + 0.006, zt, zt_hi]))
     secs = []
     for z in zs:
         fr_to = rte if (zr0 - 0.005 < z < zr1 + 0.005) else 1.0
@@ -596,7 +602,10 @@ def fin():
         prof.append((max(ar * (math.sin(math.pi * min(u / 0.35, 1) / 2) ** 0.8) * (1 - max(0, (u - 0.6) / 0.4) ** 2) ** 0.6, 0.0005),
                      ax0 + (ax1 - ax0) * u))
     rev = f"revolve({pts2([(0, ax0)] + prof + [(0, ax1)])}, segs=48) | rot(0, 90, 0) | move(0, 0, {f(Z0 + P.TP_Z)})"
-    part("fin", f"{loft} | add({rev})\n  | {M('se_paint_grey')}", ["se_paint_grey"])
+    xc, zc = le(zt), zt
+    wedge = (f"box(4.0, 1.0, 2.0) | move(2.0 - 0.3, 0, 1.0) | rot(0, {f(-math.degrees(tilt))}, 0)"
+             f" | move({f(xc)}, 0, {f(zc)})")
+    part("fin", f"{loft} | cut({wedge}) | add({rev})\n  | {M('se_paint_grey')}", ["se_paint_grey"])
     # rudder
     rs = [(z, sec(z, rf, 1.0, nose="round")) for z in (zr0, zr1)]
     part("rudder", "loft([" + ", ".join(f"({f(z)}, {pts2(p)})" for z, p in rs) + f"]) | {M('se_paint_grey')}",
@@ -605,8 +614,13 @@ def fin():
     tx0, tx1, tr = le(zt) - 0.05, te(zt) + 0.06, 0.062
     prof = [(tr * math.sin(math.pi * min(i / 20 / 0.3, 1) / 2) ** 0.7 * (1 - max(0, (i / 20 - 0.75) / 0.25) ** 2) ** 0.5 + 0.0005,
              tx0 + (tx1 - tx0) * i / 20) for i in range(21)]
+    # fairing along the tilted tip: built level at the LE corner, then turned about it
+    tx1 = tx0 + (te(zt_hi) + 0.06 - tx0) / math.cos(tilt)
+    prof = [(tr * math.sin(math.pi * min(i / 20 / 0.3, 1) / 2) ** 0.7 * (1 - max(0, (i / 20 - 0.75) / 0.25) ** 2) ** 0.5 + 0.0005,
+             tx0 + (tx1 - tx0) * i / 20) for i in range(21)]
     part("fin_tip_fairing", f"revolve({pts2([(0, tx0)] + prof + [(0, tx1)])}, segs=40) | rot(0, 90, 0)"
-         f" | move(0, 0, {f(zt - 0.005)}) | {M('se_paint_grey')}", ["se_paint_grey"])
+         f" | move({f(-xc)}, 0, 0) | rot(0, {f(-math.degrees(tilt))}, 0) | move({f(xc)}, 0, {f(zt - 0.005)}) | {M('se_paint_grey')}",
+         ["se_paint_grey"])
     return le, te
 
 

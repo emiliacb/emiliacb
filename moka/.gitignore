@@ -13,3 +13,6 @@ renders/*.log
 out/video/*/
 out/explode/
 render/video_*.w[0-9]*.jolt
+
+# all video intermediates incl. animatics; finals go to renders/
+out/video/

@@ -134,28 +134,32 @@ GEAR_WORLD = _gear_world()
 PHOTOS = {
     # Argentine Navy 3-A-209 (argentina.gob.ar; also sent by the user as user_photo_3.png,
     # pixel-identical), 3/4 front-left, banked, gear up
-    "ara": dict(variant="SuE, Armada Argentina 3-A-209 (exact)", gear="up", anchors=("nose_tip", "wing_tip_le_port", "fin_tip_le"), file="user/user_photo_3.png", fov=4.1, init=(60.0, -190.0, -40.0, 75.0, 12.0, 20.0, 4.1),
-                hold=("fin_tip_te",), pts={
-        "nose_tip": (185, 265), "fin_tip_le": (550, 156), "fin_tip_te": (577, 154),
-        "tp_tip_port": (639, 293), "tp_tip_stbd": (425, 207), "wing_tip_te_port": (718, 432),
-        "wing_tip_le_port": (683, 427), "tp_tip_le_port": (604, 283),
-        "intake_top_port": (317, 248), "intake_bot_port": (307, 297)}),
+    "ara": dict(variant="SuE, Armada Argentina 3-A-209 (exact)", gear="up", anchors=("nose_tip", "wing_tip_le_port", "fin_tip_le"), file="user/user_photo_3.png", fov=None, fov_range=(1.0, 20.0), init=(60.0, -190.0, -40.0, 75.0, 12.0, 20.0, 4.1),
+                hold=("tp_tip_stbd",), closer=(("wing_tip_te_port", "wing_tip_le_stbd"),),
+                # r4c re-pick on 12x tiles; stbd wing tip = the far tip at the image top left
+                pts={"nose_tip": (184.5, 264.5), "fin_tip_le": (550.5, 157), "fin_tip_te": (575.5, 155),
+                     "tp_tip_port": (640.5, 292.5), "tp_tip_stbd": (424.5, 205.5), "wing_tip_te_port": (719.5, 431.5),
+                     "wing_tip_le_stbd": (157.5, 203.5),
+                     "intake_top_port": (317, 248), "intake_bot_port": (307, 297)},
+                edges=("wing_le_in_port", "fin_le"), edge_check=("wing_le_out_port",),
+                edge_check_why="outer wing flexes up in this banked, pulling turn",
+                edge_w=10.0),
     # aerospaceweb gallery (paulnann.com), port profile from slightly below, gear down.
     # Only 4 airframe extremities are visible in a profile: fov fixed, nothing held out.
-    "profile": dict(variant="SuE, Aeronavale (same airframe as the Argentine SuE)", gear="down", anchors=("nose_tip", "fin_tip_le", "tp_tip_port"), file="aw_photo_02.jpg", fov=2.8, init=(7.0, -200.0, -10.0, 90.0, 3.0, 0.0, 2.8), pts={
+    "profile": dict(edges=("fin_le", "fin_te"), no_edge_fit=True, variant="SuE, Aeronavale (same airframe as the Argentine SuE)", gear="down", anchors=("nose_tip", "fin_tip_le", "tp_tip_port"), file="aw_photo_02.jpg", fov=2.8, init=(7.0, -200.0, -10.0, 90.0, 3.0, 0.0, 2.8), pts={
         "nose_tip": (35, 171), "fin_tip_le": (500, 121), "fin_tip_te": (529, 116),
         "tp_tip_port": (528, 168), "pipe_exit": (483, 200),
         "intake_top_port": (148, 155), "intake_bot_port": (148, 197), "windscreen_base": (105, 160)}),
     # sent by the user: Super Etendard Modernise PARKED on its gear, low 3/4 front-left.
     # Solved against the POSED model (world frame): wheel contacts test the static attitude.
-    "parked": dict(variant="SEM (sister variant)", anchors=("nose_tip", "fin_tip_le", "tp_tip_port"), file="user/user_photo_4.png", frame="world", fov=None, fov_range=(2.5, 50.0),
+    "parked": dict(edges=("fin_le", "fin_te", "wing_le_out_port"), variant="SEM (sister variant)", anchors=("nose_tip", "fin_tip_le", "tp_tip_port"), file="user/user_photo_4.png", frame="world", fov=None, fov_range=(2.5, 50.0),
                    init=(-14.0, -14.0, -0.5, 40.0, 3.0, 0.0, 28.0), hold=("fin_tip_te",),
                    pts={"nose_tip": (64, 251), "fin_tip_le": (543, 70), "fin_tip_te": (575, 72),
                         "tp_tip_port": (752, 228), "nose_wheel_contact": (225, 477),
                         "main_wheel_contact_port": (597, 467), "main_wheel_contact_stbd": (233, 470),
                         "intake_top_port": (280, 195), "intake_bot_port": (295, 290)}),
     # sent by the user: Argentine Navy 3-A-209 from below, starboard side, gear up
-    "underside": dict(variant="SuE, Armada Argentina 3-A-209 (exact)", gear="up", anchors=("nose_tip", "wing_tip_le_stbd", "fin_tip_le"), file="user/user_photo_5.png", fov=3.9, init=(-40.0, 120.0, -80.0, -70.0, 30.0, 0.0, 3.9),
+    "underside": dict(edges=("fin_le", "wing_le_out_stbd", "wing_le_in_stbd"), variant="SuE, Armada Argentina 3-A-209 (exact)", gear="up", anchors=("nose_tip", "wing_tip_le_stbd", "fin_tip_le"), file="user/user_photo_5.png", fov=3.9, init=(-40.0, 120.0, -80.0, -70.0, 30.0, 0.0, 3.9),
                       hold=("wing_tip_te_port",),
                       pts={"nose_tip": (820, 277), "fin_tip_le": (300, 142), "fin_tip_te": (237, 140),
                            "wing_tip_le_stbd": (605, 482), "wing_tip_te_stbd": (510, 485),
@@ -163,7 +167,7 @@ PHOTOS = {
                            "pipe_exit": (212, 308)}),
     # aatlse.org (Toulouse): Super Etendard Modernise on its gear at night, low 3/4
     # FRONT-RIGHT (starboard) - the only close view of the starboard intake and the nose
-    "museum34": dict(variant="SEM museum airframe (sister variant)", anchors=("nose_tip", "fin_tip_le", "tp_tip_stbd"), file="aatlse_sem_04.jpg", frame="world", fov=None, fov_range=(10.0, 70.0),
+    "museum34": dict(edges=("fin_le", "wing_le_out_stbd"), variant="SEM museum airframe (sister variant)", anchors=("nose_tip", "fin_tip_le", "tp_tip_stbd"), file="aatlse_sem_04.jpg", frame="world", fov=None, fov_range=(10.0, 70.0),
                      init=None, hold=("main_wheel_contact_port",),
                      closer=(("nose_tip", "fin_tip_le"), ("main_wheel_contact_stbd", "main_wheel_contact_port")),
                      pts={"nose_tip": (912, 306), "fin_tip_le": (336, 260), "tp_tip_stbd": (241, 352),
@@ -171,17 +175,18 @@ PHOTOS = {
                           "main_wheel_contact_stbd": (276, 505), "main_wheel_contact_port": (522, 497)}),
     # Dassault Aviation: Super Etendard Modernise landing on a carrier, 3/4 FRONT-RIGHT, long
     # lens, gear and hook down (in flight: no tyre contacts, body frame)
-    "landing": dict(variant="SEM (sister variant)", gear="down", anchors=("nose_tip", "fin_tip_le", "wing_tip_le_port"), file="da_DA00018383_Si.jpg", fov=2.5, init=None,
+    "landing": dict(edge_w=10.0, edges=("fin_le", "wing_le_out_stbd"), edge_check=("wing_le_in_stbd",), edge_check_why="detection snakes along the slat / fence steps (no clean straight edge)", variant="SEM (sister variant)", gear="down", anchors=("nose_tip", "fin_tip_le", "wing_tip_le_port"), file="da_DA00018383_Si.jpg", fov=None, fov_range=(1.2, 8.0), init=None,
                     hold=("fin_tip_le",), closer=(("nose_tip", "fin_tip_te"), ("wing_tip_te_stbd", "wing_tip_le_port")),
                     # camera front-RIGHT: the starboard (near) wing and tailplane are on the
                     # image LEFT, the port wing tip on the right
-                    pts={"nose_tip": (1187, 374), "wing_tip_te_stbd": (36, 620),
-                         "wing_tip_le_port": (1417, 545), "tp_tip_stbd": (350, 437),
+                    # r4c: re-picked on 12x tiles (stbd tip chord: TE corner = leftmost point)
+                    pts={"nose_tip": (1186.5, 373.5), "wing_tip_te_stbd": (38.5, 618.5), "wing_tip_le_stbd": (112, 592),
+                         "wing_tip_le_port": (1417, 546), "tp_tip_stbd": (352, 439),
                          "fin_tip_te": (582, 206), "fin_tip_le": (614, 194)}),
     # Commons (PD, US Navy): 3-A-207 (exact variant, Armada Argentina) passing a carrier deck,
     # PORT side from slightly below, gear and hook down, drop tanks. The far (starboard)
     # main wheel and tank appear LOWER (camera below the aircraft).
-    "side": dict(variant="SuE, Armada Argentina 3-A-207 (exact)", gear="down", anchors=("nose_tip", "fin_tip_le", "pipe_exit"),
+    "side": dict(edges=("fin_le", "fin_te"), variant="SuE, Armada Argentina 3-A-207 (exact)", gear="down", anchors=("nose_tip", "fin_tip_le", "pipe_exit"),
                  file="commons/c04.jpg", fov=None, fov_range=(1.0, 80.0), init=None,
                  hold=(), check=("nose_hub_L", "main_hub_stbd"), fit_pipe=True, closer=(("tp_tip_port", "tp_tip_stbd"),),
                  pts={"nose_tip": (148.5, 318.5), "fin_tip_le": (849, 273), "fin_tip_te": (943, 267),
@@ -189,7 +194,7 @@ PHOTOS = {
                       "nose_hub_L": (323.5, 429), "main_hub_stbd": (598.5, 460)}),
     # Commons "Etendard en 1982" (PD): 3-A-204 (upper aircraft) from ABOVE, flying image-right;
     # the only planform view. Starboard wing = image bottom. Fin tip seen obliquely.
-    "top": dict(variant="SuE, Armada Argentina 3-A-204, 1982", gear="up", anchors=("nose_tip", "wing_tip_le_stbd", "wing_tip_le_port"), file="commons/c09.jpg", fov=None, fov_range=(2.0, 40.0), init=None,
+    "top": dict(edges=("wing_le_out_port", "wing_le_out_stbd", "wing_le_in_port", "wing_le_in_stbd"), variant="SuE, Armada Argentina 3-A-204, 1982", gear="up", anchors=("nose_tip", "wing_tip_le_stbd", "wing_tip_le_port"), file="commons/c09.jpg", fov=None, fov_range=(2.0, 40.0), init=None,
                 hold=("fin_tip_te",), closer=(("fin_tip_te", "pipe_exit"),),
                 pts={"nose_tip": (1208, 147), "wing_tip_te_port": (681, 11), "wing_tip_le_port": (780, 11),
                      "wing_tip_te_stbd": (692, 317), "wing_tip_le_stbd": (790, 312),
@@ -197,7 +202,7 @@ PHOTOS = {
     # Commons (PD, US Navy): 3-A-211 touching down on USS Abraham Lincoln, 3/4 REAR-RIGHT, high.
     # Nose on the image right seen from behind => camera on the STARBOARD side: the near wing
     # (image bottom right) is the starboard one, the far tip on the image left is port.
-    "rear34": dict(variant="SuE, Armada Argentina 3-A-211", gear="down", anchors=("nose_tip", "fin_tip_le", "wing_tip_le_stbd"), file="commons/c01.jpg", fov=None, fov_range=(2.0, 40.0), init=None,
+    "rear34": dict(edges=("fin_le", "fin_te", "wing_le_out_stbd"), variant="SuE, Armada Argentina 3-A-211", gear="down", anchors=("nose_tip", "fin_tip_le", "wing_tip_le_stbd"), file="commons/c01.jpg", fov=None, fov_range=(2.0, 40.0), init=None,
                    hold=("wing_tip_te_stbd",),
                    closer=(("wing_tip_le_stbd", "wing_tip_le_port"), ("fin_tip_te", "nose_tip")),
                    pts={"nose_tip": (1036, 466), "fin_tip_te": (314, 459), "fin_tip_le": (405, 461),
@@ -229,6 +234,8 @@ def project(q, X, W, H):
 
 
 def kind(ph, n):
+    if n.startswith("tp_tip") and ph.get("tp_moving", ph.get("frame", "body") == "body"):
+        return "check"       # all-moving tailplane: trimmed in flight -> excluded (own pose unknown)
     if LM[n][1] == "shape":
         return "check"
     if n in ph.get("check", ()):
@@ -338,6 +345,63 @@ def solve(ph, W, H):
 
 
 
+
+
+def refine_with_edges(ph, q, W, H, img, rounds=3):
+    """points alone leave the roll (and in near-planar views the tilt) loose: add the
+    detected straight edges to the fit as angle residuals (diff_rad * half the edge length
+    in px), re-detecting the photo edges next to the re-projected model edges each round."""
+    frame = ph.get("frame", "body")
+    names = [n for n in ph["pts"] if kind(ph, n) == "fit"]
+    X = np.array([lm_pos(n, frame) for n in names])
+    U = np.array([ph["pts"][n] for n in names], float)
+    lo, hi = ph.get("fov_range", (1.0, 60.0))
+    free = [0, 1, 2, 3, 4, 5] + ([6] if ph.get("fov") is None else [])
+    gray = np.asarray(img.convert("L"), np.float32)
+    fit_edges = ph.get("fit_edges", ph.get("edges", ()))
+    for _ in range(rounds):
+        segs = []
+        for n in fit_edges:
+            A3, B3 = EDGES[n]
+            AB = np.array([to_frame(A3, frame), to_frame(B3, frame)])
+            uv = project(q, AB, W, H)
+            det = detect_edge(gray, uv[0], uv[1], half=ph.get("edge_half", 9))
+            if det is not None:
+                (a, b), _ = det
+                segs.append((AB, math.atan2(b[1] - a[1], b[0] - a[0]), 0.5 * math.hypot(b[0] - a[0], b[1] - a[1])))
+
+        def res(qq):
+            r = list((project(qq, X, W, H) - U).ravel())
+            for AB, ang, hl in segs:
+                uv = project(qq, AB, W, H)
+                am = math.atan2(uv[1][1] - uv[0][1], uv[1][0] - uv[0][0])
+                # weight 3: a fitted edge (24 sub-pixel samples) is ~3x more precise than a
+                # hand-picked landmark (+-1 px)
+                r.append(ph.get("edge_w", 3.0) * ((am - ang + math.pi / 2) % math.pi - math.pi / 2) * hl)
+            return np.array(r)
+        lam, e = 1e-2, res(q)
+        for _ in range(300):
+            J = np.zeros((e.size, len(free)))
+            for j, k in enumerate(free):
+                dq = np.zeros(7)
+                dq[k] = 1e-4 * max(1.0, abs(q[k]))
+                J[:, j] = (res(q + dq) - e) / dq[k]
+            A = J.T @ J
+            st = -np.linalg.solve(A + lam * np.diag(np.diag(A) + 1e-9), J.T @ e)
+            qn = q.copy()
+            qn[free] += st
+            qn[6] = min(max(qn[6], lo), hi)
+            e2 = res(qn)
+            if np.all(np.isfinite(e2)) and e2 @ e2 < e @ e:
+                q, e, lam = qn, e2, lam * 0.4
+            else:
+                lam *= 4
+                if lam > 1e10:
+                    break
+    ep = (project(q, X, W, H) - U)
+    return q, float(np.sqrt(np.mean(np.sum(ep ** 2, axis=1))))
+
+
 # ------------------------------------------------------------------ alignment gate (4a)
 TP_LE_TAN = math.tan(math.radians(P.TP_LE_SWEEP))
 
@@ -358,7 +422,13 @@ def _edge_defs():
         y0, y1 = 0.45, P.TP_SEMI
         e[f"tp_le_{sd}"] = ((P.TP_ROOT_LE + (y0 - 0.0) * TP_LE_TAN, sg * y0, F + P.TP_Z),
                             (TPX_LE, sg * y1, F + P.TP_Z))
-    e["fin_le"] = ((P.FIN_ROOT_LE, 0.0, F + P.FIN_ROOT_Z), (P.FIN_TIP_LE, 0.0, F + P.FIN_TIP_Z))
+    # fin LE above the dorsal fillet (the fillet bends the lower 0.5 m of the edge)
+    zf = P.FIN_ROOT_Z + 0.55
+    xf = P.FIN_ROOT_LE + (zf - P.FIN_ROOT_Z) * (P.FIN_TIP_LE - P.FIN_ROOT_LE) / (P.FIN_TIP_Z - P.FIN_ROOT_Z)
+    e["fin_le"] = ((xf, 0.0, F + zf), (P.FIN_TIP_LE, 0.0, F + P.FIN_TIP_Z))
+    te0, te1 = P.FIN_ROOT_TE, P.FIN_TIP_LE + P.FIN_TIP_C
+    zz0 = P.TP_Z + 0.25
+    e["fin_te"] = ((te0 + (te1 - te0) * (zz0 - P.FIN_ROOT_Z) / (P.FIN_TIP_Z - P.FIN_ROOT_Z), 0.0, F + zz0), (te1, 0.0, F + P.FIN_TIP_Z))
     e["wing_tip_chord_port"] = (LM["wing_tip_le_port"][0], LM["wing_tip_te_port"][0])
     e["wing_tip_chord_stbd"] = (LM["wing_tip_le_stbd"][0], LM["wing_tip_te_stbd"][0])
     return e
@@ -367,7 +437,7 @@ def _edge_defs():
 EDGES = _edge_defs()
 GIZMO_LEN = 2.0      # m, each body axis
 GIZMO_COL = {"fwd": (255, 40, 40), "side": (40, 220, 40), "up": (60, 120, 255)}
-GATE_PCT = 0.5       # landmark / anchor residual limit, % of the object's length on the image
+GATE_PCT = 0.5       # landmark / anchor residual limit, % of the object's real length (at its image scale)
 GATE_DEG = 1.0       # edge angle limit
 
 
@@ -376,7 +446,7 @@ def to_frame(p, frame):
 
 
 def dir_frame(v, frame):
-    return np.array(P.dir_world(*v) if frame == "world" else v, float)
+    return np.array(P.dir_world(v) if frame == "world" else v, float)
 
 
 def unroll(q):
@@ -480,17 +550,82 @@ def draw_gizmo(im, lines, label=True):
     return im
 
 
-def edge_angles(ph, q, W, H):
+def detect_edge(gray, p0, p1, half=9, n=24, t0=0.12, t1=0.88):
+    """photo edge near the projected model edge p0->p1: along the line, take the strongest
+    luminance step within +-half px across it (sub-pixel peak), then fit a line robustly.
+    Returns the two fitted end points (at t0, t1) and the sample points."""
+    p0, p1 = np.asarray(p0, float), np.asarray(p1, float)
+    d = (p1 - p0) / np.linalg.norm(p1 - p0)
+    nrm = np.array([-d[1], d[0]])
+    H, W = gray.shape
+    offs = np.arange(-half, half + 0.01, 0.25)
+    pts = []
+    for t in np.linspace(t0, t1, n):
+        c = p0 + (p1 - p0) * t
+        xy = c[None, :] + offs[:, None] * nrm[None, :]
+        xi, yi = xy[:, 0], xy[:, 1]
+        if xi.min() < 1 or yi.min() < 1 or xi.max() > W - 2 or yi.max() > H - 2:
+            continue
+        x0, y0 = np.floor(xi).astype(int), np.floor(yi).astype(int)
+        fx, fy = xi - x0, yi - y0
+        v = (gray[y0, x0] * (1 - fx) * (1 - fy) + gray[y0, x0 + 1] * fx * (1 - fy)
+             + gray[y0 + 1, x0] * (1 - fx) * fy + gray[y0 + 1, x0 + 1] * fx * fy)
+        g = np.abs(np.gradient(v, offs))
+        k = int(np.argmax(g))
+        if g[k] < 6.0:            # no edge (grey levels per px)
+            continue
+        pts.append(c + offs[k] * nrm)
+    pts = np.array(pts)
+    if len(pts) < 6:
+        return None
+    for _ in range(3):            # robust line fit (total least squares, drop > 1.2 px)
+        m = pts.mean(0)
+        u = np.linalg.svd(pts - m)[2][0]
+        r = np.abs((pts - m) @ np.array([-u[1], u[0]]))
+        keep = r < max(1.2, 2.5 * np.median(r))
+        if keep.all() or keep.sum() < 6:
+            break
+        pts = pts[keep]
+    m = pts.mean(0)
+    u = np.linalg.svd(pts - m)[2][0]
+    if u @ d < 0:
+        u = -u
+    s0 = (p0 + (p1 - p0) * t0 - m) @ u
+    s1 = (p0 + (p1 - p0) * t1 - m) @ u
+    return [(m + u * s0).tolist(), (m + u * s1).tolist()], pts.tolist()
+
+
+def edge_angles(ph, q, W, H, img=None):
+    """per edge: angle of the model edge projected with the solved camera, and of the photo
+    edge (detected automatically next to it, or picked by hand in ph['edges'])."""
     frame = ph.get("frame", "body")
     rows = []
-    for n, (a, b) in ph.get("edges", {}).items():
+    gray = None
+    if img is not None:
+        gray = np.asarray(img.convert("L"), np.float32)
+    names = ph.get("edges", {})
+    allnames = list(names) + [n for n in ph.get("edge_check", ()) if n not in names]
+    for n in allnames:
         A3, B3 = EDGES[n]
         uv = project(q, np.array([to_frame(A3, frame), to_frame(B3, frame)]), W, H)
+        picked = names.get(n) if isinstance(names, dict) else None
+        samples = []
+        if picked:
+            a, b = picked
+        else:
+            det = detect_edge(gray, uv[0], uv[1], half=ph.get("edge_half", 9)) if gray is not None else None
+            if det is None:
+                rows.append(dict(edge=n, photo_deg=None, model_deg=None, diff_deg=None, note="no photo edge found",
+                                 gated=n in names))
+                continue
+            (a, b), samples = det
         am = math.degrees(math.atan2(-(uv[1][1] - uv[0][1]), uv[1][0] - uv[0][0]))
         ap = math.degrees(math.atan2(-(b[1] - a[1]), b[0] - a[0]))
         dlt = (ap - am + 90) % 180 - 90
         rows.append(dict(edge=n, photo_deg=round(ap % 180, 2), model_deg=round(am % 180, 2), diff_deg=round(dlt, 2),
-                         photo_pts=[a, b], model_pts=[uv[0].tolist(), uv[1].tolist()]))
+                         photo_pts=[list(a), list(b)], model_pts=[uv[0].tolist(), uv[1].tolist()],
+                         samples=[[round(v, 2) for v in p] for p in samples], how="picked" if picked else "detected",
+                         gated=n in names))
     return rows
 
 
@@ -526,6 +661,8 @@ def main():
         img = Image.open(os.path.join(ROOT, "refs", ph["file"])).convert("RGB")
         W, H = img.size
         q, rms = solve(ph, W, H)
+        if ph.get("edges") and not ph.get("no_edge_fit"):
+            q, rms = refine_with_edges(ph, q, W, H, img)
         frame = ph.get("frame", "body")
         allp = {n: project(q, np.array([lm_pos(n, frame)]), W, H)[0] for n in ph["pts"]}
         resid = {n: float(np.linalg.norm(allp[n] - np.array(ph["pts"][n]))) for n in ph["pts"]}
@@ -534,27 +671,34 @@ def main():
         dist = float(np.linalg.norm(np.array([7.0, 0, F]) - q[:3]))
         pxm = (H / 2) / math.tan(math.radians(q[6]) / 2) / dist
         hold = [resid[n] for n in ph["pts"] if kind(ph, n) == "hold"]
-        lim = GATE_PCT / 100 * lpx
-        lm_ok = all(resid[n] <= lim for n in ph["pts"] if kind(ph, n) in ("fit", "hold"))
-        edges = edge_angles(ph, q, W, H)
-        ed_ok = len(edges) >= 2 and all(abs(e["diff_deg"]) <= GATE_DEG for e in edges)
+        # 0.5 % of the object's REAL length (14.31 m = 7.2 cm) at the object's scale on the
+        # image; in a 3/4 view the on-image nose-fin length is foreshortened, its scale is not
+        Lpx = P.LENGTH * pxm
+        lim = GATE_PCT / 100 * Lpx
+        n_used = sum(kind(ph, n) in ("fit", "hold") for n in ph["pts"])
+        # skill: 6 or more landmarks (fit + held out), every one within the limit
+        lm_ok = n_used >= 6 and all(resid[n] <= lim for n in ph["pts"] if kind(ph, n) in ("fit", "hold"))
+        edges = edge_angles(ph, q, W, H, img)
+        ge = [e for e in edges if e["gated"]]
+        ed_ok = sum(e["diff_deg"] is not None for e in ge) >= 2 and all(e["diff_deg"] is not None and abs(e["diff_deg"]) <= GATE_DEG for e in ge)
         report[key] = dict(file=ph["file"], variant=ph.get("variant", ""), gear=ph.get("gear", "down"),
                            cam=[round(float(v), 4) for v in q],
                            n_fit=sum(kind(ph, n) == "fit" for n in ph["pts"]),
                            fit_rms_px=round(rms, 2),
-                           fit_rms_pct_length=round(100 * rms / lpx, 2),
+                           fit_rms_pct_length=round(100 * rms / Lpx, 2),
                            hold_px=[round(v, 1) for v in hold],
-                           hold_pct_length=[round(100 * v / lpx, 2) for v in hold],
+                           hold_pct_length=[round(100 * v / Lpx, 2) for v in hold],
                            residual_px={n: round(v, 1) for n, v in resid.items()},
-                           residual_pct_length={n: round(100 * v / lpx, 2) for n, v in resid.items()},
+                           residual_pct_length={n: round(100 * v / Lpx, 2) for n, v in resid.items()},
+                           residual_cm={n: round(100 * v / pxm, 1) for n, v in resid.items()},
                            kind={n: kind(ph, n) for n in ph["pts"]},
-                           px_per_m_at_centre=round(pxm, 2), length_on_image_px=round(lpx, 1),
+                           px_per_m_at_centre=round(pxm, 2), length_on_image_px=round(lpx, 1), length_at_scale_px=round(Lpx, 1),
                            gate_limit_px=round(lim, 2), edges=edges,
-                           gate_landmarks=lm_ok, gate_edges=ed_ok)
+                           gate_landmarks=lm_ok, gate_edges=ed_ok, n_landmarks_used=n_used)
         worst = max((v for n, v in resid.items() if kind(ph, n) in ("fit", "hold")), default=0)
         print(f"{key}: fit {report[key]['n_fit']} rms {rms:.1f}px ({report[key]['fit_rms_pct_length']}% L)"
               f" hold {report[key]['hold_px']} worst {worst:.1f}px limit {lim:.1f}px | edges "
-              + ", ".join(f"{e['edge']} {e['diff_deg']:+.2f}" for e in edges)
+              + ", ".join(f"{e['edge']} {e['diff_deg']}" for e in edges)
               + f" | gate lm {'OK' if lm_ok else 'FAIL'} edges {'OK' if ed_ok else 'FAIL'}  fov {q[6]:.3f}")
         if "--solve-only" in sys.argv:
             continue
@@ -610,9 +754,12 @@ def main():
         for im in (gp, gr):
             d = ImageDraw.Draw(im)
             for e in edges:
+                if e["diff_deg"] is None:
+                    continue
                 d.line([tuple(e["model_pts"][0]), tuple(e["model_pts"][1])], fill=(255, 0, 255), width=2)
-            for e in edges:
                 d.line([tuple(e["photo_pts"][0]), tuple(e["photo_pts"][1])], fill=(0, 255, 255), width=1)
+                for p in e.get("samples", []):
+                    d.point(tuple(p), fill=(255, 255, 0))
         gs = Image.new("RGB", (W * 2, H + 40 + 16 * (len(edges) + 3)), (255, 255, 255))
         gs.paste(gp, (0, 24)); gs.paste(gr, (W, 24))
         d = ImageDraw.Draw(gs)
@@ -620,15 +767,20 @@ def main():
                " cyan = edge picked on the photo, magenta = model edge", fill=(0, 0, 0))
         d.text((W + 6, 6), f"{key}: RENDER (un-rolled render, rotated by the solved roll) + the same gizmo", fill=(0, 0, 0))
         y = H + 28
-        d.text((6, y), f"gate: every fit/held landmark <= {lim:.1f} px ({GATE_PCT} % of {lpx:.0f} px length): "
+        d.text((6, y), f"gate: {n_used} landmarks used (>= 6), every fit/held landmark <= {lim:.1f} px ({GATE_PCT} % of the 14.31 m length = {Lpx:.0f} px at this scale): "
                f"{'OK' if lm_ok else 'FAIL'} (worst {worst:.1f} px);  edges <= {GATE_DEG} deg: {'OK' if ed_ok else 'FAIL'};"
                f"  renderer check (anchor -> nearest rendered surface): "
                + ", ".join(f"{a} {v['pixel_offset_px']} px / {v['surface_point_to_anchor_m']} m" for a, v in rc.items()),
                fill=(0, 0, 0) if (lm_ok and ed_ok) else (200, 0, 0))
         for e in edges:
             y += 16
-            d.text((6, y), f"  {e['edge']:<22s} photo {e['photo_deg']:7.2f} deg   model {e['model_deg']:7.2f} deg   diff {e['diff_deg']:+.2f} deg",
-                   fill=(0, 0, 0) if abs(e["diff_deg"]) <= GATE_DEG else (200, 0, 0))
+            if e["diff_deg"] is None:
+                d.text((6, y), f"  {e['edge']:<22s} {e['note']}", fill=(200, 0, 0))
+                continue
+            why = "" if e["gated"] else "   NOT GATED: " + ph.get("edge_check_why", "moving / flexing part")
+            d.text((6, y), f"  {e['edge']:<22s} photo {e['photo_deg']:7.2f} deg   model {e['model_deg']:7.2f} deg   diff {e['diff_deg']:+.2f} deg"
+                   f"   ({e['how']}, {len(e.get('samples', []))} edge samples){why}",
+                   fill=(0, 0, 0) if (abs(e["diff_deg"]) <= GATE_DEG or not e["gated"]) else (200, 0, 0))
         gs.save(os.path.join(OUT, f"photo_{key}_gate.png"))
     json.dump(report, open(rp, "w"), indent=1)
 

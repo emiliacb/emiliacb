@@ -23,3 +23,7 @@ out/look*.png
 out/probe_*.png
 out/finals_status.txt
 out/before/*.glb
+
+# review material (sent directly, not versioned): photo matches, crops, sweeps
+out/match/
+out/match_before/

@@ -1,11 +1,15 @@
 #!/usr/bin/env python3
 """Feature crops photo | render from the SAME solved camera (matching-reference-photos 4b).
 
-Each feature of refs/FEATURES.md is a 3D box in the level body frame. Its corners are
-projected through the camera that photo_match.py solved for each photo; the bounding
-box (padded) is cut from the photo and from the lit 2x render, and both are put side by
-side at the same scale. A feature is cropped from a photo only where its box lies
-mostly inside the frame and is big enough to read.
+Each feature of refs/FEATURES.md is a 3D box in the level body frame. r4c:
+  * only photos that PASSED the alignment gate (photo_match.json gate_landmarks and
+    gate_edges) are cropped;
+  * the crop window comes from the model pixels that are VISIBLE in that photo's solved
+    view and whose 3D point (planar depth Z + Cryptomatte coverage from the EXR written by
+    photo_match.py) lies inside the box: a feature hidden behind another is not cropped;
+  * the render is a path-traced window of the un-rolled solved view (lens + shift, never a
+    frame above 4096 px) and the photo is de-rolled to the same frame, so both are pixel
+    for pixel the same camera.
 
 Output: out/match/crops/<feature>__<photo>.png  and  out/match/crops/<feature>.png
 (all photos of one feature stacked).
@@ -24,7 +28,8 @@ ROOT = os.path.join(HERE, "..")
 sys.path.insert(0, ROOT)
 sys.path.insert(0, HERE)
 import params as P  # noqa: E402
-from photo_match import PHOTOS, project  # noqa: E402
+import photo_match as pm  # noqa: E402
+from photo_match import PHOTOS  # noqa: E402
 
 F = P.FRL
 OUT = os.path.join(ROOT, "out", "match", "crops")
@@ -49,80 +54,97 @@ FEAT = {
     "f13_drop_tank_stbd": ((4.70, 9.80), (2.05, 2.95), (-1.10, -0.05)),
 }
 H_OUT = 380           # crop height in the sheets
-MIN_PX = 45           # smaller than this on the photo: not readable
+MIN_PX = 40           # smaller than this on the photo: not readable
+MIN_VIS = 150         # visible model pixels inside the box, else hidden / not in frame
+SPP = int(os.environ.get("CROP_SPP", 64))
 
 
-def corners(spec, frame):
-    if len(spec) == 4:                 # world-height box
-        (x0, x1), (y0, y1), _, (z0, z1) = spec
+def inside(spec, Pw, frame):
+    """mask of 3D points (photo frame) inside the feature box."""
+    x, y, z = Pw[..., 0], Pw[..., 1], Pw[..., 2]
+    if len(spec) == 4:                                  # world-height box (gear)
         if frame != "world":
             return None
-        pts = []
-        for x in (x0, x1):
-            wx = P.to_world(x, 0, F)[0]
-            for y in (y0, y1):
-                for z in (z0, z1):
-                    pts.append((wx, y, z))
-        return np.array(pts)
+        (x0, x1), (y0, y1), _, (z0, z1) = spec
+        ca, sa = np.cos(np.radians(P.PITCH)), np.sin(np.radians(P.PITCH))
+        xbody = P.MAIN_X + (x - P.MAIN_X) * ca - (z - P.MAIN_R) * sa
+        return (xbody > x0) & (xbody < x1) & (y > y0) & (y < y1) & (z > z0) & (z < z1)   # z = world height
     (x0, x1), (y0, y1), (z0, z1) = spec
-    pts = [(x, y, F + z) for x in (x0, x1) for y in (y0, y1) for z in (z0, z1)]
-    if frame == "world":
-        pts = [P.to_world(*p) for p in pts]
-    return np.array(pts)
+    if frame == "world":                                 # world -> level body frame
+        ca, sa = np.cos(np.radians(P.PITCH)), np.sin(np.radians(P.PITCH))
+        dx, dz = x - P.MAIN_X, z - P.MAIN_R
+        x, z = P.MAIN_X + dx * ca - dz * sa, P.MAIN_R + dx * sa + dz * ca
+    return (x > x0) & (x < x1) & (y > y0) & (y < y1) & (z > F + z0) & (z < F + z1)
 
 
 def main():
     os.makedirs(OUT, exist_ok=True)
     rep = json.load(open(os.path.join(ROOT, "out", "match", "photo_match.json")))
-    want = sys.argv[1:] or list(FEAT)
-    index = {}
+    want = [a for a in sys.argv[1:] if not a.startswith("--")] or list(FEAT)
+    only = [a[7:] for a in sys.argv[1:] if a.startswith("--photo")]
+    index, skipped = {}, {}
+    passing = [k for k in PHOTOS if k in rep and rep[k].get("gate_landmarks") and rep[k].get("gate_edges")
+               and (not only or k in only)]
+    for k in PHOTOS:
+        if k in rep and k not in passing:
+            skipped[k] = "failed the alignment gate: not compared"
+    cache = {}
     for feat in want:
         rows = []
-        for key, ph in PHOTOS.items():
-            if key not in rep:
-                continue
+        for key in passing:
+            ph = PHOTOS[key]
             frame = ph.get("frame", "body")
-            X = corners(FEAT[feat], frame)
-            if X is None:
+            npz = os.path.join(ROOT, "out", "match", f"photo_{key}_ids.npz")
+            if not os.path.exists(npz):
+                skipped[key] = "no depth/ID pass (run photo_match.py without --solve-only)"
                 continue
             img = Image.open(os.path.join(ROOT, "refs", ph["file"])).convert("RGB")
             W, H = img.size
             q = np.array(rep[key]["cam"])
-            uv = project(q, X, W, H)
-            u0, v0 = uv.min(0)
-            u1, v1 = uv.max(0)
-            pad = 0.08 * max(u1 - u0, v1 - v0)
+            qu = pm.unroll(q)
+            if key not in cache:
+                dat = np.load(npz)
+                ids, Z = dat["ids"], dat["Z"]
+                cache[key] = (ids, pm.ray_points(qu, W, H, np.where(ids >= 0, Z, 0)), pm.derolled_photo(img, q))
+            ids, Pw, photo_u = cache[key]
+            m = inside(FEAT[feat], Pw, frame)
+            if m is None:
+                continue
+            m &= ids >= 0
+            if m.sum() < MIN_VIS:
+                continue
+            ys, xs = np.nonzero(m)
+            u0, u1 = np.percentile(xs, [0.5, 99.5])
+            v0, v1 = np.percentile(ys, [0.5, 99.5])
+            pad = 0.12 * max(u1 - u0, v1 - v0) + 4
             u0, v0, u1, v1 = u0 - pad, v0 - pad, u1 + pad, v1 + pad
-            area = (u1 - u0) * (v1 - v0)
-            iu0, iv0, iu1, iv1 = max(u0, 0), max(v0, 0), min(u1, W), min(v1, H)
-            if iu1 <= iu0 or iv1 <= iv0:
+            if min(u1 - u0, v1 - v0) < MIN_PX:
                 continue
-            inside = (iu1 - iu0) * (iv1 - iv0) / area
-            if inside < 0.6 or min(iu1 - iu0, iv1 - iv0) < MIN_PX:
-                continue
-            box = tuple(int(round(v)) for v in (iu0, iv0, iu1, iv1))
-            lit_p = os.path.join(ROOT, "out", "match", f"photo_{key}_lit2x.png")
-            lit = Image.open(lit_p).convert("RGBA")
-            bg = Image.new("RGBA", lit.size, (235, 235, 235, 255))
-            bg.alpha_composite(lit)
-            rc = bg.convert("RGB").crop(tuple(2 * v for v in box))
-            pc = img.crop(box)
-            s = H_OUT / pc.size[1]
-            wo = int(pc.size[0] * s)
+            # keep the window inside the photo
+            u0, v0, u1, v1 = max(u0, 0), max(v0, 0), min(u1, W), min(v1, H)
+            box = tuple(int(round(v)) for v in (u0, v0, u1, v1))
+            s = min(max(H_OUT / (box[3] - box[1]), 1.0), 4096 / max(box[2] - box[0], box[3] - box[1]))
+            rimg, _ = pm.render_window(f"crop_{key}_{feat}", ph, qu, W, H, window=box, scale=s,
+                                       engine="pt", spp=SPP, lit=True)
+            bg = Image.new("RGBA", rimg.size, (235, 235, 235, 255))
+            bg.alpha_composite(rimg)
+            pc = photo_u.crop(box)
+            so = H_OUT / pc.size[1]
+            wo = int(round(pc.size[0] * so))
             pc = pc.resize((wo, H_OUT), Image.LANCZOS)
-            rc = rc.resize((wo, H_OUT), Image.LANCZOS)
+            rc = bg.convert("RGB").resize((wo, H_OUT), Image.LANCZOS)
             pair = Image.new("RGB", (3 * wo + 24, H_OUT + 22), (255, 255, 255))
             pair.paste(pc, (0, 22))
             pair.paste(rc, (wo + 12, 22))
             pair.paste(Image.blend(pc, rc, 0.5), (2 * wo + 24, 22))
             d = ImageDraw.Draw(pair)
-            d.text((4, 4), f"{feat} - photo {ph['file']} (crop {box}, x{s:.1f})", fill=(0, 0, 0))
-            d.text((wo + 16, 4), f"model, same solved camera ({key})", fill=(0, 0, 0))
+            d.text((4, 4), f"{feat} - photo {ph['file']} (de-rolled, window {box}, x{so:.1f})", fill=(0, 0, 0))
+            d.text((wo + 16, 4), f"model, same camera ({key}), path traced {SPP} spp", fill=(0, 0, 0))
             d.text((2 * wo + 28, 4), "50/50 blend", fill=(0, 0, 0))
-            p = os.path.join(OUT, f"{feat}__{key}.png")
-            pair.save(p)
+            pair.save(os.path.join(OUT, f"{feat}__{key}.png"))
             rows.append(pair)
-            index.setdefault(feat, []).append(key)
+            index.setdefault(feat, []).append(dict(photo=key, window=box, visible_px=int(m.sum())))
+            print(feat, key, box, int(m.sum()), flush=True)
         if rows:
             Wm = max(r.size[0] for r in rows)
             sheet = Image.new("RGB", (Wm, sum(r.size[1] + 8 for r in rows)), (255, 255, 255))
@@ -131,9 +153,8 @@ def main():
                 sheet.paste(r, (0, y))
                 y += r.size[1] + 8
             sheet.save(os.path.join(OUT, f"{feat}.png"))
-    json.dump(index, open(os.path.join(OUT, "index.json"), "w"), indent=1)
-    for k, v in index.items():
-        print(k, v)
+    json.dump(dict(compared=index, not_compared=skipped), open(os.path.join(OUT, "index.json"), "w"), indent=1)
+    print("not compared:", skipped)
 
 
 if __name__ == "__main__":

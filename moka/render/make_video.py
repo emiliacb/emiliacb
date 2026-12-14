@@ -9,52 +9,51 @@ opening stack (24 mm); S6 arc + crane on the upper half: hinge pin, then lid; ha
 then handle (85 mm f/8); S7 macro push-in on the valve coming out, focus riding it (135 mm
 f/11); S8 pull back + orbit + crane down to the whole exploded pot, held 2.4 s (50 mm).  Cuts
 on action between shots; fades from / to black only at the ends.  `--threads` prints the shot
-list and the mechanics.  framing() checks every frame: the shot's `keep` parts inside the
-frame with a 4.5 % border (wide shots: every part).
-A moving camera cannot freeze the grain (below): its frames need several times the samples of
-a locked-off one.  The animatic renders every frame at 480x270, 4 spp per shutter sample;
-finals wait for the animatic's approval (main() refuses them until the final path for the
-approved shots and the spp from the moving-camera grain test are in).
+list, the mechanics and the final render plan.  framing() checks every frame: the shot's
+`keep` parts inside the frame with a 4.5 % border (wide shots: every part).
 
-Every plate is an independent path-traced still of the SAME scene: the assembled GLB
-(out/moka.glb), each part posed in model space with the ops from explode.py, then the
-asset yaw/rest as in the hero.  Lights stay fixed in the world (hero rig, hero azimuth).
-Motion blur: 3 full-frame sub-renders spread over a 180-degree shutter (1/6, 1/2, 5/6),
-averaged in linear light (3 x 8 spp = the same samples as one 24 spp render, measured: same
-noise), seeds 42-44 in EVERY frame.  Where parts move faster than BLUR_STEP px per sample
-(the 4-turn twist: the handle sweeps ~30 px per shutter), the motion pass renders N
-sub-frames (one per BLUR_STEP px, up to MAX_SUBFRAMES) only in a window around the moving
-parts, plus an emissive coverage mask of those parts at each sub-time, and puts their
-average over the plate only where the moving parts pass: static pixels keep the plate's
-frozen grain whatever N is (see MOTION PASS).
-Bakelite pass: handle and knob are re-rendered at 192 spp in small off-axis windows and
-composited through an emissive mask (frames/ -> frames_bk/, see BK_SPP); the MP4 is
-encoded from frames_bk/.
+Every frame is path-traced from the SAME scene: the assembled GLB (out/moka.glb), each part
+posed in model space with the ops from explode.py, then the asset yaw/rest as in the hero.
+Lights stay fixed in the world (hero rig, hero azimuth).
+Animatic (approved): 480x270, 4 spp per shutter sample, up to 6 samples where things move.
+Final (moving camera, so the grain cannot be frozen; see FINAL FRAMES): each frame is the
+linear-light average of N full-frame sub-renders spread over a 180-degree shutter.  N is fixed
+per shot (4 px rule at the shot's fastest frame, capped), the spp per frame per shot comes
+from the option (A by default; B, C, E with --option), seeds SEED0 + k in every frame.
+The frame key includes the jolteon backend: CPU and GPU (Metal) frames are never mixed.
 
-Resumable and parallel: a frame is done when its PNG exists and its .key sidecar matches
-the hash of the scenes it is made of (so a choreography change re-renders exactly the frames
-it touches); PNGs are written to a temp name and renamed; plates, motion windows and
-bakelite windows are cached by scene hash.  --stride k:n splits the frames over n workers.
+Resumable and parallel: a frame is done when its PNG exists and its .key sidecar matches the
+hash of the scenes it is made of (+ backend); its sub-renders are kept in subs/ until the
+frame is written, so an interrupted frame resumes at the sub-render it stopped at; every PNG
+is written to a temp name and renamed.  --stride k:n makes this process worker k of n.
+`render_local.sh` (moka/) runs the workers, then --finalize (encode + the video checks).
 
 python3 render/make_video.py --still 6.5 --res 1280x720 --spp 24 --tag ld1   # one look
-python3 render/make_video.py --animatic       # 480x270, 4 spp, <= 6 blur samples -> out/video
-python3 render/make_video.py                  # final -> renders/moka_desarme.mp4
-python3 render/make_video.py --stride 0:2 & python3 render/make_video.py --stride 1:2
-python3 render/make_video.py --qa --res 640x360 --spp 256   # strict stills, 1 per second
+python3 render/make_video.py --animatic       # 480x270 -> out/video/animatic.mp4
+python3 render/make_video.py --plan [--option B]   # sub-renders and spp per shot
+python3 render/make_video.py --backend gpu    # final frames, then encode + checks
+python3 render/make_video.py --backend gpu --stride 0:2 & ... --stride 1:2   # two workers
+python3 render/make_video.py --finalize --backend gpu   # renders/moka_desarme.mp4 + checks
+python3 render/make_video.py --test --backend cpu   # the final path on 3 frames at 320x180
+python3 render/make_video.py --grain-test --backend gpu   # 12 final frames per shot + grain
 python3 render/make_video.py --threads        # turns vs travel to free / lead, per part
 """
 import argparse
 import csv
+import glob
 import hashlib
+import json
 import math
 import os
 import re
+import shutil
+import signal
 import subprocess
 import sys
 import time
 
 import numpy as np
-from PIL import Image, ImageFilter
+from PIL import Image
 
 from make_hero import CFG, image_axes
 from scene import OUT, ROOT, Scene, f, sph, t3
@@ -67,33 +66,25 @@ VIDEO = os.path.join(OUT, "video")
 REF_AZ = CFG["cam_az"]                      # light rig + set orientation (hero azimuth)
 MOKA_YAW = REF_AZ + CFG["moka_yaw_rel"]
 OUT_RES = (1280, 720)
-PLATE_RES = OUT_RES
-SUBFRAMES = 3                               # full-frame sub-renders per frame (blur samples)
-SUB_SPP = 8
 SHUTTER = 0.5                               # fraction of the frame interval (180 deg)
-SEED0 = 42                                  # sub k uses SEED0 + k in EVERY frame -> frozen grain
-# MOTION PASS: where a moving part travels more than BLUR_STEP px between blur samples, 3
-# samples show as 3 copies.  Those frames get N = travel / BLUR_STEP sub-frames (<= MAX) as
-# windows around the moving parts' screen box (+ MW_MARGIN, so the denoiser's border never
-# reaches the composited pixels), each with an emissive coverage mask of the moving parts.
-# The windows' average replaces the plate only where some moving part passes during the
-# shutter (union of the masks, grown 1 px): everywhere else the frame is the plate, so static
-# grain stays frozen whatever N is.  Windows cost their area, not the frame's (measured:
-# 640x360 at 8 spp = 4.1 s vs 17 s for 1280x720; fixed cost per render ~0.25 s).
-MAX_SUBFRAMES = 16
-BLUR_STEP = 3.0
-MW_MARGIN = 48
-MW_SEED0 = 2000
-# ACTION WINDOW: outside the box where anything moves in a shot (+ ACTION_MARGIN for its
-# shadows and bounces) the picture is the same in every frame of that shot, measured on the
-# previous version's frames: outside the moving parts' boxes nothing changed by more than
-# isolated 1-2 level flips of the grain.  So the frame is a static plate of the shot (full
-# frame, rendered once) with that fixed window re-rendered per frame over it (the same camera
-# made off-axis, as the bakelite pass): ~40 % of the pixels, and the grain outside stays
-# exactly frozen.  The window enters the plate on a SEAM_W ramp that starts SEAM_IN px inside
-# its edges (clear of the denoiser's border); edges on the frame border need no ramp.
-ACTION_MARGIN = 96
-SEAM_IN, SEAM_W = 40, 8
+SEED0 = 42                                  # sub k uses SEED0 + k in EVERY frame
+# FINAL FRAMES (moving camera): the average, in linear light, of N full-frame sub-renders at
+# times spread over the shutter.  N is FIXED THROUGH A SHOT: ceil(longest screen path in the
+# shutter / BLUR_STEP) at the shot's fastest frame, capped (rendering-animations-with-jolteon:
+# a change of N reshuffles the grain for a frame; with N chosen per frame S2 changed N 22
+# times in 43 frames).  Each sub-render gets max(S / N, MIN_SUB_SPP) spp, S = the shot's
+# samples per frame from the option.  The fixed seeds keep the grain pattern stuck to the
+# screen, so a frame-to-frame change of the grain stays < 1-2 levels at these spp (moving-
+# camera grain test, 1280x720; README).
+BLUR_STEP = 4.0                             # px between consecutive blur samples
+MAX_SUB = 16
+MAX_SUB_E = {"S3": 32}                      # option E: the 135 mm macro of the twist
+MIN_SUB_SPP = 8                             # below 8 spp the denoiser darkens dark surfaces
+OPTIONS = {                                 # samples per frame, per shot
+    "A": dict(S1=128, S2=128, S3=128, S4=128, S5=256, S6=256, S7=128, S8=128),
+    "B": dict(S1=256, S2=192, S3=256, S4=256, S5=256, S6=512, S7=128, S8=256),
+    "C": dict(S1=128, S2=128, S3=128, S4=128, S5=128, S6=128, S7=128, S8=128),
+}
 
 # SHOTS: every shot is a real camera move (directing-videos: parallax is the default; a zoom
 # or a reframe of a fixed camera is not used).  `keys`: camera keyframes spread evenly over
@@ -199,8 +190,9 @@ VIDEO_LIGHTS = {
 VIDEO_LIGHT_SCALE = {}
 LIGHT_EV, LIGHT_KW = {}, {}                 # lookdev overrides (--light, --light-kw)
 MOKA_CTX = {}                               # shot material ctx for the pot (--mat lookdev)
-# temp files and generated .jolt names of this worker (two workers must not share them)
-WORKER = ""
+# temp files and generated .jolt names of this worker (two workers must not share them);
+# always set (.w0 by default): render/video_*.w<k>.jolt are git-ignored
+WORKER = ".w0"
 
 # part AABBs in model mm (from `sculta eval out/moka.sculta`), for framing checks
 _BBOX_RE = re.compile(r"^- (\w+): .*bbox=\[([-\d.,]+)\]\.\.\[([-\d.,]+)\]")
@@ -377,15 +369,25 @@ def jolt_name(base):
 
 
 def run_jolteon(text, png, strict, jolt="video_frame.jolt"):
+    """jolteon eval of a generated scene (written next to the others: imports resolve from
+    render/).  subprocess.run kills jolteon if this process is interrupted (SIGINT, or SIGTERM /
+    SIGHUP through _on_signal), so no render keeps running behind a stopped worker."""
     jolt = os.path.join(HERE, jolt_name(jolt))
-    open(jolt, "w").write(text)
-    cmd = ["jolteon", "eval", jolt, "--out", png] + ([] if strict else ["--no-strict"])
-    r = subprocess.run(cmd, capture_output=True, text=True)
+    with open(jolt, "w") as fh:
+        fh.write(text)
+    cmd = [JOLTEON, "eval", jolt, "--out", png] + ([] if strict else ["--no-strict"])
+    if BACKEND:
+        cmd += ["--backend", BACKEND]
+    try:
+        r = subprocess.run(cmd, capture_output=True, text=True)
+    except OSError as e:
+        raise RenderError(f"no puedo ejecutar jolteon ({JOLTEON}): {e}")
     return r.returncode, r.stdout + r.stderr
 
 
 def failed_checks(log):
-    return sorted(set(re.findall(r"^\s+- (\w+):", log, re.M)))
+    """Names of the strict checks a log lists as failed (also with --no-strict)."""
+    return sorted(set(re.findall(r"^\s+- ([A-Z][A-Z_]*)", log, re.M)))
 
 
 def save_png(arr_or_im, path):
@@ -560,11 +562,6 @@ def motion(t, shot, res):
                         np.nanmax(allp[:, 1]))
 
 
-def n_subframes(t, shot, res):
-    blur, _ = motion(t, shot, res)
-    return int(min(max(math.ceil(blur / BLUR_STEP), SUBFRAMES), MAX_SUBFRAMES))
-
-
 ANIM_SPP = 4                                # animatic: 480x270, pt, 4 spp per sample
 ANIM_BLUR_STEP, ANIM_MAX_SUB = 4.0, 6       # ... and a few shutter samples where things move
 
@@ -598,7 +595,7 @@ def framing(frames, res=OUT_RES):
     return warn
 
 
-# ----------------------------------------------------------------------------- plates
+# ----------------------------------------------------------------------------- images
 
 def lin(a):
     return np.where(a <= 0.04045, a / 12.92, ((a + 0.055) / 1.055) ** 2.4)
@@ -625,313 +622,6 @@ def text_key(texts, extra=""):
     return hashlib.sha1(("\n".join(strip_comments(x) for x in texts) + extra).encode()).hexdigest()[:16]
 
 
-def plate_jobs(t, res, sub, spp, win=None):
-    """Scene text per sub-render: `sub` samples spread over the shutter, seeds SEED0 + k (the
-    same in every frame); full frame, or only the window `win` (plate pixels)."""
-    s = shot_at(t)
-    texts = [build_scene(tt, s, res, spp, SEED0 + k).text()
-             for k, tt in enumerate(shutter_times(t, s, sub))]
-    return texts if win is None else [window_text(x, win, res) for x in texts]
-
-
-_ACTION = {}
-
-
-def action_window(shot, res):
-    """Fixed per shot: the union of the moving parts' screen boxes over every frame of the
-    shot, grown by ACTION_MARGIN, in plate pixels."""
-    k = (shot["name"], res)
-    if k not in _ACTION:
-        boxes = [motion(t, shot, res)[1] for _i, t in X.frames() if shot_at(t) is shot]
-        boxes = [b for b in boxes if b is not None]
-        x0 = max(int(math.floor(min(b[0] for b in boxes))) - ACTION_MARGIN, 0)
-        y0 = max(int(math.floor(min(b[1] for b in boxes))) - ACTION_MARGIN, 0)
-        x1 = min(int(math.ceil(max(b[2] for b in boxes))) + ACTION_MARGIN, res[0])
-        y1 = min(int(math.ceil(max(b[3] for b in boxes))) + ACTION_MARGIN, res[1])
-        _ACTION[k] = (x0, y0, x1, y1)
-    return _ACTION[k]
-
-
-def rest_time(shot):
-    """The shot's static plate is rendered at its held pose: the start for A, the end for B."""
-    return shot["t0"] if shot["t0"] < 1e-9 else shot["t1"] - 1e-6
-
-
-def seam_weight(win, res):
-    """(h, w, 1) weight of the action window over the plate: 1 inside, a smooth SEAM_W ramp
-    starting SEAM_IN px in from each edge that is not on the frame border."""
-    x0, y0, x1, y1 = win
-
-    def ramp(n, lo_free, hi_free):
-        d = np.arange(n, dtype=np.float64)
-        u = np.ones(n)
-        if not lo_free:
-            u = np.minimum(u, np.clip((d + 0.5 - SEAM_IN) / SEAM_W, 0, 1))
-        if not hi_free:
-            u = np.minimum(u, np.clip((n - d - 0.5 - SEAM_IN) / SEAM_W, 0, 1))
-        return u * u * (3 - 2 * u)
-    wx = ramp(x1 - x0, x0 == 0, x1 == res[0])
-    wy = ramp(y1 - y0, y0 == 0, y1 == res[1])
-    return (wy[:, None] * wx[None, :])[:, :, None]
-
-
-def render_plate(texts, plates_dir, frame):
-    key = text_key(texts)
-    png = os.path.join(plates_dir, f"{key}.png")
-    if os.path.exists(png):
-        return png, key, "cached", 0.0, []
-    t0 = time.time()
-    acc, bad = None, []
-    tmp = os.path.join(plates_dir, f"_sub{WORKER}.png")
-    for k, text in enumerate(texts):
-        rc, log = run_jolteon(text, tmp, strict=False)
-        if rc != 0 or not os.path.exists(tmp):
-            raise SystemExit(f"jolteon failed on frame {frame} sub {k}:\n{log[-3000:]}")
-        bad += [c for c in failed_checks(log) if c != "NOISE_OK"]   # 8 spp: noisy by design
-        a = read_lin(tmp)
-        acc = a if acc is None else acc + a
-        os.remove(tmp)
-    save_png(to8(acc / len(texts)), png)
-    return png, key, "rendered", time.time() - t0, sorted(set(bad))
-
-
-# ----------------------------------------------------------------------------- motion pass
-
-def mw_window(box, res):
-    x0, y0, x1, y1 = box
-    x0 = max(int(math.floor(x0)) - MW_MARGIN, 0)
-    y0 = max(int(math.floor(y0)) - MW_MARGIN, 0)
-    x1 = min(int(math.ceil(x1)) + MW_MARGIN, res[0])
-    y1 = min(int(math.ceil(y1)) + MW_MARGIN, res[1])
-    return x0, y0, max(x1, x0 + 32), max(y1, y0 + 32)
-
-
-def mw_jobs(t, res):
-    """None, or (window, [(beauty text, coverage-mask text) per sub-time]) for frame time t."""
-    s = shot_at(t)
-    n = n_subframes(t, s, res)
-    if n <= SUBFRAMES:
-        return None
-    _blur, box = motion(t, s, res)
-    win = mw_window(box, res)
-    moving, _t0, _t1 = moving_parts(t, s)
-    movers = [name for name, part, _l in moka_objects() if part in moving]
-    jobs = []
-    for k, tt in enumerate(shutter_times(t, s, n)):
-        wt = window_text(build_scene(tt, s, res, SUB_SPP, MW_SEED0 + k).text(), win, res)
-        jobs.append((wt, mask_text(wt, "mw_movers", "mw_movers = " + " + ".join(movers))))
-    return win, jobs
-
-
-def render_motion(win, jobs, mw_dir, frame):
-    """Average of the window sub-frames + union of the moving parts' coverage (cached)."""
-    key = text_key([x for pair in jobs for x in pair], f"\nwin {win}")
-    p_png, c_png = os.path.join(mw_dir, f"{key}.png"), os.path.join(mw_dir, f"{key}_cov.png")
-    if os.path.exists(p_png) and os.path.exists(c_png):
-        return p_png, c_png, key, 0.0
-    t0 = time.time()
-    acc, cov = 0.0, 0.0
-    for k, (wt, mt) in enumerate(jobs):
-        for txt, tmp, jolt in ((wt, f"_p{WORKER}.png", "video_mw.jolt"),
-                               (mt, f"_m{WORKER}.png", "video_mw_mask.jolt")):
-            rc, log = run_jolteon(txt, os.path.join(mw_dir, tmp), strict=False, jolt=jolt)
-            if rc != 0 or not os.path.exists(os.path.join(mw_dir, tmp)):
-                raise SystemExit(f"jolteon failed on motion window {win} of frame {frame} "
-                                 f"sub {k}:\n{log[-3000:]}")
-        acc = acc + read_lin(os.path.join(mw_dir, f"_p{WORKER}.png"))
-        m = np.asarray(Image.open(os.path.join(mw_dir, f"_m{WORKER}.png")).convert("L"),
-                       dtype=np.float64) / 255.0
-        cov = np.maximum(cov, m)
-    save_png(to8(acc / len(jobs)), p_png)
-    save_png((np.clip(cov, 0, 1) * 255.0 + 0.5).astype(np.uint8), c_png)
-    return p_png, c_png, key, time.time() - t0
-
-
-def mw_weight(cov):
-    """Composite weight of the motion windows: wherever a moving part passes during the
-    shutter (coverage union), grown 1 px and softened 1 px."""
-    im = Image.fromarray((np.clip(cov, 0, 1) * 255 + 0.5).astype(np.uint8))
-    im = im.filter(ImageFilter.MaxFilter(3)).filter(ImageFilter.GaussianBlur(0.7))
-    return np.clip(2.0 * np.asarray(im, dtype=np.float64) / 255.0, 0.0, 1.0)[:, :, None]
-
-
-def finish_frame(plate_png, dst, action=None, mw=None):
-    """Plate (+ the shot's action window over it, + motion windows composited through the
-    coverage weight) -> frame."""
-    if action is None and mw is None:      # locked off: the plate is the frame
-        save_png(Image.open(plate_png).convert("RGB"), dst)
-        return
-    img = read_lin(plate_png)
-    if action is not None:
-        win, a_png = action
-        x0, y0, x1, y1 = win
-        w = seam_weight(win, (img.shape[1], img.shape[0]))
-        img[y0:y1, x0:x1] = img[y0:y1, x0:x1] * (1.0 - w) + read_lin(a_png) * w
-    if mw is not None:
-        win, p_png, c_png = mw
-        x0, y0, x1, y1 = win
-        w = mw_weight(np.asarray(Image.open(c_png), dtype=np.float64) / 255.0)
-        img[y0:y1, x0:x1] = img[y0:y1, x0:x1] * (1.0 - w) + read_lin(p_png) * w
-    save_png(to8(img), dst)
-
-
-# ----------------------------------------------------------------------------- bakelite pass
-
-# The handle and knob (black phenolic, semi-gloss) get most of their light by reflecting the
-# bright aluminium beside them: glossy-to-glossy paths a path tracer finds rarely.  At the
-# frames' 24 spp the denoised bakelite is salt-and-pepper (seed-to-seed correlation of its
-# grain 0.13: sampling noise, not texture; a rougher bakelite did not help).  So every frame
-# re-renders only small windows around those two parts at BK_SPP, split over the frame's own
-# shutter times, plus an emissive mask of their exact pixels, and composites the windows over
-# the frame through that mask: the rest of the frame keeps its frozen grain.  A window is the
-# same camera made off-axis: vertical fov scaled to the window height, shift = offset of the
-# window centre in window widths / heights (measured on mask renders: pixel-exact).
-BK_PARTS = ("handle", "knob")
-BK_GROUP = "g_moka_phenolic_black"          # their material group in the scene text
-BK_SPP = 192                                # per frame, like the hero
-BK_MARGIN = 10                              # px around the parts' projected boxes
-BK_SEED0 = 1000
-# the pass imports its own copies of the render GLBs: it can run beside the frame render,
-# whose scene builds rewrite out/render/*.glb
-BK_RENDER = os.path.join(OUT, "render_bk")
-_BK_GLBS = (("set_deep.glb", "set"), ("moka.glb", "moka"))
-
-
-def bk_windows(times, shot, res):
-    boxes = []
-    for part in BK_PARTS:
-        uv = np.concatenate([project(part_corners([part], tt), cam_at(shot, tt), res) for tt in times])
-        x0 = int(math.floor(uv[:, 0].min())) - BK_MARGIN
-        y0 = int(math.floor(uv[:, 1].min())) - BK_MARGIN
-        x1 = int(math.ceil(uv[:, 0].max())) + BK_MARGIN
-        y1 = int(math.ceil(uv[:, 1].max())) + BK_MARGIN
-        if x1 <= 0 or y1 <= 0 or x0 >= res[0] or y0 >= res[1]:
-            continue
-        g = max(0, 32 - (x1 - x0))                 # jolteon renders at least 32 x 32
-        x0, x1 = x0 - g // 2, x1 + g - g // 2
-        g = max(0, 32 - (y1 - y0))
-        y0, y1 = y0 - g // 2, y1 + g - g // 2
-        x0, y0 = max(x0, 0), max(y0, 0)
-        x1, y1 = min(x1, res[0]), min(y1, res[1])
-        boxes.append((x0, y0, x1, y1))
-    if len(boxes) == 2:
-        a, b = boxes
-        if a[0] < b[2] and b[0] < a[2] and a[1] < b[3] and b[1] < a[3]:
-            boxes = [(min(a[0], b[0]), min(a[1], b[1]), max(a[2], b[2]), max(a[3], b[3]))]
-    return boxes
-
-
-def window_text(text, box, res, out=None):
-    """The scene's camera made off-axis to see only `box` (pixels of the `res` frame, may be
-    fractional), rendered at `out` (default: the box's own size, 1:1).  Pixel-exact for the
-    bakelite / motion / action windows; with `out` it is the virtual camera of a shot."""
-    x0, y0, x1, y1 = box
-    w, h = x1 - x0, y1 - y0
-    cx, cy = (x0 + x1) / 2.0, (y0 + y1) / 2.0
-    ow, oh = out or (int(round(w)), int(round(h)))
-    lines = []
-    for line in text.splitlines():
-        if line.startswith("camera("):
-            # camera(fov=) is clamped to >= 5 deg (jolteon-dsl), a window needs less: give
-            # lens= instead (36 mm sensor; camera() runs at the default square resolution,
-            # so its fov_x = fov_y = 2 atan(18 / lens), unclamped)
-            m = re.match(r"camera\((fov|lens)=([\d.]+), (.*)$", line)
-            full = (math.tan(math.radians(float(m.group(2))) / 2) if m.group(1) == "fov"
-                    else 18.0 / float(m.group(2)))
-            half = full * h / res[1]
-            rest = m.group(3)
-            fs = re.search(r"fstop=([\d.]+)", rest)
-            if fs:      # aperture = focal length / fstop: keep the shot's aperture (same blur)
-                rest = rest.replace(fs.group(0), f"fstop={float(fs.group(1)) * full / half:.6f}")
-            line = (f"camera(lens={18.0 / half:.6f}, shift=({(cx - res[0] / 2) / w:.6f}, "
-                    f"{(res[1] / 2 - cy) / h:.6f}), {rest}")
-        elif line.startswith("render("):
-            line = re.sub(r"res=\(\d+, \d+\)", f"res=({ow}, {oh})", line)
-            line = line.replace("strict=true", "strict=false")
-        lines.append(line)
-    return "\n".join(lines) + "\n"
-
-
-def mask_text(wtext, group=BK_GROUP, group_def=None):
-    """The window scene with every surface black and `group` emitting 1.0: its exact
-    coverage, occlusion by the other parts included."""
-    out = []
-    for line in wtext.splitlines():
-        if line.startswith(("env(", "area_light(")):
-            continue
-        if line.startswith("render("):
-            out += ['env("studio_soft", ev=-30, rot=0)',
-                    'set | mat("bk_m0", base=(0, 0, 0), metallic=0, rough=1)',
-                    'moka | mat("bk_m1", base=(0, 0, 0), metallic=0, rough=1)']
-            if group_def:
-                out.append(group_def)
-            out.append(f'{group} | mat("bk_m2", base=(0, 0, 0), metallic=0, rough=1, '
-                       'emission=1, emission_color=(1, 1, 1))')
-            line = re.sub(r"spp=\d+", "spp=4", line)
-            line = re.sub(r"bounces=\d+", "bounces=1", line)
-            line = re.sub(r"(?<![\w])ev=-?[\d.]+", "ev=0", line)
-            line = (line.replace('tone="agx"', 'tone="standard"')
-                    .replace('denoise="atrous"', 'denoise="off"').replace("bloom=0.02", "bloom=0"))
-        out.append(line)
-    return "\n".join(out) + "\n"
-
-
-def bk_weight(cov):
-    """Composite weight: the coverage grown by a pixel, softened, full inside."""
-    im = Image.fromarray((np.clip(cov, 0, 1) * 255 + 0.5).astype(np.uint8))
-    im = im.filter(ImageFilter.MaxFilter(3)).filter(ImageFilter.GaussianBlur(0.7))
-    return np.clip(2.0 * np.asarray(im, dtype=np.float64) / 255.0, 0.0, 1.0)[:, :, None]
-
-
-def bk_jobs(t, res=PLATE_RES):
-    """[(window box, [window scene text per sub-time])] of frame time t."""
-    s = shot_at(t)
-    n = max(SUBFRAMES, n_subframes(t, s, res))
-    times = shutter_times(t, s, n)
-    spp = int(math.ceil(BK_SPP / n))
-    texts = [build_scene(tt, s, res, spp, BK_SEED0 + k).text() for k, tt in enumerate(times)]
-    return [(box, [window_text(x, box, res).replace('import("../out/render/', 'import("../out/render_bk/')
-                   for x in texts]) for box in bk_windows(times, s, res)]
-
-
-def bk_frame(i, jobs, src_png, dst_png, bk_dir):
-    """Composite the bakelite windows of frame i over src_png -> dst_png.
-    Returns (window count, rendered windows, seconds)."""
-    img = read_lin(src_png)
-    t0, rendered = time.time(), 0
-    for box, wt in jobs:
-        key = text_key(wt)
-        p_png, m_png = os.path.join(bk_dir, f"{key}.png"), os.path.join(bk_dir, f"{key}_mask.png")
-        if not (os.path.exists(p_png) and os.path.exists(m_png)):
-            rendered += 1
-            acc_p = acc_m = 0.0
-            for k, x in enumerate(wt):
-                for txt, tmp, jolt in ((x, f"_p{WORKER}.png", "video_bk.jolt"),
-                                       (mask_text(x), f"_m{WORKER}.png", "video_bk_mask.jolt")):
-                    tmp = os.path.join(bk_dir, tmp)
-                    rc, log = run_jolteon(txt, tmp, strict=False, jolt=jolt)
-                    if rc != 0 or not os.path.exists(tmp):
-                        raise SystemExit(f"jolteon failed on bakelite window {box} of frame {i} "
-                                         f"sub {k}:\n{log[-3000:]}")
-                acc_p = acc_p + read_lin(os.path.join(bk_dir, f"_p{WORKER}.png"))
-                acc_m = acc_m + read_lin(os.path.join(bk_dir, f"_m{WORKER}.png"), "L")
-            save_png(to8(acc_p / len(wt)), p_png)
-            save_png((np.clip(acc_m / len(wt), 0, 1) * 255.0 + 0.5).astype(np.uint8), m_png)
-        p = read_lin(p_png)
-        w = bk_weight(np.asarray(Image.open(m_png), dtype=np.float64) / 255.0)
-        x0, y0, x1, y1 = box
-        img[y0:y1, x0:x1] = img[y0:y1, x0:x1] * (1.0 - w) + p * w
-    save_png(to8(img), dst_png)
-    return len(jobs), rendered, time.time() - t0
-
-
-def bk_prep():
-    os.makedirs(BK_RENDER, exist_ok=True)
-    from prep import prep_glb
-    for glb, asset in _BK_GLBS:
-        prep_glb(os.path.join(OUT, glb), os.path.join(BK_RENDER, glb), asset)
-
-
 FADE_IN, FADE_OUT = 0.4, 0.6                # s, from/to black, applied in the encode only
 
 
@@ -942,14 +632,15 @@ def key_times():
     return [0.0] + CUTS + [hold]
 
 
-def encode(frames_dir, out, fades=True):
-    vf = (f"fade=t=in:st=0:d={FADE_IN},fade=t=out:st={X.DURATION - FADE_OUT:.3f}:d={FADE_OUT},"
-          if fades else "") + "scale=out_color_matrix=bt709:out_range=tv,format=yuv420p"
+def encode(frames_dir, out, fades=True, keys=None):
+    """frames_dir/f%04d.png -> out (H.264 High, crf 16, BT.709 tagged; fades in the same -vf
+    chain as the colour matrix; key frames at the first frame and each cut)."""
+    vf = (fade_chain() + "," if fades else "") + "scale=out_color_matrix=bt709:out_range=tv,format=yuv420p"
     tmp = out[:-4] + f".{os.getpid()}.tmp.mp4"
     cmd = ["ffmpeg", "-y", "-loglevel", "error", "-framerate", str(X.FPS),
            "-i", os.path.join(frames_dir, "f%04d.png"), "-vf", vf,
            "-c:v", "libx264", "-profile:v", "high", "-crf", "16",
-           "-force_key_frames", ",".join(f"{t:.4f}" for t in key_times()),
+           "-force_key_frames", ",".join(f"{t:.4f}" for t in (key_times() if keys is None else keys)),
            "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709",
            "-color_range", "tv", "-movflags", "+faststart", tmp]
     subprocess.run(cmd, check=True)
@@ -1017,48 +708,762 @@ def shot_table():
     return rows
 
 
+# ----------------------------------------------------------------------------- final frames
+
+FINAL_DIR = os.path.join(VIDEO, "final")
+TEST_DIR = os.path.join(VIDEO, "test")
+FINAL_MP4 = os.path.join(ROOT, "renders", "moka_desarme.mp4")
+TEST_FRAMES = (130, 131, 300)               # S3 (two in a row: the grain check) and S8
+TEST_RES = (320, 180)
+TEST_SPP_SCALE = 1.0 / 16
+GRAIN_FRAMES = 12                           # grain test: consecutive frames around each shot's middle
+GRAIN_SEED = 1000                           # ... + the middle one again with seeds SEED0 + 1000 + k
+GRAIN_WARN = 2.0                            # levels of 255 (rendering-animations-with-jolteon: < 1-2)
+PSNR_MIN = 40.0                             # dB, MP4 against the PNGs as encoded
+WORK_PER_RENDER = 8.0                       # fixed cost of one render in spp (measured: 5-12), for ETAs
+BACKEND = None                              # jolteon --backend (cpu, gpu, auto, vulkan); None: its default
+GPU_BACKENDS = ("gpu", "metal", "vulkan")
+JOLTEON = os.environ.get("JOLTEON") or "jolteon"
+# strict checks the close shots fail by design (in the README): parts out of the frame or
+# cut by its edge in a close shot; the S5 / S7 camera 4.7-4.9 cm above the worktop
+EXPECTED_CHECKS = ("VIS_OK", "CLIP", "CAM_CLEAR")
+
+
+class RenderError(Exception):
+    pass
+
+
+def parse_option(opt):
+    """'A' (default), 'B', 'C', 'E' (= A+E), 'B+E', 'C+E' -> (name, spp per shot, cap per shot)."""
+    o = (opt or "A").upper().replace(" ", "")
+    o = "A+E" if o == "E" else o
+    parts = o.split("+")
+    if parts[0] not in OPTIONS or len(parts) > 2 or (len(parts) == 2 and parts[1] != "E"):
+        raise SystemExit(f"--option {opt}: usá A, B, C, E (= A+E), B+E o C+E")
+    caps = {s["name"]: MAX_SUB for s in SHOTS}
+    if len(parts) == 2:
+        caps.update(MAX_SUB_E)
+    return o, dict(OPTIONS[parts[0]]), caps
+
+
+def run_ctx(test, option):
+    """Paths and settings of a final run (test: 3 frames at 320x180 in out/video/test)."""
+    name, spp, caps = parse_option(option)
+    root = TEST_DIR if test else FINAL_DIR
+    return dict(test=test, option=name, spp=spp, caps=caps, root=root,
+                res=TEST_RES if test else OUT_RES, scale=TEST_SPP_SCALE if test else 1.0,
+                frames=os.path.join(root, "frames"), subs=os.path.join(root, "subs"),
+                grain=os.path.join(root, "grain"), check=os.path.join(root, "check"),
+                mp4=os.path.join(root, "test.mp4") if test else FINAL_MP4,
+                report=(os.path.join(root, "verify.txt") if test
+                        else os.path.join(VIDEO, "final_verify.txt")),
+                sheets=root if test else VIDEO, jolt="video_test.jolt" if test else "video_final.jolt")
+
+
+_PLAN = {}
+
+
+def shot_plan(ctx, shot):
+    """dict(n, spp, S, blur, frames) of a shot: n blur sub-renders per frame (fixed through the
+    shot) and spp per sub-render, for the run's option and resolution."""
+    key = (shot["name"], ctx["option"], ctx["res"], ctx["scale"])
+    if key not in _PLAN:
+        blur = [motion(t, shot, ctx["res"])[0] for _i, t in X.frames() if shot_at(t) is shot]
+        n = int(min(max(math.ceil(max(blur) / BLUR_STEP), 1), ctx["caps"][shot["name"]]))
+        S = max(int(round(ctx["spp"][shot["name"]] * ctx["scale"])), 1)
+        _PLAN[key] = dict(n=n, spp=max(int(math.ceil(S / n)), MIN_SUB_SPP), S=S, blur=max(blur),
+                          frames=len(blur))
+    return _PLAN[key]
+
+
+def backend_tag():
+    return f"\nbackend {BACKEND or 'default'}"
+
+
+def final_texts(t, ctx, seed0=SEED0):
+    """Scene text per sub-render of the final frame at time t."""
+    s = shot_at(t)
+    p = shot_plan(ctx, s)
+    return [build_scene(tt, s, ctx["res"], p["spp"], seed0 + k).text()
+            for k, tt in enumerate(shutter_times(t, s, p["n"]))]
+
+
+def frame_key(texts):
+    return text_key(texts, backend_tag())
+
+
+def render_device(log):
+    """The device jolteon rendered on, from its summary line ('cpu', 'metal(Apple M1+rr)')."""
+    m = re.match(r"\s*\w+\s*\[[\d.]+\s*m?s\s+([^\]]*?):\w+", log or "")
+    return m.group(1) if m else "?"
+
+
+def check_device(dev):
+    if BACKEND in GPU_BACKENDS and dev.startswith("cpu"):
+        raise RenderError(f"pediste --backend {BACKEND} pero jolteon renderizó en {dev}: "
+                          "ese binario no tiene GPU (compilalo con --features gpu)")
+
+
+def render_average(name, texts, dst, key, subs_dir, jolt):
+    """Average (linear light) of the sub-renders `texts` -> dst + dst.key.  Each sub-render is
+    kept in subs_dir under its scene hash (+ a .txt with its device and failed checks) until
+    the frame is written, so an interrupted frame resumes at the sub it stopped at."""
+    t0 = time.time()
+    acc, bad, devices, cached = None, set(), set(), 0
+    for k, text in enumerate(texts):
+        sub = os.path.join(subs_dir, f"{name}_{k:02d}_{text_key([text], backend_tag())}.png")
+        if os.path.exists(sub):
+            cached += 1
+            if os.path.exists(sub[:-4] + ".txt"):
+                dev, *chk = open(sub[:-4] + ".txt").read().split()
+                devices.add(dev)
+                bad.update(chk)
+        else:
+            tmp = os.path.join(subs_dir, f"_tmp{WORKER}.png")
+            rc, log = run_jolteon(text, tmp, strict=False, jolt=jolt)
+            if rc != 0 or not os.path.exists(tmp):
+                raise RenderError(f"jolteon falló en {name}, sub-render {k + 1}/{len(texts)} "
+                                  f"(rc={rc}):\n{log[-3000:]}")
+            dev = render_device(log).replace(" ", "_")
+            check_device(dev)
+            chk = sorted(set(failed_checks(log)) - {"NOISE_OK"})    # video spp: noisy by design
+            devices.add(dev)
+            bad.update(chk)
+            os.replace(tmp, sub)
+            info = sub[:-4] + ".txt"
+            open(info + ".tmp", "w").write(" ".join([dev] + chk) + "\n")
+            os.replace(info + ".tmp", info)
+        a = read_lin(sub)
+        acc = a if acc is None else acc + a
+    save_png(to8(acc / len(texts)), dst)
+    write_key(dst + ".key", key)
+    for p in glob.glob(os.path.join(subs_dir, f"{name}_*")):
+        os.remove(p)
+    return dict(seconds=time.time() - t0, devices=sorted(devices), bad=sorted(bad), cached=cached)
+
+
+def fmt_h(secs):
+    secs = max(float(secs), 0.0)
+    return f"{secs / 3600:.1f} h" if secs >= 5400 else f"{secs / 60:.0f} min"
+
+
+def write_json(path, data):
+    tmp = f"{path}.{os.getpid()}.tmp"
+    with open(tmp, "w") as fh:
+        json.dump(data, fh)
+    os.replace(tmp, path)
+
+
+def pid_alive(pid):
+    try:
+        os.kill(int(pid), 0)
+    except ProcessLookupError:
+        return False
+    except (PermissionError, ValueError, TypeError):
+        return True
+    return True
+
+
+LOG_FIELDS = ["frame", "t", "shot", "option", "backend", "device", "subs", "spp_sub", "cached_subs",
+              "seconds", "checks_failed", "finished", "frame_key"]
+
+
+def frame_job(ctx, i, t, seed0=SEED0, dst=None, name=None):
+    """(name, i, t, texts, dst, key, work units) of one final frame (or its second-seed copy)."""
+    texts = final_texts(t, ctx, seed0)
+    p = shot_plan(ctx, shot_at(t))
+    return (name or f"f{i:04d}", i, t, texts, dst or os.path.join(ctx["frames"], f"f{i:04d}.png"),
+            frame_key(texts), len(texts) * (WORK_PER_RENDER + p["spp"]))
+
+
+def render_jobs(ctx, jobs):
+    """Render (or resume) this worker's jobs; one CSV row and a status file update per frame."""
+    for d in (ctx["frames"], ctx["subs"], ctx["grain"]):
+        os.makedirs(d, exist_ok=True)
+    todo = [j for j in jobs if not done(j[4], j[5])]
+    st = dict(pid=os.getpid(), worker=WORKER, option=ctx["option"], backend=BACKEND or "default",
+              frames_total=len(jobs), frames_done=len(jobs) - len(todo),
+              units_todo=sum(j[6] for j in todo), units_done=0.0, secs=0.0, started=time.time(),
+              current="-")
+    status = os.path.join(ctx["root"], f"status{WORKER}.json")
+    write_json(status, st)
+    print(f"worker{WORKER or '.w0'}: {len(jobs)} cuadros, {len(jobs) - len(todo)} ya hechos, "
+          f"{len(todo)} por hacer (opción {ctx['option']}, backend {BACKEND or 'default'})", flush=True)
+    log = os.path.join(ctx["root"], f"log{WORKER}.csv")
+    new = not os.path.exists(log)
+    with open(log, "a", newline="") as fh:
+        wr = csv.writer(fh)
+        if new:
+            wr.writerow(LOG_FIELDS)
+        for name, i, t, texts, dst, key, units in todo:
+            st["current"] = name
+            write_json(status, st)
+            s = shot_at(t)
+            try:
+                r = render_average(name, texts, dst, key, ctx["subs"], ctx["jolt"])
+            except (KeyboardInterrupt, SystemExit):
+                print(f"interrumpido en {name}: al retomar sigue desde sus sub-renders guardados",
+                      flush=True)
+                raise
+            st["frames_done"] += 1
+            st["units_done"] += units
+            st["secs"] += r["seconds"]
+            st["current"] = "-"
+            write_json(status, st)
+            wr.writerow([name, f"{t:.4f}", s["name"], ctx["option"], BACKEND or "default",
+                         " ".join(r["devices"]), len(texts), shot_plan(ctx, s)["spp"], r["cached"],
+                         f"{r['seconds']:.1f}", " ".join(r["bad"]), time.strftime("%Y-%m-%dT%H:%M:%S"),
+                         key])
+            fh.flush()
+            left = (st["units_todo"] - st["units_done"]) * st["secs"] / max(st["units_done"], 1e-9)
+            print(f"{name} t={t:.3f} {s['name']} {len(texts)}x{shot_plan(ctx, s)['spp']} spp "
+                  f"{r['seconds']:.0f}s" + (f" (retomado: {r['cached']} sub-renders ya estaban)"
+                                            if r["cached"] else "")
+                  + (f" checks: {' '.join(r['bad'])}" if r["bad"] else "")
+                  + f" | {st['frames_done']}/{st['frames_total']}, falta ~{fmt_h(left)}", flush=True)
+    return 0
+
+
+def grain_frames(ctx):
+    """Per shot: GRAIN_FRAMES consecutive frames around its middle, and that middle frame."""
+    fr = X.frames()
+    out = []
+    for s in SHOTS:
+        idx = [i for i, t in fr if shot_at(t) is s]
+        mid = len(idx) // 2
+        lo = max(0, min(mid - GRAIN_FRAMES // 2, len(idx) - GRAIN_FRAMES))
+        out.append((s, [fr[i] for i in idx[lo:lo + GRAIN_FRAMES]], fr[idx[mid]]))
+    return out
+
+
+def grain_second(ctx, i, t):
+    return frame_job(ctx, i, t, SEED0 + GRAIN_SEED, os.path.join(ctx["grain"], f"s2_f{i:04d}.png"),
+                     f"s2_f{i:04d}")
+
+
+def progress(ctx):
+    sts = []
+    for p in sorted(glob.glob(os.path.join(ctx["root"], "status.w*.json"))):
+        try:
+            st = json.load(open(p))
+        except (OSError, ValueError):
+            continue
+        if pid_alive(st.get("pid")):
+            sts.append(st)
+    if not sts:
+        print("progreso: no hay procesos de render activos", flush=True)
+        return 0
+    total = sum(st["frames_total"] for st in sts)
+    done_ = sum(st["frames_done"] for st in sts)
+    etas = [((st["units_todo"] - st["units_done"]) * st["secs"] / st["units_done"])
+            if st["units_done"] > 0 else None for st in sts if st["units_todo"] > st["units_done"]]
+    eta = "midiendo (después del primer cuadro)" if any(e is None for e in etas) else \
+        f"~{fmt_h(max(etas + [0.0]))}"
+    elapsed = time.time() - min(st["started"] for st in sts)
+    cur = ", ".join(st["current"] for st in sts)
+    print(f"[{time.strftime('%H:%M')}] {done_}/{total} cuadros ({100.0 * done_ / max(total, 1):.0f} %)"
+          f" | renderizando: {cur} | transcurrido {fmt_h(elapsed)} | falta {eta}", flush=True)
+    return 0
+
+
+def print_plan(ctx):
+    tr = tw = 0
+    print(f"plan: opción {ctx['option']}, {ctx['res'][0]}x{ctx['res'][1]}, backend "
+          f"{BACKEND or 'default'} (N sub-renders por cuadro, fijo en todo el plano; spp por sub-render)")
+    for s in SHOTS:
+        p = shot_plan(ctx, s)
+        r = p["frames"] * p["n"]
+        tr += r
+        tw += r * (WORK_PER_RENDER + p["spp"])
+        print(f"  {s['name']} {s['t0']:5.2f}-{s['t1']:5.2f} s: {p['frames']:2d} cuadros, desenfoque "
+              f"máx {p['blur']:5.1f} px -> N={p['n']:2d} x {p['spp']:3d} spp = {p['n'] * p['spp']:3d} "
+              f"spp/cuadro (pedido {p['S']}), {r} renders")
+    print(f"  total: {tr} renders de {ctx['res'][0]}x{ctx['res'][1]}")
+    return tr, tw
+
+
+def prepare(ctx):
+    """Inputs present, stale temp files removed, plan printed (run once before the workers)."""
+    need = [(os.path.join(OUT, "moka.glb"), "el modelo armado"),
+            (os.path.join(OUT, "set_deep.glb"), "la mesada"),
+            (os.path.join(OUT, "moka.eval.txt"), "las cajas de las piezas (sculta eval)")]
+    miss = [(p, w) for p, w in need if not os.path.exists(p)]
+    if miss:
+        for p, w in miss:
+            print(f"falta {os.path.relpath(p, ROOT)} ({w}): está en git; "
+                  f"`git checkout -- {os.path.relpath(p, ROOT)}` o regeneralo con ./build.sh (sculta)")
+        return 1
+    for d in (ctx["frames"], ctx["subs"], ctx["grain"]):
+        os.makedirs(d, exist_ok=True)
+        for p in glob.glob(os.path.join(d, "*.tmp*")) + glob.glob(os.path.join(d, "_tmp*")):
+            os.remove(p)
+    for p in glob.glob(os.path.join(ctx["root"], "status.w*.json")):
+        try:
+            alive = pid_alive(json.load(open(p)).get("pid"))
+        except (OSError, ValueError):
+            alive = False
+        if not alive:
+            os.remove(p)
+    warn = framing(X.frames(), ctx["res"])
+    print(f"encuadre: {len(warn)} cuadros con piezas clave fuera del margen del {MARGIN:.1%}")
+    print_plan(ctx)
+    return 0
+
+
+def probe(ctx):
+    """One tiny render of the real scene (64x36, 1 spp) with the chosen jolteon and backend."""
+    os.makedirs(TEST_DIR, exist_ok=True)
+    text = build_scene(0.0, SHOTS[0], (64, 36), 1, SEED0).text()
+    png = os.path.join(TEST_DIR, "probe.png")
+    try:
+        rc, log = run_jolteon(text, png, strict=False, jolt="video_probe.jolt")
+    except RenderError as e:
+        print(e)
+        return 1
+    first = log.strip().splitlines()[0] if log.strip() else ""
+    if rc != 0:
+        print(f"{JOLTEON} --backend {BACKEND or 'default'}: rc={rc} {first or log[-500:]}")
+        return 1
+    dev = render_device(log)
+    if BACKEND in GPU_BACKENDS and dev.startswith("cpu"):
+        print(f"{JOLTEON} --backend {BACKEND}: renderizó en CPU ({first})")
+        return 1
+    print(f"jolteon OK: {JOLTEON} | {first}")
+    return 0
+
+
+def select(frames, a):
+    sel = frames
+    if a.frames:
+        lo, hi = (int(v) for v in a.frames.split(":"))
+        sel = [fr for fr in sel if lo <= fr[0] < hi]
+    if a.stride:
+        k, n = (int(v) for v in a.stride.split(":"))
+        sel = [fr for fr in sel if fr[0] % n == k]
+    return sel
+
+
+def run_final(ctx, a):
+    """This worker's part of the final (or --test, --grain-test) frames."""
+    fr = X.frames()
+    if a.grain_test:
+        g = grain_frames(ctx)
+        sel = select(sorted({x for _s, frs, _m in g for x in frs}), a)
+        k, n = (int(v) for v in a.stride.split(":")) if a.stride else (0, 1)
+        extra = [grain_second(ctx, *mid) for j, (_s, _frs, mid) in enumerate(g) if j % n == k]
+    else:
+        sel = select([fr[i] for i in TEST_FRAMES] if ctx["test"] else fr, a)
+        extra = []
+    return render_jobs(ctx, [frame_job(ctx, i, t) for i, t in sel] + extra)
+
+
+# ----------------------------------------------------------------------------- video checks
+
+def fade_chain():
+    return f"fade=t=in:st=0:d={FADE_IN},fade=t=out:st={X.DURATION - FADE_OUT:.3f}:d={FADE_OUT}"
+
+
+def run(cmd, **kw):
+    return subprocess.run(cmd, capture_output=True, text=True, **kw)
+
+
+def gblur(a, sigma=1.5):
+    """Separable Gaussian blur of a 2-D float array (edges extended)."""
+    r = int(3 * sigma + 0.5)
+    x = np.arange(-r, r + 1, dtype=np.float64)
+    k = np.exp(-x * x / (2 * sigma * sigma))
+    k /= k.sum()
+    p = np.pad(a, r, mode="edge")
+    h, w = a.shape
+    tmp = sum(k[i] * p[i:i + h, :] for i in range(2 * r + 1))
+    return sum(k[i] * tmp[:, i:i + w] for i in range(2 * r + 1))
+
+
+def grain_hf(png):
+    """(high-pass residual, gradient of the low-pass) of a frame's grey levels (0-255): in
+    flat areas the residual is the grain (measured: its RMS equals the seed-to-seed noise)."""
+    g = np.asarray(Image.open(png).convert("RGB"), dtype=np.float64).mean(axis=2)
+    lo = gblur(g)
+    gy, gx = np.gradient(lo)
+    return g - lo, np.hypot(gx, gy)
+
+
+def hf_change(a, b, flat_max=2.0):
+    """RMS change of the high-pass residual between two frames, on pixels flat in both."""
+    flat = (a[1] < flat_max) & (b[1] < flat_max)
+    if flat.mean() < 0.02:
+        return float("nan"), float("nan")
+    return (math.sqrt(float(((b[0] - a[0])[flat] ** 2).mean())),
+            math.sqrt(float((a[0][flat] ** 2).mean())))
+
+
+def grain_by_shot(frames_dir, frames):
+    """{shot: (median HF change frame to frame, max, median HF amplitude, pairs)} over the
+    consecutive frame pairs of each shot that are in `frames`."""
+    have = {i: t for i, t in frames}
+    out = {}
+    prev_i, prev = None, None
+    for i, t in frames:
+        if i + 1 in have and shot_at(t) is shot_at(have[i + 1]):
+            a = prev if prev_i == i else grain_hf(os.path.join(frames_dir, f"f{i:04d}.png"))
+            b = grain_hf(os.path.join(frames_dir, f"f{i + 1:04d}.png"))
+            prev_i, prev = i + 1, b
+            ch, amp = hf_change(a, b)
+            if not math.isnan(ch):
+                out.setdefault(shot_at(t)["name"], []).append((ch, amp))
+    return {k: (float(np.median([c for c, _a in v])), max(c for c, _a in v),
+                float(np.median([a_ for _c, a_ in v])), len(v)) for k, v in out.items()}
+
+
+def ffprobe(mp4):
+    r = run(["ffprobe", "-v", "error", "-count_frames", "-show_entries",
+             "stream=codec_type,codec_name,profile,width,height,r_frame_rate,pix_fmt,color_space,"
+             "color_primaries,color_transfer,color_range,nb_frames,nb_read_frames:format=duration",
+             "-of", "json", mp4])
+    if r.returncode != 0:
+        raise RenderError(f"ffprobe {mp4}: {r.stderr[-500:]}")
+    return json.loads(r.stdout)
+
+
+def psnr_frames(mp4, seq_dir, fades, work_dir):
+    """Per-frame PSNR (dB) of the decoded MP4 against the PNG frames as encoded (fades too)."""
+    ref = (fade_chain() + "," if fades else "") + "format=rgb24"
+    lavfi = ("[0:v]scale=in_color_matrix=bt709:in_range=tv,format=rgb24[a];"
+             f"[1:v]{ref}[b];[a][b]psnr=stats_file=psnr.log")
+    r = run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-i", os.path.abspath(mp4),
+             "-framerate", str(X.FPS), "-i", os.path.join(os.path.abspath(seq_dir), "f%04d.png"),
+             "-lavfi", lavfi, "-f", "null", "-"], cwd=work_dir)
+    if r.returncode != 0:
+        raise RenderError(f"ffmpeg psnr: {r.stderr[-800:]}")
+    vals = []
+    for line in open(os.path.join(work_dir, "psnr.log")):
+        m = re.search(r"psnr_avg:(\S+)", line)
+        if m:
+            vals.append(float(m.group(1)) if m.group(1) != "inf" else math.inf)
+    return vals
+
+
+def mp4_frames(mp4, picks, out_dir):
+    """Frames taken from the MP4 itself: picks = [(sequence index, label)] -> [png paths]."""
+    os.makedirs(out_dir, exist_ok=True)
+    for p in glob.glob(os.path.join(out_dir, "mp4_*.png")):
+        os.remove(p)
+    idx = sorted({k for k, _l in picks})
+    sel = "select=" + "+".join(f"eq(n\\,{k})" for k in idx)
+    r = run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-i", mp4, "-vf", sel,
+             "-fps_mode", "passthrough", os.path.join(out_dir, "mp4_tmp_%03d.png")])
+    if r.returncode != 0:
+        raise RenderError(f"ffmpeg select: {r.stderr[-800:]}")
+    paths = {}
+    for n, k in enumerate(idx):
+        src = os.path.join(out_dir, f"mp4_tmp_{n + 1:03d}.png")
+        dst = os.path.join(out_dir, f"mp4_{k:04d}.png")
+        if os.path.exists(src):
+            os.replace(src, dst)
+            im = Image.open(dst).convert("RGB")
+            w, h = im.size                  # the centre at 2x, nearest: grain, edges, steps
+            im.crop((w // 4, h // 4, 3 * w // 4, 3 * h // 4)).resize((w, h), Image.NEAREST).save(
+                dst[:-4] + "_crop2x.png")
+            paths[k] = dst
+    return paths
+
+
+def csv_rows(root):
+    rows = []
+    for p in sorted(glob.glob(os.path.join(root, "log.w*.csv"))):
+        with open(p, newline="") as fh:
+            rows += list(csv.DictReader(fh))
+    return rows
+
+
+def finalize(ctx):
+    """Encode the MP4 once every frame is current, then the video checks -> report."""
+    fr = X.frames()
+    frames = [fr[i] for i in TEST_FRAMES] if ctx["test"] else fr
+    keys, missing = {}, []
+    for i, t in frames:
+        keys[i] = frame_key(final_texts(t, ctx))
+        if not done(os.path.join(ctx["frames"], f"f{i:04d}.png"), keys[i]):
+            missing.append(i)
+    if missing:
+        print(f"faltan {len(missing)} de {len(frames)} cuadros (o son de otra opción / backend), "
+              f"p. ej. f{missing[0]:04d}: no codifico.  Corré el render y volvé a probar.")
+        return 2
+    os.makedirs(ctx["check"], exist_ok=True)
+    if ctx["test"]:                         # the 3 test frames as a sequence f0000.. (no fades)
+        seq = os.path.join(ctx["root"], "seq")
+        shutil.rmtree(seq, ignore_errors=True)
+        os.makedirs(seq)
+        for n, (i, _t) in enumerate(frames):
+            shutil.copyfile(os.path.join(ctx["frames"], f"f{i:04d}.png"), os.path.join(seq, f"f{n:04d}.png"))
+        encode(seq, ctx["mp4"], fades=False, keys=[0.0])
+    else:
+        seq = ctx["frames"]
+        encode(seq, ctx["mp4"])
+    lines, fails, warns = verify(ctx, frames, keys, seq)
+    if not ctx["test"]:
+        contact_sheet(ctx["frames"], os.path.join(VIDEO, "final_sheet.png"))
+        shots_sheet(ctx["frames"], os.path.join(VIDEO, "final_shots.png"))
+        lines.append(f"   hojas de los PNG: {os.path.relpath(os.path.join(VIDEO, 'final_sheet.png'), ROOT)}, "
+                     f"{os.path.relpath(os.path.join(VIDEO, 'final_shots.png'), ROOT)}")
+    verdict = "FALLA: " + "; ".join(fails) if fails else "OK"
+    lines += ["", f"RESULTADO: {verdict}"] + [f"AVISO: {w}" for w in warns] + [
+        "Esto son verificaciones automáticas: no reemplazan mirar el video.  Abrí las imágenes "
+        f"de {os.path.relpath(ctx['check'], ROOT)}/ (cuadros sacados del MP4, enteros y al 2x) "
+        "y la hoja de contactos."]
+    text = "\n".join(lines) + "\n"
+    open(ctx["report"], "w").write(text)
+    print(text + f"-> {os.path.relpath(ctx['report'], ROOT)}", flush=True)
+    return 1 if fails else 0
+
+
+def verify(ctx, frames, keys, seq):
+    """The video checks of rendering-animations-with-jolteon / directing-videos."""
+    mp4, res, n = ctx["mp4"], ctx["res"], len(frames)
+    fails, warns = [], []
+    L = [f"Verificación de {os.path.relpath(mp4, ROOT)} ({time.strftime('%Y-%m-%d %H:%M')}), opción "
+         f"{ctx['option']}, backend {BACKEND or 'default'}", ""]
+    L.append("1. Mecánica (explode.py): vueltas = recorrido hasta soltarse / paso; subida = vueltas x paso")
+    L += ["   " + line for line in X.mechanics_report()]
+
+    info = ffprobe(mp4)
+    vs = [s for s in info["streams"] if s.get("codec_type") == "video"]
+    au = [s for s in info["streams"] if s.get("codec_type") == "audio"]
+    v = vs[0] if vs else {}
+    dur = float(info.get("format", {}).get("duration", "nan"))
+    nread = int(v.get("nb_read_frames", 0) or 0)
+    L += ["", "2. Archivo (ffprobe, decodificado entero)",
+          f"   {v.get('codec_name')} {v.get('profile')} {v.get('width')}x{v.get('height')} "
+          f"{v.get('r_frame_rate')} fps {v.get('pix_fmt')} {v.get('color_space')}/{v.get('color_primaries')}/"
+          f"{v.get('color_transfer')} rango {v.get('color_range')} | {nread} cuadros, {dur:.3f} s | "
+          + ("sin sonido" if not au else f"{len(au)} pistas de audio")]
+    want = [("video", len(vs) == 1), ("h264", v.get("codec_name") == "h264"),
+            (f"{res[0]}x{res[1]}", (v.get("width"), v.get("height")) == res),
+            (f"{X.FPS} fps", v.get("r_frame_rate") == f"{X.FPS}/1"),
+            ("yuv420p", v.get("pix_fmt") == "yuv420p"), ("bt709", v.get("color_space") == "bt709"),
+            (f"{n} cuadros", nread == n), (f"{n / X.FPS:.3f} s", abs(dur - n / X.FPS) < 0.5 / X.FPS)]
+    bad = [w for w, ok in want if not ok]
+    L.append("   " + ("OK" if not bad else "NO coincide: " + ", ".join(bad)))
+    fails += [f"archivo: {', '.join(bad)}"] if bad else []
+
+    ps = psnr_frames(mp4, seq, fades=not ctx["test"], work_dir=ctx["check"])
+    fin = [min(p, 100.0) for p in ps]
+    mean = float(np.mean(fin)) if fin else float("nan")
+    worst = sorted(range(len(fin)), key=lambda k: fin[k])[:5]
+    L += ["", "3. Fidelidad del encode (MP4 decodificado contra los PNG tal como se codificaron, "
+              "fundidos incluidos)",
+          f"   PSNR medio {mean:.2f} dB (mín. pedido {PSNR_MIN:.0f}), {len(ps)} cuadros comparados; "
+          f"peores: " + ", ".join(f"f{frames[k][0]:04d} {fin[k]:.1f}" for k in worst)]
+    if len(ps) != n or not mean >= PSNR_MIN:
+        fails.append(f"PSNR {mean:.1f} dB / {len(ps)} de {n} cuadros")
+
+    sheet = os.path.join(ctx["sheets"], "final_mp4_sheet.png" if not ctx["test"] else "test_mp4_sheet.png")
+    every = 12 if n >= 60 else 1
+    cols = 5 if n >= 60 else n
+    rows = max(1, -(-n // every // cols))
+    r = run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-i", mp4, "-vf",
+             f"select=not(mod(n\\,{every})),scale=426:-1,tile={cols}x{rows}", "-frames:v", "1", sheet])
+    L += ["", f"4. Hoja de contactos del MP4 (1 de cada {every} cuadros): "
+              + (os.path.relpath(sheet, ROOT) if r.returncode == 0 else f"ERROR {r.stderr[-300:]}")]
+
+    seq_of = {i: k for k, (i, _t) in enumerate(frames)}
+    picks = []
+    for c in CUTS:                          # the two frames either side of each cut
+        before = [i for i, t in frames if t < c]
+        after = [i for i, t in frames if t >= c]
+        if before and after and before[-1] + 1 == after[0]:
+            picks += [(seq_of[before[-1]], f"antes del corte {c:.2f} s"),
+                      (seq_of[after[0]], f"después del corte {c:.2f} s")]
+    blur = [(motion(t, shot_at(t), res)[0], i) for i, t in frames]
+    fast = max(blur)[1]
+    picks += [(seq_of[fast], f"movimiento más rápido ({max(blur)[0]:.0f} px en el obturador)"),
+              (seq_of[frames[-1][0]], "pose final")]
+    if ctx["test"]:
+        picks += [(k, "cuadro de prueba") for k in range(n)]
+    paths = mp4_frames(mp4, picks, ctx["check"])
+    L += ["", "5. Cuadros sacados del MP4 (enteros y el centro al 2x), para mirarlos:"]
+    for k, label in sorted(set(picks)):
+        p = paths.get(k)
+        L.append(f"   f{frames[k][0]:04d} {frames[k][1]:6.3f} s {shot_at(frames[k][1])['name']}: {label} -> "
+                 + (os.path.relpath(p, ROOT) if p else "NO SE PUDO EXTRAER"))
+        if not p:
+            fails.append(f"no se pudo extraer f{frames[k][0]:04d} del MP4")
+
+    g = grain_by_shot(ctx["frames"], frames)
+    L += ["", "6. Estabilidad del grano (cámara en movimiento: no hay cuadros quietos que deban ser "
+              "idénticos).  Cambio del grano de un cuadro al siguiente, en zonas lisas (residuo "
+              f"pasa-altos), niveles de 255, mediana por plano; aviso > {GRAIN_WARN:.0f}"]
+    for s in SHOTS:
+        if s["name"] in g:
+            med, mx, amp, npairs = g[s["name"]]
+            flag = "OK" if med <= GRAIN_WARN else "AVISO: grano inestable, subí los spp de este plano (opción B)"
+            L.append(f"   {s['name']}: {med:.2f} (máx {mx:.2f}, {npairs} pares), amplitud del grano {amp:.2f} -> {flag}")
+            if med > GRAIN_WARN:
+                warns.append(f"grano {s['name']} {med:.2f} niveles por cuadro")
+    if not g:
+        L.append("   (no hay pares de cuadros consecutivos)")
+
+    rows = [r_ for r_ in csv_rows(ctx["root"]) if re.match(r"f\d+$", r_.get("frame", ""))
+            and r_.get("frame_key") == keys.get(int(r_["frame"][1:]))]
+    devs = sorted({r_["device"] for r_ in rows if r_.get("device")})
+    chk = {}
+    for r_ in rows:
+        for c in r_["checks_failed"].split():
+            chk.setdefault(c, set()).add(r_["shot"])
+    secs = sum(float(r_["seconds"]) for r_ in rows)
+    L += ["", f"7. Render: dispositivo {', '.join(devs) or '?'}; {len(rows)} cuadros con registro, "
+              f"{fmt_h(secs)} de render sumando procesos"]
+    if len(devs) > 1:
+        warns.append(f"cuadros renderizados en dispositivos distintos: {', '.join(devs)}")
+    for c, shots in sorted(chk.items()):
+        exp = "esperado (planos cerrados, ver README)" if c in EXPECTED_CHECKS else "REVISAR"
+        L.append(f"   strict {c}: en {', '.join(sorted(shots))} -> {exp}")
+        if c not in EXPECTED_CHECKS:
+            warns.append(f"strict {c} en {', '.join(sorted(shots))}")
+    L.append("   El ruido (NOISE_OK) no se exige: con cámara en movimiento no se alcanza a estos spp.")
+    return L, fails, warns
+
+
+def grain_report(ctx):
+    """The moving-camera grain test: per shot, frame-to-frame grain change over its test
+    frames, grain amplitude from two seeds, and the measured render time -> ETA."""
+    g = grain_frames(ctx)
+    rows = csv_rows(ctx["root"])
+    keyrow = {r_["frame_key"]: r_ for r_ in rows}
+    L = [f"Prueba de grano (opción {ctx['option']}, backend {BACKEND or 'default'}, "
+         f"{ctx['res'][0]}x{ctx['res'][1]}): {GRAIN_FRAMES} cuadros seguidos por plano + el del medio "
+         "con otras semillas.  Niveles de 255 en zonas lisas; el criterio es cambio por cuadro "
+         f"< 1-2 (aviso > {GRAIN_WARN:.0f})."]
+    tot_one, missing, warns = 0.0, 0, []
+    for s, frs, (mi, mt) in g:
+        jobs = [frame_job(ctx, i, t) for i, t in frs]
+        j2 = grain_second(ctx, mi, mt)
+        if not all(done(j[4], j[5]) for j in jobs + [j2]):
+            missing += 1
+            L.append(f"  {s['name']}: incompleto")
+            continue
+        gs = grain_by_shot(ctx["frames"], frs).get(s["name"])
+        a = grain_hf(os.path.join(ctx["frames"], f"f{mi:04d}.png"))
+        b = grain_hf(j2[4])
+        ch, _amp = hf_change(a, b)
+        sigma = ch / math.sqrt(2.0)          # two independent seeds: difference = sqrt(2) sigma
+        sec = [float(keyrow[j[5]]["seconds"]) for j in jobs if j[5] in keyrow and
+               int(keyrow[j[5]]["cached_subs"] or 0) == 0]
+        per = float(np.mean(sec)) if sec else float("nan")
+        p = shot_plan(ctx, s)
+        tot_one += per * p["frames"] if sec else 0.0
+        verdict = "OK" if gs and gs[0] <= GRAIN_WARN else "AVISO: subí los spp de este plano"
+        if not (gs and gs[0] <= GRAIN_WARN):
+            warns.append(s["name"])
+        L.append(f"  {s['name']}: cambio por cuadro {gs[0]:.2f} (máx {gs[1]:.2f}) | grano (2 semillas) "
+                 f"{sigma:.2f} | {p['n']}x{p['spp']} spp | {per:.0f} s/cuadro -> {verdict}" if gs else
+                 f"  {s['name']}: sin pares medibles")
+    if missing:
+        L.append(f"{missing} planos incompletos: corré la prueba de nuevo (retoma).")
+    else:
+        L.append(f"Tiempo medido para el video entero con esta opción: ~{fmt_h(tot_one)} en un proceso "
+                 "(con --jobs N en paralelo, algo menos; los cuadros de esta prueba ya cuentan).")
+        L.append("Resultado: " + ("OK, podés renderizar el resto." if not warns else
+                                  f"grano alto en {', '.join(warns)}: probá --option B."))
+    text = "\n".join(L) + "\n"
+    out = os.path.join(VIDEO, "final_grain_test.txt") if not ctx["test"] else os.path.join(ctx["root"], "grain_test.txt")
+    open(out, "w").write(text)
+    print(text + f"-> {os.path.relpath(out, ROOT)}", flush=True)
+    return 0 if not missing else 2
+
+
 # ----------------------------------------------------------------------------- checks
 
-def threads_check(res=PLATE_RES):
+def threads_check(res=OUT_RES):
     """Motion against the mechanism (explode.mechanics_report, from the frames the video has),
-    the shot list and the motion-blur samples per frame."""
+    the shot list and the final render plan (option A)."""
     print("mechanics (explode.py):")
     for line in X.mechanics_report():
         print("  " + line)
     print("shots:")
     for line in shot_table():
         print("  " + line)
-    fr = X.frames()
-    ns = [(i, t, n_subframes(t, shot_at(t), res)) for i, t in fr]
-    print("final blur samples per frame (4 px steps at 1280x720): max", max(n for _i, _t, n in ns),
-          "| frames over", SUBFRAMES, ":", sum(1 for *_x, n in ns if n > SUBFRAMES))
+    print_plan(run_ctx(False, "A"))
 
 
 # ----------------------------------------------------------------------------- main
 
+def _on_signal(signum, _frame):
+    raise SystemExit(128 + signum)          # subprocess.run kills the jolteon child on the way out
+
+
+def run_animatic(a):
+    res = (480, 270)
+    kind_dir = os.path.join(VIDEO, "animatic")
+    frames_dir, subs_dir = os.path.join(kind_dir, "frames"), os.path.join(kind_dir, "subs")
+    for d in (frames_dir, subs_dir):
+        os.makedirs(d, exist_ok=True)
+    frames = X.frames()
+    warn = framing(frames)
+    for w_ in warn[:40]:
+        print("!! framing:", w_)
+    if a.framing:
+        print(f"framing: {len(warn)} frames violate the {MARGIN:.1%} margin")
+        return 0
+    if not a.encode_only:
+        for i, t in select(frames, a):
+            texts = animatic_jobs(t, res)
+            dst = os.path.join(frames_dir, f"f{i:04d}.png")
+            if not done(dst, text_key(texts)):
+                r = render_average(f"f{i:04d}", texts, dst, text_key(texts), subs_dir, "video_frame.jolt")
+                print(f"f{i:04d} t={t:.3f} {shot_at(t)['name']} x{len(texts)} {r['seconds']:.0f}s"
+                      + (f" checks: {r['bad']}" if r["bad"] else ""), flush=True)
+    ready = [i for i, t in frames if done(os.path.join(frames_dir, f"f{i:04d}.png"),
+                                          text_key(animatic_jobs(t, res)))]
+    if len(ready) == len(frames):
+        encode(frames_dir, os.path.join(VIDEO, "animatic.mp4"))
+        contact_sheet(frames_dir, os.path.join(VIDEO, "animatic_sheet.png"))
+        shots_sheet(frames_dir, os.path.join(VIDEO, "animatic_shots.png"))
+    else:
+        missing = sorted(set(i for i, _t in frames) - set(ready))
+        print(f"{len(ready)}/{len(frames)} frames current in {frames_dir} (missing or stale, e.g. "
+              f"f{missing[0]:04d}); encode when complete")
+    return 0
+
+
 def main():
-    global WORKER
-    ap = argparse.ArgumentParser()
+    global WORKER, BACKEND, JOLTEON
+    ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--still", type=float, default=None, help="one lookdev render at time t (s)")
     ap.add_argument("--res", default="1280x720")
     ap.add_argument("--spp", type=int, default=24)
     ap.add_argument("--tag", default="")
     ap.add_argument("--seed", type=int, default=42)
-    ap.add_argument("--animatic", action="store_true", help="480x270 plates, 4 spp, no blur")
+    ap.add_argument("--animatic", action="store_true", help="480x270, 4 spp per shutter sample")
     ap.add_argument("--qa", action="store_true", help="strict single renders, one per second")
     ap.add_argument("--frames", default="", help="a:b frame range to render")
-    ap.add_argument("--stride", default="", help="k:n -> only frames with index %% n == k")
-    ap.add_argument("--encode-only", action="store_true")
-    ap.add_argument("--bakelite", action="store_true",
-                    help="only the bakelite pass over the frames rendered so far, then encode")
+    ap.add_argument("--stride", default="", help="k:n -> this process is worker k of n (frames i %% n == k)")
+    ap.add_argument("--encode-only", action="store_true", help="animatic: encode; final: = --finalize")
     ap.add_argument("--framing", action="store_true", help="only check the crop windows")
-    ap.add_argument("--threads", action="store_true", help="only the thread / blur check")
+    ap.add_argument("--threads", action="store_true", help="only the thread / blur / plan check")
     ap.add_argument("--light", action="append", default=[], help="NAME=EV lookdev override")
     ap.add_argument("--light-kw", action="append", default=[], help="NAME:key=value override")
     ap.add_argument("--light-scale", action="append", default=[], help="NAME=k: dist and size x k")
     ap.add_argument("--mat", action="append", default=[], help="lookdev: LIBMAT:key=value")
     ap.add_argument("--add-light", action="append", default=[],
                     help="lookdev: NAME=az,el,dist,w,h,ev,temp,target_z (az rel. to hero camera)")
+    g = ap.add_argument_group("final")
+    g.add_argument("--option", default="A", help="spp per shot: A (default), B, C; E = A with 32 blur "
+                                                 "sub-renders in S3 (also B+E, C+E)")
+    g.add_argument("--backend", default=None, help="jolteon --backend: cpu, gpu (Metal / Vulkan), auto")
+    g.add_argument("--jolteon", default=None, help="jolteon binary (default: $JOLTEON, else on the PATH)")
+    g.add_argument("--final", action="store_true", help="render the final frames (default without "
+                                                        "--animatic), then encode + check if complete")
+    g.add_argument("--test", action="store_true", help=f"the final path on frames {TEST_FRAMES} at "
+                                                       f"{TEST_RES[0]}x{TEST_RES[1]}, spp / 16 -> out/video/test")
+    g.add_argument("--grain-test", action="store_true", help=f"{GRAIN_FRAMES} final frames per shot + "
+                                                             "a second seed of each middle one, then the grain report")
+    g.add_argument("--grain-report", action="store_true", help="only the grain report")
+    g.add_argument("--finalize", action="store_true", help="encode the MP4 + video checks")
+    g.add_argument("--progress", action="store_true", help="frames done / ETA of the running workers")
+    g.add_argument("--plan", action="store_true", help="sub-renders and spp per shot")
+    g.add_argument("--prepare", action="store_true", help="check inputs, clean temp files, plan")
+    g.add_argument("--probe", action="store_true", help="one tiny render with this jolteon / backend")
     a = ap.parse_args()
     for kv in a.light:
         k, v = kv.split("=")
@@ -1078,12 +1483,24 @@ def main():
         k, v = kv.split("=")
         az, el, dist, w, h, ev, temp, tz = (float(x) for x in v.split(","))
         VIDEO_LIGHTS[k] = (az, el, dist, (w, h), ev, temp, tz)
-    if a.stride:
-        WORKER = ".w" + a.stride.split(":")[0]
+    WORKER = ".w" + (a.stride.split(":")[0] if a.stride else "0")
+    BACKEND = a.backend
+    if a.jolteon:
+        JOLTEON = a.jolteon
+    if not os.path.exists(os.path.join(OUT, "moka.eval.txt")):
+        raise SystemExit("falta out/moka.eval.txt (cajas de las piezas, de `sculta eval`): está en git, "
+                         "`git checkout -- out/moka.eval.txt`, o regeneralo con ./build.sh")
+    try:
+        return dispatch(a)
+    except RenderError as e:
+        print(f"ERROR: {e}", flush=True)
+        return 1
 
+
+def dispatch(a):
     if a.threads:
         threads_check()
-        return
+        return 0
     if a.still is not None:
         w, h = (int(v) for v in a.res.split("x"))
         name = f"video_t{a.still:05.2f}" + (f"_{a.tag}" if a.tag else "")
@@ -1096,9 +1513,7 @@ def main():
         print(log.splitlines()[0] if log else "", f"({time.time() - t0:.0f} s)")
         print(next((l for l in log.splitlines() if l.startswith("photo:")), ""))
         print("->", png if rc == 0 else f"FAILED rc={rc}\n{log[-2000:]}")
-        return
-
-    frames = X.frames()
+        return 0
     if a.qa:   # strict single stills, one per second, at --res / --spp (e.g. 640x360 256)
         w, h = (int(v) for v in a.res.split("x"))
         for sec in range(int(X.DURATION) + 1):
@@ -1111,123 +1526,36 @@ def main():
             verdict = "PASS" if rc == 0 else "FAIL " + ",".join(failed_checks(log))
             print(f"qa t={t:.0f}s shot {shot_at(t)['name']}: {verdict} | {log.splitlines()[0][:70]}",
                   flush=True)
-        return
-
-    kind = "animatic" if a.animatic else "final"
-    res = (480, 270) if a.animatic else PLATE_RES
-    sub, spp = (1, ANIM_SPP) if a.animatic else (SUBFRAMES, SUB_SPP)
-    warn = framing(frames)
-    for w_ in warn[:40]:
-        print("!! framing:", w_)
+        return 0
+    if a.animatic:
+        return run_animatic(a)
+    ctx = run_ctx(a.test, a.option)
+    if a.probe:
+        return probe(ctx)
+    if a.plan:
+        print_plan(ctx)
+        return 0
+    if a.progress:
+        return progress(ctx)
+    if a.prepare:
+        return prepare(ctx)
     if a.framing:
+        warn = framing(X.frames(), ctx["res"])
+        for w_ in warn[:40]:
+            print("!! framing:", w_)
         print(f"framing: {len(warn)} frames violate the {MARGIN:.1%} margin")
-        return
-    if kind == "final" and not a.encode_only:
-        raise SystemExit("final: not before the animatic is approved (directing-videos).  The "
-                         "final path for moving cameras (full frames at the tested spp) is "
-                         "written once the shots are approved")
-    kind_dir = os.path.join(VIDEO, kind)
-    plates_dir, frames_dir = os.path.join(kind_dir, "plates"), os.path.join(kind_dir, "frames")
-    mw_dir, bk_dir = os.path.join(kind_dir, "mw"), os.path.join(kind_dir, "bk")
-    bkf_dir = os.path.join(kind_dir, "frames_bk")
-    for d in (plates_dir, frames_dir, mw_dir, bk_dir, bkf_dir):
-        os.makedirs(d, exist_ok=True)
-    sel = frames
-    if a.frames:
-        lo, hi = (int(v) for v in a.frames.split(":"))
-        sel = [fr for fr in sel if lo <= fr[0] < hi]
-    if a.stride:
-        k, n = (int(v) for v in a.stride.split(":"))
-        sel = [fr for fr in sel if fr[0] % n == k]
-
-    def frame_jobs(t):
-        """(rest plate texts or None, frame texts, action window or None, motion jobs or None,
-        frame key).  Animatic: full-frame plates, nothing else."""
-        if a.animatic:
-            texts = animatic_jobs(t, res)
-            return None, texts, None, None, text_key(texts)
-        s = shot_at(t)
-        win = action_window(s, res)
-        rest = plate_jobs(rest_time(s), res, sub, spp)
-        texts = plate_jobs(t, res, sub, spp, win)
-        mw = mw_jobs(t, res)
-        key = text_key(rest + texts, f"\naction {win} seam {SEAM_IN} {SEAM_W}"
-                       + ("" if mw is None else text_key([x for p in mw[1] for x in p], f"{mw[0]}")))
-        return rest, texts, win, mw, key
-
-    report = os.path.join(kind_dir, f"frames{WORKER}.csv")       # one per worker (--stride)
-    if not (a.encode_only or a.bakelite):
-        new = not os.path.exists(report)
-        with open(report, "a", newline="") as fh:
-            wr = csv.writer(fh)
-            if new:
-                wr.writerow(["frame", "t", "shot", "subs", "plate", "status", "seconds",
-                             "checks_failed", "mw_subs", "mw_seconds", "frame_key"])
-            for i, t in sel:
-                dst = os.path.join(frames_dir, f"f{i:04d}.png")
-                rest, texts, win, mw, key = frame_jobs(t)
-                if done(dst, key):
-                    continue
-                png, pkey, status, dt, bad = render_plate(texts, plates_dir, i)
-                if rest is not None:            # window renders: VIS_OK / CLIP judge only
-                    bad = [c for c in bad if c not in ("VIS_OK", "CLIP")]   # what is inside them
-                    r_png, _rkey, rstatus, rdt, rbad = render_plate(rest, plates_dir, i)
-                    bad += [f"rest:{c}" for c in rbad]
-                    dt += rdt
-                mw_info, mdt = None, 0.0
-                if mw is not None:
-                    p_png, c_png, _mkey, mdt = render_motion(mw[0], mw[1], mw_dir, i)
-                    mw_info = (mw[0], p_png, c_png)
-                if rest is None:
-                    finish_frame(png, dst, None, mw_info)
-                else:
-                    finish_frame(r_png, dst, (win, png), mw_info)
-                write_key(dst + ".key", key)
-                wr.writerow([i, f"{t:.4f}", shot_at(t)["name"], len(texts), pkey, status,
-                             f"{dt:.1f}", " ".join(bad), 0 if mw is None else len(mw[1]),
-                             f"{mdt:.1f}", key])
-                fh.flush()
-                print(f"f{i:04d} t={t:.3f} {shot_at(t)['name']} x{len(texts)}"
-                      f"{'' if mw is None else f' +mw{len(mw[1])}'} {status} {dt + mdt:.0f}s"
-                      + (f" CHECKS FAILED: {bad}" if bad else ""), flush=True)
-    def bk_key(fkey, jobs):
-        return text_key([fkey] + [x for _b, wt in jobs for x in wt])
-
-    src_dir = frames_dir
-    if kind == "final":                    # the bakelite pass, then encode its frames
-        if not a.encode_only:
-            bk_prep()
-            for i, t in sel:
-                src, dst = os.path.join(frames_dir, f"f{i:04d}.png"), os.path.join(bkf_dir, f"f{i:04d}.png")
-                fkey = frame_jobs(t)[-1]
-                if not done(src, fkey):
-                    continue
-                jobs = bk_jobs(t)
-                key = bk_key(fkey, jobs)
-                if done(dst, key):
-                    continue
-                nw, nr, dt = bk_frame(i, jobs, src, dst, bk_dir)
-                write_key(dst + ".key", key)
-                print(f"bk f{i:04d} t={t:.3f} windows={nw} rendered={nr} {dt:.0f}s", flush=True)
-        src_dir = bkf_dir
-
-    def current(i, t):                     # the frame exists and was made from today's scenes
-        fkey = frame_jobs(t)[-1]
-        key = fkey if kind != "final" else bk_key(fkey, bk_jobs(t))
-        return done(os.path.join(src_dir, f"f{i:04d}.png"), key)
-
-    ready = [i for i, t in frames if current(i, t)]
-    if len(ready) == len(frames):
-        out = (os.path.join(ROOT, "renders", "moka_desarme.mp4") if kind == "final"
-               else os.path.join(VIDEO, "animatic.mp4"))
-        encode(src_dir, out)
-        contact_sheet(src_dir, os.path.join(VIDEO, f"{kind}_sheet.png"))
-        shots_sheet(src_dir, os.path.join(VIDEO, f"{kind}_shots.png"))
-    else:
-        missing = sorted(set(i for i, _t in frames) - set(ready))
-        print(f"{len(ready)}/{len(frames)} frames current in {src_dir} (missing or stale, e.g. "
-              f"f{missing[0]:04d}); encode when complete")
+        return 0
+    if a.grain_report:
+        return grain_report(ctx)
+    if a.finalize or a.encode_only:
+        return finalize(ctx)
+    for sig in (signal.SIGTERM, signal.SIGHUP):
+        signal.signal(sig, _on_signal)
+    rc = run_final(ctx, a)
+    if rc or a.stride or a.frames:          # workers: render_local.sh encodes and checks at the end
+        return rc
+    return grain_report(ctx) if a.grain_test else finalize(ctx)
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())
