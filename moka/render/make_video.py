@@ -3,17 +3,19 @@
 
 Two locked-off shots with a cut on the lift: A, close, while the collector unscrews;
 B, wide, while everything comes apart.  Why locked-off: on 4 CPU cores a frame gets
-~24 samples, and the denoised stone keeps ~9 % grain.  With a fixed camera and the same
+~24 samples, and the denoised stone keeps ~10 % grain.  With a fixed camera and the same
 seeds in every frame, static pixels render IDENTICALLY frame to frame, so that grain is
 frozen into the stone like texture; a moving camera would slide it over the image
-("shower door") or make it boil.  Camera life comes from a slow digital zoom/reframe
-of 1440x810 plates into the 1280x720 frame (always a downscale or ~1:1).
+("shower door") or make it boil.  No digital zoom either: resampling a slowly moving
+crop would make that pixel-sized grain shimmer, and 1440x810 plates cost 27 % more.
+The crop machinery stays as the framing check (every part inside a 4.5 % border).
 
 Every plate is an independent path-traced still of the SAME scene: the assembled GLB
 (out/moka.glb), each part posed in model space with the ops from explode.py, then the
 asset yaw/rest as in the hero.  Lights stay fixed in the world (hero rig, hero azimuth).
 Motion blur: 3 sub-renders across a 180-degree shutter, averaged in linear light
-(3 x 8 spp = the same samples as one 24 spp render, measured: same noise).
+(3 x 8 spp = the same samples as one 24 spp render, measured: same noise); up to 8 where
+parts move fast, blended in only over the moving parts (see MAX_SUBFRAMES).
 
 python3 render/make_video.py --still 6.5 --res 1280x720 --spp 24 --tag ld1   # one look
 python3 render/make_video.py --animatic       # 480x270 plates, 4 spp, no blur -> out/video
@@ -44,18 +46,29 @@ VIDEO = os.path.join(OUT, "video")
 REF_AZ = CFG["cam_az"]                      # light rig + set orientation (hero azimuth)
 MOKA_YAW = REF_AZ + CFG["moka_yaw_rel"]
 OUT_RES = (1280, 720)
-PLATE_RES = (1440, 810)
-SUBFRAMES = 3
+PLATE_RES = OUT_RES
+SUBFRAMES = 3                               # sub-renders per frame (motion blur samples)
 SUB_SPP = 8
 SHUTTER = 0.5                               # fraction of the frame interval (180 deg)
-SEEDS = (42, 43, 44)                        # the same in every frame -> frozen grain
+SEED0 = 42                                  # sub k uses SEED0 + k in EVERY frame -> frozen grain
+# where parts move fast (the twist: the handle sweeps ~20 px per frame) 3 samples show as 3
+# copies; those frames get up to 8 sub-renders, one per BLUR_STEP px of travel.  Only the
+# screen box of the moving parts takes the average of all of them; everywhere else the
+# frame keeps the average of the first SUBFRAMES subs (same seeds as every other frame),
+# so the static grain does not change when the sample count does.
+MAX_SUBFRAMES = 8
+BLUR_STEP = 3.0
+MASK_GROW, MASK_FEATHER = 16, 16            # px around the moving parts' box
 
 # shots: locked-off cameras (world frame) + digital zoom keys (t, zoom>=1)
 SHOTS = [
     dict(name="A", t0=0.0, t1=3.4, cam=dict(az=18.0, el=12.0, dist=0.95, tz=0.082, fov=15.0),
-         zoom=[(0.0, 1.00), (3.4, 1.06)]),
+         zoom=[(0.0, 1.0)]),
+    # B drops rim_l: from this wider angle it no longer reaches a facet the camera sees
+    # (pot within 1-3 % with it off), but the plane of its panel crosses the visible
+    # worktop at the light's foot -> a hard-edged wedge of light on the left
     dict(name="B", t0=3.4, t1=X.DURATION, cam=dict(az=30.0, el=10.0, dist=1.55, tz=0.166, fov=15.0),
-         zoom=[(3.4, 1.14), (X.DURATION, 1.00)]),
+         zoom=[(3.4, 1.0)], lights_off=("rim_l",)),
 ]
 MARGIN = 0.045                              # min free border around the subject (of frame)
 
@@ -74,20 +87,44 @@ SET_CTX = {"stone_honed": {"shader": "w=noise(pos*9+noise(pos*29)*1.7); "
 VIDEO_LIGHT_KW = {"key": {"feather": 1.0}}
 # lights only the video has: (az rel. to the hero camera, el, dist, size, ev, temp, target z)
 VIDEO_LIGHTS = {}
+# a light moved k times farther with a k times bigger panel keeps its angular size and
+# direction -> the same reflections on the facets; only its footprint on the table grows
+VIDEO_LIGHT_SCALE = {}
 LIGHT_EV, LIGHT_KW = {}, {}                 # lookdev overrides (--light, --light-kw)
+MOKA_CTX = {}                               # shot material ctx for the pot (--mat lookdev)
 
 # part AABBs in model mm (from `sculta eval out/moka.sculta`), for framing checks
 _BBOX_RE = re.compile(r"^- (\w+): .*bbox=\[([-\d.,]+)\]\.\.\[([-\d.,]+)\]")
 
 
+_BOXES = {}
+
+
 def part_boxes():
-    boxes = {}
-    for line in open(os.path.join(OUT, "moka.eval.txt")):
-        m = _BBOX_RE.match(line)
-        if m:
-            boxes[m.group(1)] = (tuple(map(float, m.group(2).split(","))),
-                                 tuple(map(float, m.group(3).split(","))))
-    return boxes
+    if not _BOXES:
+        for line in open(os.path.join(OUT, "moka.eval.txt")):
+            m = _BBOX_RE.match(line)
+            if m:
+                _BOXES[m.group(1)] = (tuple(map(float, m.group(2).split(","))),
+                                      tuple(map(float, m.group(3).split(","))))
+    return _BOXES
+
+
+def part_corners(parts, t):
+    """World-space (m) corners of the parts' model AABBs, posed at time t, asset yaw applied."""
+    boxes = part_boxes()
+    yaw = math.radians(MOKA_YAW)
+    cy, sy = math.cos(yaw), math.sin(yaw)
+    pts = []
+    for part in parts:
+        lo, hi = boxes[part]
+        ops = X.pose(part, t)
+        for cx in (lo[0], hi[0]):
+            for cyy in (lo[1], hi[1]):
+                for cz in (lo[2], hi[2]):
+                    q = apply_ops((cx, cyy, cz), ops) / 1000.0
+                    pts.append((q[0] * cy - q[1] * sy, q[0] * sy + q[1] * cy, q[2]))
+    return np.array(pts)
 
 
 # ----------------------------------------------------------------------------- scene
@@ -122,22 +159,26 @@ def _ev(name, ev):
     return LIGHT_EV.get(name, ev)
 
 
-def build_scene(t, cam, res, spp, seed, bounces=8):
-    c = CFG
+def build_scene(t, shot, res, spp, seed, bounces=8):
+    c, cam = CFG, shot["cam"]
     sc = Scene("video")
     right, fwd = image_axes(REF_AZ)
     sc.set_piece(os.path.join(OUT, "set_deep.glb"), yaw=REF_AZ, ctx=SET_CTX)
     names = [n for n, _p, _l in moka_objects()]
     hidden = tuple(n for n in names if n not in HERO_ALWAYS)
-    sc.asset("moka", os.path.join(OUT, "moka.glb"), yaw=MOKA_YAW, hidden=hidden, pre=pose_lines(t))
+    sc.asset("moka", os.path.join(OUT, "moka.glb"), yaw=MOKA_YAW, hidden=hidden, pre=pose_lines(t),
+             ctx=MOKA_CTX)
 
     light_c = (0.0, 0.0, 0.11)              # between the assembled and the exploded centre
     sc.add("", "# --- light: the hero rig, fixed in the world at the hero azimuth")
     sc.add(f'env("studio_soft", ev={c["env_ev"]}, rot=0)')
     for name, (l_az, el, dist, size, l_ev, temp) in c["lights"].items():
+        if name in shot.get("lights_off", ()):
+            continue
         kw = dict(VIDEO_LIGHT_KW.get(name, {}), **LIGHT_KW.get(name, {}))
-        sc.area(name, light_c, az=REF_AZ + l_az, el=el, dist=dist, size=size, ev=_ev(name, l_ev),
-                temp=temp, **kw)
+        k = VIDEO_LIGHT_SCALE.get(name, 1.0)
+        sc.area(name, light_c, az=REF_AZ + l_az, el=el, dist=dist * k,
+                size=(size[0] * k, size[1] * k), ev=_ev(name, l_ev), temp=temp, **kw)
     for name, (l_az, el, dist, size, l_ev, temp, tz) in VIDEO_LIGHTS.items():
         sc.area(name, (0.0, 0.0, tz), az=REF_AZ + l_az, el=el, dist=dist, size=size,
                 ev=_ev(name, l_ev), temp=temp, **LIGHT_KW.get(name, {}))
@@ -228,18 +269,44 @@ def apply_ops(p, ops):
 
 def subject_bbox(t, cam, res, boxes):
     """Projected bbox (plate pixels) of every part's AABB corners at time t."""
-    pts = []
-    yaw = math.radians(MOKA_YAW)
-    cy, sy = math.cos(yaw), math.sin(yaw)
-    for part, (lo, hi) in boxes.items():
-        ops = X.pose(part, t)
-        for cx in (lo[0], hi[0]):
-            for cyy in (lo[1], hi[1]):
-                for cz in (lo[2], hi[2]):
-                    q = apply_ops((cx, cyy, cz), ops) / 1000.0
-                    pts.append((q[0] * cy - q[1] * sy, q[0] * sy + q[1] * cy, q[2]))
-    uv = project(pts, cam, res)
+    uv = project(part_corners(list(boxes), t), cam, res)
     return uv[:, 0].min(), uv[:, 1].min(), uv[:, 0].max(), uv[:, 1].max()
+
+
+def shutter_times(t, shot, n):
+    dt = SHUTTER / X.FPS
+    times = [t] if n == 1 else [t + dt * ((k + 0.5) / n - 0.5) for k in range(n)]
+    # a sub-sample stays inside its shot (no blur across the cut)
+    return [min(max(tt, shot["t0"]), shot["t1"] - 1e-6) for tt in times]
+
+
+def motion(t, shot, res):
+    """(longest screen path of a moving box corner within the shutter, in px; screen box of
+    everything that moves) -- None when nothing moves."""
+    dt = SHUTTER / X.FPS
+    t0, t1 = max(t - dt / 2, shot["t0"]), min(t + dt / 2, shot["t1"] - 1e-6)
+    moving = [p for p in part_boxes() if X.pose(p, t0) != X.pose(p, t1)]
+    if not moving:
+        return 0.0, None
+    uv = [project(part_corners(moving, tt), shot["cam"], res) for tt in np.linspace(t0, t1, 9)]
+    path = sum(np.linalg.norm(b - a, axis=1) for a, b in zip(uv, uv[1:]))
+    allp = np.concatenate(uv)
+    return float(path.max()), (allp[:, 0].min(), allp[:, 1].min(), allp[:, 0].max(), allp[:, 1].max())
+
+
+def n_subframes(t, shot, res):
+    blur, _ = motion(t, shot, res)
+    return int(min(max(math.ceil(blur / BLUR_STEP), SUBFRAMES), MAX_SUBFRAMES))
+
+
+def box_mask(box, shape):
+    h, w = shape[:2]
+    x0, y0, x1, y1 = box
+    xs, ys = np.arange(w) + 0.5, np.arange(h) + 0.5
+    dx = np.maximum(np.maximum(x0 - MASK_GROW - xs, xs - x1 - MASK_GROW), 0.0)
+    dy = np.maximum(np.maximum(y0 - MASK_GROW - ys, ys - y1 - MASK_GROW), 0.0)
+    d = np.sqrt(dy[:, None] ** 2 + dx[None, :] ** 2)
+    return np.clip(1.0 - d / MASK_FEATHER, 0.0, 1.0)[:, :, None]
 
 
 def zoom_at(shot, t):
@@ -303,23 +370,23 @@ def strip_comments(text):
 
 
 def plate_jobs(t, res, sub, spp):
-    """Scene text per sub-render for the plate of the frame at time t."""
+    """(scene text per sub-render, screen box for the all-subs average or None)."""
     s = shot_at(t)
-    dt = SHUTTER / X.FPS
-    times = [t] if sub == 1 else [t + dt * ((k + 0.5) / sub - 0.5) for k in range(sub)]
-    # a sub-sample stays inside its shot (no blur across the cut)
-    times = [min(max(tt, s["t0"]), s["t1"] - 1e-6) for tt in times]
-    return [build_scene(tt, s["cam"], res, spp, SEEDS[k % len(SEEDS)]).text()
-            for k, tt in enumerate(times)]
+    n = 1 if sub == 1 else max(sub, n_subframes(t, s, res))
+    texts = [build_scene(tt, s, res, spp, SEED0 + k).text()
+             for k, tt in enumerate(shutter_times(t, s, n))]
+    box = motion(t, s, res)[1] if n > sub else None
+    return texts, box
 
 
-def render_plate(texts, plates_dir, frame):
-    key = hashlib.sha1("\n".join(strip_comments(x) for x in texts).encode()).hexdigest()[:16]
+def render_plate(texts, plates_dir, frame, box=None, base=SUBFRAMES):
+    tag = "" if box is None else f"\nmask {np.round(box, 1).tolist()} {MASK_GROW} {MASK_FEATHER} {base}"
+    key = hashlib.sha1(("\n".join(strip_comments(x) for x in texts) + tag).encode()).hexdigest()[:16]
     png = os.path.join(plates_dir, f"{key}.png")
     if os.path.exists(png):
         return png, key, "cached", 0.0, []
     t0 = time.time()
-    acc, bad = None, []
+    acc, acc_base, bad = None, None, []
     tmp = os.path.join(plates_dir, "_sub.png")
     for k, text in enumerate(texts):
         rc, log = run_jolteon(text, tmp, strict=False)
@@ -328,21 +395,35 @@ def render_plate(texts, plates_dir, frame):
         bad += [c for c in failed_checks(log) if c != "NOISE_OK"]   # 8 spp: noisy by design
         a = lin(np.asarray(Image.open(tmp).convert("RGB"), dtype=np.float64) / 255.0)
         acc = a if acc is None else acc + a
+        if k == base - 1:
+            acc_base = acc.copy()
         os.remove(tmp)
-    img = srgb(acc / len(texts))
-    Image.fromarray((img * 255.0 + 0.5).astype(np.uint8)).save(png)
+    img = acc / len(texts)
+    if box is not None:      # all subs inside the moving parts' box, the usual subs elsewhere
+        m = box_mask(box, img.shape)
+        img = m * img + (1.0 - m) * (acc_base / base)
+    Image.fromarray((srgb(img) * 255.0 + 0.5).astype(np.uint8)).save(png)
     return png, key, "rendered", time.time() - t0, sorted(set(bad))
 
 
 def finish_frame(plate_png, box, dst):
     im = Image.open(plate_png).convert("RGB")
-    im.resize(OUT_RES, Image.LANCZOS, box=box).save(dst)
+    if im.size == OUT_RES and tuple(round(v) for v in box) == (0, 0) + OUT_RES:
+        im.save(dst)                       # locked off: the plate is the frame
+    else:
+        im.resize(OUT_RES, Image.LANCZOS, box=box).save(dst)
 
 
-def encode(frames_dir, out):
+FADE_IN, FADE_OUT = 0.4, 0.6                # s, from/to black, applied in the encode only
+
+
+def encode(frames_dir, out, fades=True):
+    vf = (["-vf", f"fade=t=in:st=0:d={FADE_IN},"
+                  f"fade=t=out:st={X.DURATION - FADE_OUT:.3f}:d={FADE_OUT}"] if fades else [])
     cmd = ["ffmpeg", "-y", "-loglevel", "error", "-framerate", str(X.FPS),
-           "-i", os.path.join(frames_dir, "f%04d.png"), "-c:v", "libx264", "-preset", "slow",
-           "-crf", "16", "-tune", "film", "-pix_fmt", "yuv420p", "-movflags", "+faststart", out]
+           "-i", os.path.join(frames_dir, "f%04d.png")] + vf + [
+           "-c:v", "libx264", "-preset", "slow", "-crf", "16", "-tune", "film",
+           "-pix_fmt", "yuv420p", "-movflags", "+faststart", out]
     subprocess.run(cmd, check=True)
     print("->", out)
 
@@ -376,6 +457,8 @@ def main():
     ap.add_argument("--framing", action="store_true", help="only check the crop windows")
     ap.add_argument("--light", action="append", default=[], help="NAME=EV lookdev override")
     ap.add_argument("--light-kw", action="append", default=[], help="NAME:key=value override")
+    ap.add_argument("--light-scale", action="append", default=[], help="NAME=k: dist and size x k")
+    ap.add_argument("--mat", action="append", default=[], help="lookdev: LIBMAT:key=value")
     ap.add_argument("--add-light", action="append", default=[],
                     help="lookdev: NAME=az,el,dist,w,h,ev,temp,target_z (az rel. to hero camera)")
     a = ap.parse_args()
@@ -386,6 +469,13 @@ def main():
         k, rest = kv.split(":", 1)
         kk, v = rest.split("=")
         LIGHT_KW.setdefault(k, {})[kk] = float(v)
+    for kv in a.mat:
+        k, rest = kv.split(":", 1)
+        kk, v = rest.split("=")
+        MOKA_CTX.setdefault(k, {})[kk] = float(v)
+    for kv in a.light_scale:
+        k, v = kv.split("=")
+        VIDEO_LIGHT_SCALE[k] = float(v)
     for kv in a.add_light:
         k, v = kv.split("=")
         az, el, dist, w, h, ev, temp, tz = (float(x) for x in v.split(","))
@@ -396,7 +486,7 @@ def main():
         name = f"video_t{a.still:05.2f}" + (f"_{a.tag}" if a.tag else "")
         png = os.path.join(OUT, "lookdev", name + ".png")
         os.makedirs(os.path.dirname(png), exist_ok=True)
-        text = build_scene(a.still, shot_at(a.still)["cam"], (w, h), a.spp, a.seed).text()
+        text = build_scene(a.still, shot_at(a.still), (w, h), a.spp, a.seed).text()
         t0 = time.time()
         rc, log = run_jolteon(text, png, strict=False, jolt=f"video_ld_{a.tag or 'still'}.jolt")
         open(png[:-4] + ".log", "w").write(log)
@@ -412,8 +502,8 @@ def main():
             t = min(float(sec), X.DURATION - 1e-6)
             png = os.path.join(VIDEO, "qa", f"qa_t{sec:02d}.png")
             os.makedirs(os.path.dirname(png), exist_ok=True)
-            text = build_scene(t, shot_at(t)["cam"], (w, h), a.spp, SEEDS[0]).text()
-            rc, log = run_jolteon(text, png, strict=True)
+            text = build_scene(t, shot_at(t), (w, h), a.spp, SEED0).text()
+            rc, log = run_jolteon(text, png, strict=True, jolt="video_qa.jolt")
             open(png[:-4] + ".log", "w").write(log)
             verdict = "PASS" if rc == 0 else "FAIL " + ",".join(failed_checks(log))
             print(f"qa t={t:.0f}s shot {shot_at(t)['name']}: {verdict} | {log.splitlines()[0][:70]}",
@@ -443,24 +533,25 @@ def main():
         with open(report, "a", newline="") as fh:
             wr = csv.writer(fh)
             if new:
-                wr.writerow(["frame", "t", "shot", "plate", "status", "seconds", "checks_failed"])
+                wr.writerow(["frame", "t", "shot", "subs", "plate", "status", "seconds",
+                             "checks_failed"])
             for i, t in sel:
                 dst = os.path.join(frames_dir, f"f{i:04d}.png")
                 if os.path.exists(dst):
                     continue
-                texts = plate_jobs(t, res, sub, spp)
-                png, key, status, dt, bad = render_plate(texts, plates_dir, i)
+                texts, box = plate_jobs(t, res, sub, spp)
+                png, key, status, dt, bad = render_plate(texts, plates_dir, i, box, sub)
                 finish_frame(png, windows[i], dst)
-                wr.writerow([i, f"{t:.4f}", shot_at(t)["name"], key, status, f"{dt:.1f}",
-                             " ".join(bad)])
+                wr.writerow([i, f"{t:.4f}", shot_at(t)["name"], len(texts), key, status,
+                             f"{dt:.1f}", " ".join(bad)])
                 fh.flush()
-                print(f"f{i:04d} t={t:.3f} {shot_at(t)['name']} {status} {dt:.0f}s"
+                print(f"f{i:04d} t={t:.3f} {shot_at(t)['name']} x{len(texts)} {status} {dt:.0f}s"
                       + (f" CHECKS FAILED: {bad}" if bad else ""), flush=True)
     done = sorted(p for p in os.listdir(frames_dir) if p.endswith(".png"))
     if len(done) == len(frames):
         out = (os.path.join(ROOT, "renders", "moka_desarme.mp4") if kind == "final"
                else os.path.join(VIDEO, "animatic.mp4"))
-        encode(frames_dir, out)
+        encode(frames_dir, out, fades=(kind == "final"))
         contact_sheet(frames_dir, os.path.join(VIDEO, f"{kind}_sheet.png"))
     else:
         print(f"{len(done)}/{len(frames)} frames done; encode when complete")

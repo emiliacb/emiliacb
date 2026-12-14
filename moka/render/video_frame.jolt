@@ -28,21 +28,19 @@ g_moka_steel_stainless | mat("lk_steel_stainless", from="moka.steel_stainless", 
 g_moka_nickel_plated = valve_body
 g_moka_nickel_plated | mat("lk_nickel_plated", from="moka.nickel_plated", base=(0.66, 0.61, 0.53), metallic=1, rough=0.2, bevel_mm=0.15)
 
-# --- disassembly pose t=8.91667 s (explode.py)
-valve_body | move(0, -0.025671, 0.004123)
-valve_pin | move(0, -0.037519, 0.006026)
-funnel | move(0, 0, 0.082)
-gasket | move(0, 0, -0.0388) | move(0, 0, 0.1346)
-filter_plate | move(0, 0, -0.029) | move(0, 0, 0.1346)
+# --- disassembly pose t=2.41146 s (explode.py)
+funnel | move(0, 0, 0)
+gasket | rot(0, 0, 276.284089) | move(0, 0, 0.001919)
+filter_plate | rot(0, 0, 276.284089) | move(0, 0, 0.001919)
 x_collector = collector__alu_cast_satin + collector__alu_cast_raw + collector__alu_machined
-x_collector | move(0, 0, 0.1346)
-hinge_pin | move(0, -0.018, 0) | move(0, 0, 0.1346)
+x_collector | rot(0, 0, 276.284089) | move(0, 0, 0.001919)
+hinge_pin | rot(0, 0, 276.284089) | move(0, 0, 0.001919)
 x_lid = lid__alu_cast_satin + lid__alu_cast_raw
-x_lid | move(0, 0, 0.028) | move(0, 0, 0.1346)
-knob | move(0, 0, 0.022) | move(0, 0, 0.028) | move(0, 0, 0.1346)
-knob_screw | move(0, 0, -0.014) | move(0, 0, 0.028) | move(0, 0, 0.1346)
-handle | move(-0.022, 0, 0) | move(0, 0, 0.1346)
-handle_screw | move(-0.08, 0, 0) | move(0, 0, 0.1346)
+x_lid | rot(0, 0, 276.284089) | move(0, 0, 0.001919)
+knob | rot(0, 0, 276.284089) | move(0, 0, 0.001919)
+knob_screw | rot(0, 0, 276.284089) | move(0, 0, 0.001919)
+handle | rot(0, 0, 276.284089) | move(0, 0, 0.001919)
+handle_screw | rot(0, 0, 276.284089) | move(0, 0, 0.001919)
 moka | rot(0, 0, -5) | place(z=0)
 moka_hidden = boiler__alu_machined + boiler__alu_cast_raw + collector__alu_cast_raw + collector__alu_machined + filter_plate + funnel + gasket + handle + handle_screw + hinge_pin + knob_screw + lid__alu_cast_raw + valve_pin
 moka_hidden | hero(false)
@@ -59,5 +57,5 @@ area_light("card", size=(0.45, 0.25), ev=0.2, temp=5600, pos=(0.0821, -0.2255, 0
 area_light("bg", size=(0.5, 0.5), ev=1.2, temp=3800, pos=(-0.0948, 0.24894, 0.39415), target=(-0.2137, 0.72583, 0.05), spread=60)
 
 # --- camera (locked off)
-camera(fov=15, pos=(0.76323, -1.32195, 0.43515), target=(0, 0, 0.166))
-render(engine="pt", res=(480, 270), spp=4, bounces=8, tone="agx", denoise="atrous", bloom=0.02, ev=-4.2, dark_field=true, seed=42, strict=true)
+camera(fov=15, pos=(0.28715, -0.88376, 0.27952), target=(0, 0, 0.082))
+render(engine="pt", res=(1280, 720), spp=8, bounces=8, tone="agx", denoise="atrous", bloom=0.02, ev=-4.2, dark_field=true, seed=43, strict=true)

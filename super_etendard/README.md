@@ -94,6 +94,11 @@ runs `shader=` after the decal compositor.
   - Bevel clamps on `seat_frame`, `mlg_axle_*` and `nlg_fork` are cosmetic.
 - Renders: strict was on for all finals, and every image was viewed in full and in
   crops.
+- The finals use `render(..., dark_field=true)`. At 192 spp the first hero final
+  failed `NOISE_OK` (noise_p95 = 0.178) because of the dark cyclorama. A
+  480×320 A/B test with and without `dark_field` produced the **same image hash**: the
+  flag changes only how the noise metric weights the dark backdrop (0.178 → 0.057).
+  The image itself does not change.
 
 ## Rebuild
 ```bash

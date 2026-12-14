@@ -10,7 +10,9 @@ pieza como se fabrica, y un pocillo de vidrio prensado con café. Toolchain: Scu
 | Geometría | `gen_moka.py`, `gen_pocillo.py`, `gen_set.py` (+ `geom.py`) | `out/*.sculta` → `out/*.glb` |
 | Materiales | `materials.py` (LIB + `sculta()` / `jolt()` / gate / audit GLB) | cada `mat()` de `.sculta` y `.jolt`, `KHR_materials_volume` |
 | Renders | `render/make_hero.py`, `render/make_open.py` (+ `render/scene.py`, `render/prep.py`) | `render/<shot>.jolt` → `renders/<shot>.png` |
-| Build | `build.sh` (`--renders` para los finales) | todo lo anterior |
+| Coreografía del desarme | `explode.py` (pose de cada pieza en función del tiempo) | las poses del video y las poses Sculta que lintea `build.sh` (`gen_moka.py --explode T`) |
+| Video | `render/make_video.py` | `renders/moka_desarme.mp4` |
+| Build | `build.sh` (`--renders` stills, `--video` el video) | todo lo anterior |
 
 ## Renders finales
 
@@ -20,6 +22,68 @@ pieza como se fabrica, y un pocillo de vidrio prensado con café. Toolchain: Scu
   pocillo es utilería en este plano: queda cortado por el borde a propósito (`hero(false)`).
 
 Ambos con `strict=true` (log en `renders/<shot>.log`). Cámara/luces: ver "Escena".
+
+## Video: `renders/moka_desarme.mp4`
+
+11 s, 24 fps (264 cuadros), 1280×720, H.264 (`libx264 -crf 16 -preset slow -tune film`,
+yuv420p, faststart), fundido desde negro de 0.4 s y a negro de 0.6 s (solo en el MP4; los PNG
+de `out/video/final/frames/` quedan sin fundido). La cafetera se desarma sobre la misma mesada
+del hero, en el orden real:
+
+| t (s) | Qué pasa (`explode.py:TRACKS`) |
+|---|---|
+| 0–0.9 | cafetera armada, quieta |
+| 0.9–3.1 | el colector (con junta, placa, tapa y mango) gira una vuelta antihoraria vista desde arriba — rosca derecha, así se desenrosca — y sube un paso (2.5 mm) |
+| 2.9–4.9 | el grupo superior sube 134.6 mm; las roscas se separan a los 12 mm (corte de plano a los 3.4 s) |
+| 4.0–5.8 | el embudo sale de la caldera (82 mm) |
+| 4.6–6.4 | la válvula de seguridad da una vuelta y sale 26 mm por el eje de su cara; su perno sale 12 mm |
+| 5.3–7.0 | junta y placa filtro bajan del asiento del colector y quedan entre embudo y colector |
+| 6.0–7.0 | el perno de la bisagra sale 18 mm hacia la cámara |
+| 6.3–8.9 | el tornillo del mango retrocede 10 mm, el mango sale 22 mm de la lengüeta, el tornillo sale 48 mm |
+| 6.9–8.8 | la tapa sube 28 mm; la perilla da una vuelta y sube 22 mm; su tornillo baja 14 mm |
+| 8.9–11 | vista explotada final, quieta (2.1 s) |
+
+- **Dos planos fijos con corte en la subida** (3.4 s). A: 3/4 cercano (az 18°, el 12°, 0.95 m,
+  fov vertical 15°) para el desenroscado. B: abierto (az 30°, el 10°, 1.55 m, fov 15°) para el
+  desarme completo; la altura del target (166 mm) centra la pila explotada final.
+  `make_video.py --framing` verifica en los 264 cuadros que todas las piezas (cajas de
+  `out/moka.eval.txt` transformadas con las mismas operaciones) queden dentro del cuadro con
+  4.5 % de borde.
+- **Por qué cámara fija**: a 24 spp por cuadro la piedra conserva ~10 % de grano después del
+  denoiser. Con cámara fija y las mismas semillas en cada cuadro, un píxel estático se renderiza
+  idéntico de cuadro a cuadro: el grano queda congelado como textura de la piedra. Una cámara en
+  movimiento lo haría deslizar o hervir. Por la misma razón no hay zoom digital: re-muestrear un
+  recorte que se mueve haría titilar un grano del tamaño de un píxel, y placas de 1440×810 para
+  recortar costaban 27 % más.
+- **Motion blur**: Jolteon no lo tiene. Cada cuadro es el promedio en luz lineal de 3 renders a
+  8 spp en tres instantes dentro de un obturador de 180° (semilla 42 + índice, igual en todos los
+  cuadros). Medido: 3×8 spp da el mismo ruido que 1×24 spp; 6×4 spp no baja el ruido, oscurece
+  ~10 % la mesada (el denoiser a 4 spp pierde energía) y cuesta 26 % más. En el giro el mango
+  barre hasta ~22 px por cuadro y 3 muestras se veían como 3 copias: esos 36 cuadros llevan
+  hasta 8 sub-renders (uno cada 3 px de recorrido, siempre a 8 spp), y el promedio de todos solo
+  se usa dentro de la caja en pantalla de las piezas que se mueven (borde difuminado de 16 px);
+  afuera queda el promedio de los 3 primeros, así el grano estático no cambia de cuadro a cuadro
+  aunque cambie la cantidad de muestras. Los cuadros sin movimiento comparten escena idéntica →
+  la placa se renderiza una vez (caché por hash del texto de la escena, `out/video/final/plates/`).
+- **Strict por cuadro**: cada sub-render corre `--no-strict` y se parsea su lista de checks;
+  cualquier falla que no sea `NOISE_OK` queda en `out/video/final/frames.csv` (columna
+  `checks_failed`). `NOISE_OK` falla por diseño a 8 spp por sub-render.
+- **Una pieza = un objeto del GLB armado**: las poses son operaciones `move`/`rot` por pieza en
+  espacio de modelo (antes del giro y del `place` del asset), las mismas que `gen_moka.py
+  --explode T` aplica en Sculta para lintear. Rotaciones de un solo eje por operación (sin
+  ambigüedad de orden de Euler); la válvula gira sobre su propio eje inclinado (descompuesto).
+- **Set y luz**: `gen_set.py --deep` (mesada de 6 × 6 m, papel a 6 m) para que el plano abierto no
+  vea el borde de la losa; el grano fino de la piedra se prefiltra a su media en este plano (a
+  1–1.5 m queda muy por debajo de un píxel). Las luces son las del hero, fijas en el mundo a la
+  orientación del hero (no siguen a la cámara), apuntadas 3 cm más arriba (0.11 m, entre el centro
+  de la cafetera armada y el de la explotada); el key con `feather=1`. El pocillo no aparece: el
+  video es el desarme y la pila explotada ocupa su lugar. El plano B apaga `rim_l`: desde ese
+  ángulo ya no refleja en ninguna cara visible
+  (la cafetera cambia < 3 % sin ella) y el plano de su panel cruzaba la mesada visible justo al pie
+  de la luz, dibujando una cuña de luz con borde duro a la izquierda (diagnóstico: apagar cada luz
+  por separado; solo `rim_l` la borraba; cambiar `spread`, `feather` o alejarla no).
+- **Atajo declarado**: la rosca real tiene 4 vueltas (10 mm); el video gira una vuelta y después
+  levanta. El resto del engrane pasaría oculto dentro de la pollera del colector.
 
 ## Piezas (nombres estables en el GLB)
 
@@ -110,8 +174,14 @@ piedra/crema) vive en `pt=` de cada entrada y solo lo emite `jolt()`.
 ```bash
 ./build.sh            # modelos + gates (strict, lint, extensiones glTF, auditoría) ~1 min
 ./build.sh --renders  # + los dos finales (CPU, ~10-20 min cada uno en 4 núcleos)
+./build.sh --video    # + el video (horas en 4 núcleos; se puede cortar y retomar)
 # lookdev rápido, nunca para entregar:
 python3 render/make_hero.py --res 720x480 --spp 32 --no-strict --tag ld
+python3 render/make_video.py --still 6.5 --res 640x360 --spp 16 --tag ld   # un instante
+python3 render/make_video.py --still 10 --res 640x360 --spp 16 --tag x --light rim_r=-20
+python3 render/make_video.py --framing    # solo el chequeo de encuadre, sin render
+python3 render/make_video.py --animatic   # 480x270, 4 spp, sin blur -> out/video/animatic.mp4
+python3 render/make_video.py --qa --res 640x360 --spp 256   # strict completo, 1 por segundo
 ```
 
 ## Verificación
@@ -119,7 +189,18 @@ python3 render/make_hero.py --res 720x480 --spp 32 --no-strict --tag ld
 - `sculta eval --strict`: todas las piezas `WT=ok` (cafetera cerrada, abierta, pocillo, set).
 - `sculta lint`: sin intersecciones ni contactos rasantes. Hallazgos permitidos (y solo
   esos, `build.sh` falla con cualquier otro): `THIN_WALL filter_plate` — la placa filtro real
-  es chapa de 0.4 mm — y `THIN_WALL backdrop` — el papel de estudio del set tiene 1 mm.
+  es chapa de 0.4 mm — y `THIN_WALL backdrop` — el papel de estudio del set tiene 1 mm. En
+  `set_deep` además `THIN_WALL` y `EXTREME_ASPECT` de la mesada: una losa de 6 × 6 m y 30 mm
+  dispara las heurísticas de proporción.
+- Desarme: `build.sh` lintea la cafetera en 11 instantes de `explode.py:LINT_TIMES`
+  (armada, cada fase después de que se separan las roscas, final): limpia salvo
+  `THIN_WALL filter_plate`. Un barrido cada 2 cuadros dio limpio desde 3.25 s. El giro
+  (0.9–3.1 s) no se lintea: la rosca es derecha y el colector gira hacia el lado que
+  desenrosca (girarlo al revés intersecta en todos los ángulos probados; al derecho queda
+  limpio a 15°, 90° y 180°), pero con 28 segmentos por vuelta la flecha de la cuerda en
+  r = 31 mm (~0.195 mm) iguala el juego de diseño de 0.2 mm y las mallas solo vuelven a
+  coincidir cada 90°: a mitad de vuelta lint reporta `PART_INTERSECTION`/`GRAZING_GAP`
+  caldera↔colector por el facetado.
 - GLB: cada primitiva tiene un material de la librería y `metallic` ∈ {0, 1}; conjunto de
   materiales por pieza verificado (`gen_moka.PART_MATERIALS`).
 - Renders: strict PASS, y cada final mirado entero y en recortes (metal, vidrio, juntas,
@@ -143,4 +224,12 @@ python3 render/make_hero.py --res 720x480 --spp 32 --no-strict --tag ld
 - La espuma del colector (`crema_upper`) tiene un moteado procedural algo grueso: de cerca
   recuerda a corcho más que a crema.
 - Sin vapor, sin gotas, sin manchas de café dentro del colector (cafetera nueva).
+- Video: el grano de la mesada (~10 % en primer plano, más en la mesada lejana y oscura) se
+  ve, aunque quieto; cerca de las piezas que se mueven (sombras, rebotes) hierve un poco. El
+  motion blur sigue siendo de muestras discretas (cada ~3 px en el giro, 3 muestras en el resto,
+  donde el recorrido es ≤ 8 px); las sombras de las piezas sobre la mesada quedan fuera de la
+  máscara y conservan 3 pasos (son blandas, no se notan). En el plano abierto las piezas
+  chicas son chicas (perno de bisagra ≈ 4 px, tornillos ≈ 12 px). Las piezas se mueven en línea
+  recta con ease suave, sin manos ni física; arriba del horizonte de la mesada el fondo es
+  negro. Sin sonido.
 - `out/` y `renders/*.log` son intermedios (ver `.gitignore`); nada fue commiteado.

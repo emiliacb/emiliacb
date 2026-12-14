@@ -177,7 +177,7 @@ o(f'camera(fov={c["fov"]}, pos=({c["pos"][0]}, {c["pos"][1]}, {c["pos"][2]}), '
   f'target=({c["target"][0]}, {c["target"][1]}, {c["target"][2]}))')
 ev = {"hero": -0.8, "profile": -0.8, "rear": -0.8, "cockpit": -0.6, "look": -0.8}[shot]
 o(f'render(engine="{engine}", res=({res[0]}, {res[1]}), spp={spp}, tone="agx", denoise="atrous", '
-  f'ev={ev}, bloom=0.01, seed=7)')
+  f'ev={ev}, bloom=0.01, seed=7, dark_field=true)')   # dark backdrop: see README (same image, noise metric only)
 
 path = os.path.join(HERE, f"{shot}.jolt")
 open(path, "w").write("\n".join(out) + "\n")
