@@ -3,7 +3,7 @@
 #   ./build.sh              generate -> sculta eval --strict -> lint -> GLB material gate
 #   ./build.sh --renders    ... and then every final shot (slow: minutes per image)
 #   ./build.sh --previews   ... and the cheap lookdev set instead (960x600, 24 spp)
-#   ./build.sh --video      ... and the disassembly video: pose lint, final frames (resumable; ~2 h on 4 cores), encode, verify
+#   ./build.sh --video      ... and the disassembly video: pose lint, final frames (resumable; ~2.5 h on 4 free cores, 3.4 h measured on shared ones), encode, verify
 #                           -> renders/disassembly.mp4  (animatic first: python3 render/make_video.py --anim)
 # Needs: sculta 0.4.6, jolteon (both in ~/.cargo/bin), python3 + numpy + Pillow.
 set -euo pipefail
@@ -74,7 +74,7 @@ for p in sorted(glob.glob("out/pose/p*.lint.json")):
         print("   NEW interpenetration in", p, sorted(new))
 print(f"   {len(glob.glob('out/pose/p*.lint.json'))} poses linted, {worst} interpenetrations beyond the assembled model's 6 press fits")
 PY
-  echo "== 5b. disassembly video (every step is resumable; ~2 h on 4 cores): final frames, held frames, grade + ffmpeg, check"
+  echo "== 5b. disassembly video (every step is resumable; ~2.5 h on 4 free cores): final frames, held frames, grade + ffmpeg, check"
   python3 render/make_video.py --plan | tail -n 4
   mkdir -p out/video
   [[ -f out/video/frames.csv ]] || python3 -c "import csv,sys; sys.path[:0]=['render','.']; import make_video as m; csv.writer(open('out/video/frames.csv','w',newline='')).writerow(m.CSV_FIELDS)"

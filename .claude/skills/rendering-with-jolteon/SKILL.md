@@ -64,6 +64,8 @@ Core rule: **`strict=PASS` checks exposure, clipping, noise and visibility — n
 | Import not found | Relative paths resolve from the **script's directory** | Paths relative to the `.jolt`, or absolute |
 | `eval --help` renders a default scene; `800x400` read as a file | CLI quirks | Resolution lives in `render(res=(w,h))` |
 | No fisheye lens | — | Distort in post |
+| A posed part ends up somewhere else | `rot(x,y,z)` is degrees, `Rz·Ry·Rx`, about the **world origin**, applied after the current transform; there is no node hierarchy; GLBs load Y-up→Z-up, a GLB point (x,y,z) lands at (x, −z, y) | Rotate about a pivot `p` with `move(-p) \| rot(...) \| move(p)`; compose parent and child transforms yourself |
+| Wide shot costs as much as a close-up of the hero | spp is spent on the whole frame | `focus(parts="a,b", context_spp=4)` (pt only) gives full spp only where paths touch those parts; it changes the surrounding pixels, so don't use it for window composites |
 
 Also: `inspect` doesn't list materials or bounds — read the GLB JSON. GLB extras may claim `mm`; Sculta GLBs are metres.
 
