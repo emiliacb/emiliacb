@@ -2,7 +2,7 @@
 # Rebuild everything from the generators.  ./build.sh            -> models + gates
 #                                          ./build.sh --renders  -> + final stills (slow, CPU)
 #                                          ./build.sh --video    -> + the disassembly video
-#                                                                   (hours on 4 cores; resumable)
+#                                                  (render_local.sh: Metal, or --backend cpu; resumable)
 set -euo pipefail
 cd "$(dirname "$0")"
 mkdir -p out
@@ -98,7 +98,10 @@ if [[ "${1:-}" == "--renders" ]]; then
   python3 render/make_open.py
 fi
 if [[ "${1:-}" == "--video" ]]; then
-  echo "== disassembly video (~4 h on 4 cores; cached plates, resumable)"
-  python3 render/make_video.py
+  # render_local.sh: Metal by default (Mac); on a machine without a GPU build of jolteon pass
+  # --backend cpu (~11 h on 4 cores for option A); resumable; encodes + checks at the end
+  echo "== disassembly video (./render_local.sh)"
+  shift
+  ./render_local.sh ${1+"$@"}         # ${1+...}: no "unbound" with set -u on bash 3.2
 fi
 echo "done"

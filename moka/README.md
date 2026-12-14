@@ -2,7 +2,7 @@
 
 Cafetera italiana octogonal clásica (tipo Moka Express, sin marca) modelada pieza por
 pieza como se fabrica, y un pocillo de vidrio prensado con café. Toolchain: Sculta
-(geometría, GLB) + Jolteon (path tracing CPU). Un solo origen por tema:
+(geometría, GLB) + Jolteon (path tracing; CPU, y Metal para el video). Un solo origen por tema:
 
 | Tema | Fuente única | Genera |
 |---|---|---|
@@ -11,7 +11,7 @@ pieza como se fabrica, y un pocillo de vidrio prensado con café. Toolchain: Scu
 | Materiales | `materials.py` (LIB + `sculta()` / `jolt()` / gate / audit GLB) | cada `mat()` de `.sculta` y `.jolt`, `KHR_materials_volume` |
 | Renders | `render/make_hero.py`, `render/make_open.py` (+ `render/scene.py`, `render/prep.py`) | `render/<shot>.jolt` → `renders/<shot>.png` |
 | Coreografía del desarme | `explode.py` (pose de cada pieza en función del tiempo) | las poses del video y las poses Sculta que lintea `build.sh` (`gen_moka.py --explode T`) |
-| Video | `render/make_video.py` | `renders/moka_desarme.mp4` |
+| Video | `render/make_video.py` (planos, animatic, render final, verificación) + `render_local.sh` (lo corre en un Mac con Metal) | `renders/moka_desarme.mp4` |
 | Build | `build.sh` (`--renders` stills, `--video` el video) | todo lo anterior |
 
 ## Renders finales
@@ -25,26 +25,31 @@ Ambos con `strict=true` (log en `renders/<shot>.log`). Cámara/luces: ver "Escen
 
 ## Video: `renders/moka_desarme.mp4`
 
-15 s, 24 fps (360 cuadros), 1280×720, H.264 High (`libx264 -profile:v high -crf 16 -preset
-slow -tune film`, yuv420p, faststart), fundido desde negro de 0.4 s y a negro de 0.6 s (solo en
-el MP4; los PNG de `out/video/final/frames_bk/` quedan sin fundido). La cafetera se desarma
-sobre la misma mesada del hero, en el orden real:
+15 s, 24 fps (360 cuadros), 1280×720, H.264 High (`libx264 -crf 16`; 14 o 12 solo si el MP4
+no llega a 40 dB de PSNR contra los PNG), yuv420p, BT.709 con sus etiquetas, faststart;
+fundido desde negro de 0.4 s y a negro de 0.6 s (solo en el MP4), sin sonido. Ocho planos con
+la cámara en movimiento y cortes en la acción. La cafetera se desarma sobre la misma mesada
+del hero, en el orden real.
+
+**Estado:** el animatic (480×270, `out/video/animatic.mp4` y `animatic_shots.png`, locales)
+está aprobado. El MP4 final se renderiza con `./render_local.sh` (abajo), pensado para un Mac
+con Metal; hasta que eso corra, `renders/moka_desarme.mp4` sigue siendo la versión vieja
+(11 s, una vuelta).
 
 | t (s) | Qué pasa (`explode.py:TRACKS`) |
 |---|---|
 | 0–2.0 | cafetera armada, quieta |
-| 2.0–6.8 | el colector (con junta, placa, tapa, perilla y mango) da **4 vueltas** antihorarias vistas desde arriba — rosca derecha, así se desenrosca — subiendo un paso (2.5 mm) por vuelta: 10 mm, toda la rosca macho del cuello. Acelera y frena en 0.72 s; en crucero 14.7°/cuadro |
-| 6.8–8.8 | con la rosca ya libre, el grupo superior sube derecho hasta 134.6 mm (corte de plano a los 7.3 s) |
-| 7.4–12.0 | la válvula de seguridad da 6.1 vueltas (M6×1) saliendo 6.1 mm por el eje de su cara, hasta que la punta del vástago roscado vuelve a pasar el boss; 12.0–12.6 sigue derecha hasta 26 mm; su perno sale 12 mm (12.3–13.0) |
-| 7.9–9.7 | el embudo sale de la caldera (82 mm) |
-| 9.2–10.9 | junta y placa filtro bajan del asiento del colector y quedan entre embudo y colector |
-| 9.9–10.9 | el perno de la bisagra sale 18 mm hacia la cámara |
-| 10.2–11.0 | el tornillo del mango (M4×0.7) da 10.5 vueltas y retrocede 7.34 mm, lo que tenía enroscado en la lengüeta; recién ahí el mango sale 22 mm de la lengüeta (11.0–12.2) y el tornillo sale 48 mm del mango (11.8–12.9) |
-| 10.8–12.0 | la tapa sube 28 mm |
-| 11.1–11.9 | el tornillo de la perilla (M4×0.7) da 10.7 vueltas desde abajo de la tapa y baja 7.5 mm, lo enroscado en la perilla (la perilla no gira: se la sostiene); después la perilla sube 22 mm (11.9–12.9) y el tornillo sigue bajando hasta 14 mm (11.9–12.7) |
-| 13.0–15.0 | vista explotada final, quieta (2 s) |
+| 2.0–6.8 | el colector (con junta, placa, tapa, perilla y mango) da **4 vueltas** antihorarias vistas desde arriba (rosca derecha: así se desenrosca) subiendo un paso (2.5 mm) por vuelta: 10 mm, toda la rosca del cuello. La última vuelta frena |
+| 6.9–8.25 | con la rosca libre, la mitad superior sube derecho 124.6 mm y se asienta |
+| 7.0–11.55 | la válvula de seguridad da 6.1 vueltas (M6×1) saliendo 6.1 mm por el eje de su cara; 11.6–11.95 sigue derecha 19.9 mm; su perno sale 12 mm (11.95–12.22) |
+| 8.35–9.45 | el embudo sale de la caldera (82 mm) |
+| 9.1–9.97 | junta (38.8 mm) y placa filtro (29 mm, 3 cuadros después) bajan del asiento del colector |
+| 10.0–10.45 | el perno de la bisagra sale 18 mm por su eje; después la tapa sube 28 mm (10.5–10.95) |
+| 10.05–10.45 | el tornillo del mango (M4×0.7) da 10.5 vueltas y retrocede 7.34 mm; sale 70 mm a través del mango (10.45–10.95) y el mango se desliza 22 mm fuera de la lengüeta (10.95–11.45) |
+| 11.0–11.4 | el tornillo de la perilla (M4×0.7) da 10.7 vueltas desde abajo de la tapa y baja 7.5 mm (la perilla no gira: se la sostiene); la perilla sube 22 mm (12.12–12.6) y el tornillo baja 6.5 mm más |
+| 12.6–15.0 | vista explotada final, quieta (2.4 s; la cámara termina de moverse) |
 
-- **Roscas** (lo que corrige esta versión; la anterior giraba el colector una vuelta y lo
+- **Roscas** (lo que pidió la revisión: la versión vieja giraba el colector una vuelta y lo
   levantaba, con una rosca de 4). Cada unión roscada gira hasta que su rosca queda libre —
   hasta que la punta de la rosca macho pasa el extremo exterior de la hembra — subiendo un
   avance por vuelta todo el tiempo, y recién después sigue en línea recta:
@@ -60,94 +65,156 @@ sobre la misma mesada del hero, en el orden real:
   threads), y `explode.py` los afirma al importarse: ángulo total / 360 = recorrido / avance;
   subida = vueltas × avance en 101 instantes de cada hélice; la recta empieza cuando termina
   la hélice; quietos inicial y final ≥ 2 s. `python3 explode.py` y `make_video.py --threads`
-  imprimen ángulo y altura en el primer y el último cuadro de cada hélice. Probado sobre el
-  modelo con lint: subir derecho desde 4 vueltas (10 mm) queda limpio a +0.3/+1/+2.5 mm; desde
-  3.75 vueltas + 0.4 mm la rosca todavía intersecta; girar al revés intersecta enseguida. Las
-  roscas de la válvula y de los tornillos no están modeladas (pasos asumidos en `params.py`);
-  los tornillos son cilindros lisos: su giro está en las poses pero no se ve.
+  imprimen ángulo y altura en el primer y el último cuadro de cada hélice (y el informe final
+  del video los repite). Probado sobre el modelo con lint: subir derecho desde 4 vueltas
+  (10 mm) queda limpio a +0.3/+1/+2.5 mm; desde 3.75 vueltas + 0.4 mm la rosca todavía
+  intersecta; girar al revés intersecta enseguida. Las roscas de la válvula y de los tornillos
+  no están modeladas (pasos asumidos en `params.py`); los tornillos son cilindros lisos: su
+  giro está en las poses pero no se ve.
 - **Velocidad de giro**: el octógono se repite cada 45° y el hexágono de la válvula cada 60°;
-  pasado medio período por cuadro un giro se lee al revés (rueda de carreta). Por eso las 4
-  vueltas duran 4.8 s (≤ 14.7°/cuadro, 1/3 del período, con rampas suaves en vez del ease que
-  pica a 1.5× la media) y la válvula va a ≤ 23.4°/cuadro (0.39).
-- **Dos planos fijos con corte en la subida** (7.3 s, medio segundo después de que la rosca
-  quedó libre). A: 3/4 cercano (az 18°, el 12°, 0.95 m, fov vertical 15°) para el desenroscado.
-  B: abierto (az 30°, el 10°, 1.55 m, fov 15°) para el desarme completo; la altura del target
-  (166 mm) centra la pila explotada final. `make_video.py --framing` verifica en los 360 cuadros
-  que todas las piezas (cajas de `out/moka.eval.txt` transformadas con las mismas operaciones)
-  queden dentro del cuadro con 4.5 % de borde.
-- **Por qué cámara fija**: a 24 spp por cuadro la piedra conserva ~10 % de grano después del
-  denoiser. Con cámara fija y las mismas semillas en cada cuadro, un píxel estático se renderiza
-  idéntico de cuadro a cuadro: el grano queda congelado como textura de la piedra. Una cámara en
-  movimiento lo haría deslizar o hervir. Por la misma razón no hay zoom digital: re-muestrear un
-  recorte que se mueve haría titilar un grano del tamaño de un píxel, y placas de 1440×810 para
-  recortar costaban 27 % más.
-- **Ventana de acción**: por plano, el recuadro donde algo se mueve (unión de las cajas en
-  pantalla de las piezas que se mueven en todos los cuadros del plano, +96 px para sombras y
-  rebotes): A (306, 0)–(974, 543), B (327, 0)–(861, 720), ~40 % del cuadro. Afuera, el cuadro es
-  una placa fija del plano, renderizada una vez en su pose quieta (armada para A, explotada para
-  B); adentro se renderiza cada cuadro con la misma cámara descentrada (como la pasada de
-  baquelita) y entra sobre la placa con una rampa de 8 px que empieza 40 px adentro de su borde.
-  Medido en los cuadros de la versión anterior: fuera de esas cajas ningún píxel cambió más que
-  el titileo aislado del grano (1–2 niveles). Medido en el cuadro 138: la ventana contra el
-  cuadro entero con las mismas semillas tiene otro ruido pero sesgo ≤ 0.14/255 (lineal) aun
-  pegado a su borde, y fuera de la ventana la placa fija difiere del cuadro entero solo en ese
-  titileo (media 0.7 niveles). Cuesta ~40 % de un cuadro entero y deja el grano de afuera
-  exactamente congelado.
-- **Motion blur**: Jolteon no lo tiene. Cada cuadro es el promedio en luz lineal de 3 renders a
-  8 spp en 1/6, 1/2 y 5/6 de un obturador de 180° (semillas 42–44, las mismas en todos los
-  cuadros). Medido antes: 3×8 spp da el mismo ruido que 1×24 spp; 6×4 spp no baja el ruido,
-  oscurece ~10 % la mesada (el denoiser a 4 spp pierde energía) y cuesta 26 % más. En el giro
-  el mango barre hasta 33 px por obturador y 3 muestras se ven como 3 copias: esos cuadros (100,
-  f57–f156) llevan N = recorrido / 3 px sub-renders (hasta 12, siempre a 8 spp) en una ventana
-  alrededor de las piezas que se mueven (+48 px), cada uno con una máscara emisiva de esas
-  piezas, y su promedio reemplaza al cuadro solo donde las piezas pasan (unión de las máscaras,
-  +1 px). La versión anterior lo componía en la caja entera de las piezas: ahí el grano estático
-  cambiaba cada vez que cambiaba N (en el mapa de cambios entre sus cuadros se ve un rectángulo
-  alrededor del colector). Verificado en el cuadro 138 contra 12 sub-renders de cuadro entero:
-  diferencia media 1.8 niveles donde hay movimiento, sesgo +0.02, el mango sin las 3 copias; los
-  píxeles fuera de la máscara son los de la placa bit a bit. Las escenas idénticas se renderizan
-  una vez (caché por hash del texto, `out/video/final/plates/`, `mw/`, `bk/`).
-- **Pasada de baquelita**: el mango y la perilla (fenólico negro semibrillante) reciben casi
-  toda su luz reflejando el aluminio pulido de al lado, caminos brillo→brillo que el path
-  tracer encuentra pocas veces: a 24 spp quedaban sal y pimienta (correlación del grano entre
-  dos semillas 0.13: ruido de muestreo, no textura; subir la rugosidad no cambió nada). Cada
-  cuadro re-renderiza solo dos ventanas alrededor de esas piezas a 192 spp en total (repartidos
-  en los mismos instantes del obturador que el cuadro) más una máscara emisiva de sus píxeles
-  exactos (oclusión incluida), y las compone sobre el cuadro con esa máscara; el resto del
-  cuadro conserva su grano congelado. La ventana es la misma cámara descentrada: `shift` en
-  anchos/altos de ventana y fov vertical escalado al alto de la ventana — dado como `lens=`
-  porque `camera(fov=)` se recorta a ≥ 5° (verificado contra la máscara del cuadro entero:
-  99.7–99.9 % de píxeles iguales). Cuadros sin pasada en `out/video/final/frames/`, con
-  pasada en `frames_bk/` (de donde sale el MP4); ventanas en caché en `out/video/final/bk/`.
-- **Strict por cuadro**: cada sub-render corre `--no-strict` y se parsea su lista de checks;
-  cualquier falla que no sea `NOISE_OK` queda en `out/video/final/frames*.csv` (columna
-  `checks_failed`; uno por proceso). `NOISE_OK` falla por diseño a 8 spp por sub-render. Las
-  placas fijas de cada plano son cuadro entero y se juzgan completas (prefijo `rest:`); en las
-  ventanas `VIS_OK` y `CLIP` no aplican (las piezas fuera de la ventana "no se ven") y se
-  descartan.
-- **Reanudable y en paralelo**: cada cuadro guarda al lado un `.key` con el hash de todas las
-  escenas que lo componen, y un cuadro cuyo `.key` no coincide se vuelve a hacer: con la regla
-  "saltear si el PNG existe", un cambio de coreografía habría dejado cuadros viejos mezclados.
-  PNG escritos a nombre temporal + rename. `--stride k:n` reparte los cuadros entre procesos
-  (cada uno con sus `.jolt` y temporales); el MP4 se codifica cuando todos los cuadros están al
-  día.
-- **Una pieza = un objeto del GLB armado**: las poses son operaciones `move`/`rot` por pieza en
-  espacio de modelo (antes del giro y del `place` del asset), las mismas que `gen_moka.py
-  --explode T` aplica en Sculta para lintear. Rotaciones de un solo eje por operación (sin
-  ambigüedad de orden de Euler); la válvula gira sobre su propio eje inclinado (descompuesto).
-- **Set y luz**: `gen_set.py --deep` (mesada de 6 × 6 m, papel a 6 m) para que el plano abierto no
-  vea el borde de la losa; el grano fino de la piedra se prefiltra a su media en este plano (a
-  1–1.5 m queda muy por debajo de un píxel). Las luces son las del hero, fijas en el mundo a la
-  orientación del hero (no siguen a la cámara), apuntadas 3 cm más arriba (0.11 m, entre el centro
-  de la cafetera armada y el de la explotada); el key con `feather=1`. El pocillo no aparece: el
-  video es el desarme y la pila explotada ocupa su lugar. El plano B apaga `rim_l`: desde ese
-  ángulo ya no refleja en ninguna cara visible
-  (la cafetera cambia < 3 % sin ella) y el plano de su panel cruzaba la mesada visible justo al pie
-  de la luz, dibujando una cuña de luz con borde duro a la izquierda (diagnóstico: apagar cada luz
-  por separado; solo `rim_l` la borraba; cambiar `spread`, `feather` o alejarla no).
-- **Costo**: COSTO_PENDIENTE
-- **Versión anterior** (una vuelta): sus cuadros, placas, hoja de contactos y MP4 quedaron en
-  `out/video/final_1turn/` y `out/video/animatic_1turn/` para comparar; se pueden borrar.
+  pasado medio período por cuadro un giro se lee al revés (rueda de carreta). Pico del
+  colector 15.3°/cuadro (0.34 del período), de la válvula 24.2°/cuadro (0.40).
+
+### Planos (`make_video.py:SHOTS`; `--threads` imprime la tabla)
+
+| Plano | t (s) | Lente | Movimiento de cámara | Qué pasa | Por qué |
+|---|---|---|---|---|---|
+| S1 | 0–2.2 | 50 mm | dolly in + arco | la cafetera armada; el colector arranca a los 2.0 s | apertura: ángulo bajo de héroe; el arco da paralaje sobre la piedra |
+| S2 | 2.2–4.0 | 85 mm | órbita contra el giro | la mitad superior gira, el mango barre | la cámara va en sentido horario y el colector antihorario: se leen el giro y su sentido |
+| S3 | 4.0–6.95 | 135 mm f/11 | macro: arco + grúa con la falda | la rosca sale de debajo de la falda vuelta a vuelta; la última frena; la falda se separa | el punto de la revisión: las 4 vueltas de una rosca de 2.5 mm, donde pasan |
+| S4 | 6.95–8.25 | 35 mm | follow cam: grúa con la subida | la mitad superior sube 125 mm y se asienta | la cámara la acompaña: queda en su lugar del cuadro y la caldera se va abajo |
+| S5 | 8.25–9.95 | 24 mm | sonda gran angular desde la válvula, grúa + paneo hacia arriba | la válvula gira en primer plano; sale el embudo; caen junta y placa | la válvula chica grande adelante y después lo que sale del medio, con perspectiva fuerte |
+| S6 | 9.95–11.3 | 85 mm f/8 | arco + grúa sobre la mitad superior | perno de bisagra y tapa; tornillo del mango y mango | perno de 2 mm y tornillo de 7 mm necesitan plano cerrado; el arco muestra que salen por su eje |
+| S7 | 11.3–12.2 | 135 mm f/11 | macro push-in, el foco sigue a la válvula | la última vuelta frena, la válvula sale hacia el lente y su perno sale de ella | la válvula mide 10 mm: macro |
+| S8 | 12.2–15.0 | 50 mm | pull back + órbita + grúa hacia abajo | sale la perilla; la cafetera explotada entera, quieta 2.4 s | cierre: se aleja para mostrar dónde quedó cada pieza, fuera de los ejes de la válvula (−Y) y del mango (−X) para que ambos desplazamientos se vean |
+
+- Cortes en la acción entre planos; fundidos solo al principio y al final. Lentes en
+  equivalente full-frame (36 mm); Jolteon recibe `lens=` 1.5× (su sensor) y `fstop` 1.5×.
+  `make_video.py --framing` verifica en los 360 cuadros que las piezas de cada plano (`keep`:
+  todas en los abiertos, la que importa en los cerrados) queden dentro del cuadro con 4.5 % de
+  borde: 0 cuadros fuera.
+- **Destello en S3, corregido en el animatic**: con la cámara a 3–5° de altura las caras del
+  colector que gira espejaban alternadamente el set oscuro y los brillos del key y el rim: la
+  luminancia media del colector oscilaba 57 % por período de cara (8 Hz). Subiendo la cámara a
+  11–14° espejan la mesada iluminada: 14 %. Medido como pide directing-videos (brillo medio
+  del sujeto por cuadro), por plano: S1 4 %, S2 9 %, S3 14 %, S4 11 % (es la caldera que sale
+  del cuadro), S5 4 %, S6 5 %, S7 11 % (la válvula que salta al foco), S8 5 %.
+- **Set y luz**: `gen_set.py --deep` (mesada de 6 × 6 m, papel a 6 m) para que los planos
+  abiertos no vean el borde de la losa; el grano fino de la piedra se prefiltra a su media (a
+  1–1.5 m queda muy por debajo de un píxel). Las luces son las del hero, fijas en el mundo (no
+  siguen a la cámara), apuntadas a 0.11 m (entre el centro de la cafetera armada y el de la
+  explotada); el key con `feather=1`, más `kick_r`, un panel que solo tiene el video para que la
+  tapa y las caras a −50° no queden negras desde las cámaras del lado del mango (S6, S8) ni la
+  cara de la válvula en el plano bajo (S1). El pocillo no aparece.
+
+### Render final: cámara en movimiento
+
+Con la cámara quieta y las mismas semillas el grano se congela (un píxel quieto sale idéntico
+en cada cuadro); con la cámara en movimiento no se puede, así que hacen falta más muestras:
+
+- Cada cuadro es el promedio en luz lineal de N renders de cuadro entero repartidos en un
+  obturador de 180°. N es **fijo en todo el plano**: el recorrido en pantalla más largo dentro
+  del obturador en el cuadro más rápido del plano ÷ 4 px (regla de la skill), con tope 16. Un
+  cambio de N dentro del plano rebaraja el grano por un cuadro; con N por cuadro, S2 lo
+  cambiaba 22 veces en 43 cuadros.
+- Cada sub-render lleva máx(S / N, 8) spp (con menos de 8 el reductor de ruido oscurece las
+  superficies oscuras ~10 %), S = las muestras por cuadro del plano según la opción. La
+  sub-render k usa la semilla 42 + k en todos los cuadros: el patrón de grano queda pegado a la
+  pantalla y cambia poco entre cuadros (correlación 0.89–0.99 medida).
+- Prueba de grano (12 cuadros seguidos de cada plano a 1280×720 con semilla fija, en CPU,
+  cambio del residuo pasa-altos entre cuadros en zonas lisas, niveles de 255; criterio de la
+  skill < 1–2): a 128 spp S1 ~0.9, S2 1.1, S4 0.9, S8 0.5; S5 1.3 y S6 1.5 a 128, por eso van a
+  256 en A. S3 tiene el fondo de mesada desenfocado y claro, el más granulado (amplitud ~4
+  niveles a 128 spp) pero también pegado a la pantalla (cambio ~0.6 por cuadro en el fondo).
+  S7 no se midió aparte (macro como S3).
+
+| Opción | S1 | S2 | S3 | S4 | S5 | S6 | S7 | S8 | Renders 1280×720 | CPU acá (4 núcleos Xeon 2.3 GHz, 2 procesos) |
+|---|---|---|---|---|---|---|---|---|---|---|
+| **A** (por defecto) | 128 | 128 | 128 | 128 | 256 | 256 | 128 | 128 | 2600 | ~11 h |
+| B (menos grano) | 256 | 192 | 256 | 256 | 256 | 512 | 128 | 256 | 2600 | ~16.5 h |
+| C (más barata) | 128 | 128 | 128 | 128 | 128 | 128 | 128 | 128 | 2600 | ~10 h |
+| E = A+E (también B+E, C+E) | A con 32 sub-renders en S3 | | | | | | | | 3736 | ~15.5 h |
+
+  N por plano (opción A): S1 2, S2 10, S3 16, S4 4, S5 6, S6 7, S7 6, S8 3
+  (`make_video.py --plan`). E sube S3 a 32: en su cuadro más rápido lo que más se
+  mueve recorre 194 px por obturador, así que con 16 muestras quedan pasos de ~12 px ahí (se
+  ven como copias suaves, sobre todo en el mango); con 32, ~6 px. E duplica el costo de S3.
+- Los tiempos de CPU son estimaciones a partir del cuadro del medio de cada plano renderizado
+  acá a 16 y 64 spp (costo fijo + costo por spp), no de un render completo; cada render de
+  1280×720 tiene ~5 s fijos (reductor de ruido y oráculos) aunque sea de 1 spp.
+- **Metal (no medido)**: no tengo un Mac. Estimo **1–4 h para la opción A en un M4 Pro**: en el
+  benchmark de Jolteon (M1) el path tracer en Metal es 1–4× más rápido que en la CPU del mismo
+  M1, la GPU de un M4 Pro tiene más núcleos y trazado de rayos por hardware, y su CPU sola ya
+  es varias veces la de este contenedor. El script mide el tiempo real: la línea de progreso
+  da el tiempo restante desde el primer cuadro, y `--grain-test` da el total medido por plano.
+- **CPU y Metal no se mezclan**: según el README de Jolteon, en Metal el ruido lo reconstruye
+  MetalRR (una red neuronal), no el À-Trous de la CPU, y el muestreo es otro; su benchmark
+  (Vulkan contra CPU) documenta imágenes distintas entre backends a igual spp. Así que la
+  salida de Metal puede diferir algo de la de CPU (el animatic y la prueba de grano de arriba
+  son de CPU): otro grano, sombras y reflejos apenas distintos. La clave de cada cuadro incluye el backend: si se cambia de
+  backend, se rehacen todos los cuadros en vez de mezclar.
+- **Reanudable**: un cuadro está hecho cuando su PNG existe y su `.key` coincide con el hash de
+  las escenas que lo componen (+ backend); sus sub-renders quedan en `out/video/final/subs/`
+  hasta que el cuadro se escribe, así que un corte a mitad de un cuadro de 16 sub-renders
+  retoma en la que iba. PNG a nombre temporal + rename. `--stride k:n` reparte los cuadros
+  entre procesos (cada uno con sus `.jolt` y temporales, ignorados por git).
+- **Strict por cuadro**: cada sub-render corre `--no-strict` y se parsea su lista de checks
+  (`out/video/final/log.w*.csv`, con dispositivo y tiempo). Fallan por diseño `NOISE_OK` (no
+  se alcanza a estos spp, el ruido no se exige), `VIS_OK` y `CLIP` en los planos cerrados
+  (piezas fuera de cuadro o cortadas por el borde a propósito) y `CAM_CLEAR` en S5 y S7 (la
+  cámara a 4.7–4.9 cm de la mesada, sin tocarla); cualquier otro aparece en el informe.
+- **Costo de la cámara**: la versión con dos planos fijos se estimaba en ~4 h de CPU acá
+  (grano congelado a 24 spp por cuadro); los ocho planos en movimiento cuestan ~11 h (opción A),
+  2.75×, por las muestras que pide la cámara en movimiento. El animatic: 0.9 h de CPU sumando
+  procesos (~30 min con dos).
+
+### Cómo renderizarlo (Mac con Metal)
+
+Hace falta: Python 3 con numpy y Pillow, ffmpeg de Homebrew y Jolteon compilado con GPU.
+
+```bash
+cd ~/src/jolteon && cargo build --release --features gpu --bin jolteon   # una vez
+cd <repo>/moka
+python3 -m venv .venv && .venv/bin/pip install numpy pillow   # una vez, si faltan
+brew install ffmpeg                                           # si falta
+./render_local.sh --test --backend cpu   # opcional, ~1 min: el camino entero en 3 cuadros chicos
+./render_local.sh --grain-test           # opcional: 12 cuadros por plano en Metal + grano y tiempo
+./render_local.sh                        # el video: Metal, opción A
+```
+
+- `render_local.sh` busca Jolteon en `$JOLTEON`, en el `PATH` y en
+  `~/src/jolteon/target/release/jolteon`, y usa el primero que renderiza de verdad una escena
+  chica con el backend pedido; si ninguno sirve dice cómo compilarlo. Usa `.venv/` si existe.
+- `--backend gpu` (por defecto; Metal en Mac) o `--backend cpu`; procesos en paralelo: 1 en
+  GPU, 2 en CPU (`--jobs N` para cambiarlo; si la GPU no se llena en el Monitor de Actividad,
+  `--jobs 2`). `--option B`, `C`, `E`, `B+E`, `C+E`. `--plan` muestra los renders por plano.
+- Se puede cortar con Ctrl-C (o cerrar la terminal) cuando sea: el mismo comando retoma.
+  Mientras renderiza, `caffeinate` evita que el Mac se duerma (con la tapa cerrada y sin
+  corriente igual se duerme). Imprime el avance y el tiempo restante cada minuto; el detalle
+  por cuadro queda en `out/video/final/logs/worker*.log`.
+- `--grain-test` renderiza los cuadros finales de verdad (cuentan para el video) y escribe
+  `out/video/final_grain_test.txt`: el grano por plano en Metal y el tiempo medido. Si algún
+  plano pasa de 2 niveles por cuadro, `--option B` (se rehacen solo los planos que cambian).
+- Al terminar codifica `renders/moka_desarme.mp4` y corre las verificaciones de la skill
+  (`--verify-only` las repite sin renderizar): la mecánica en números, el archivo con ffprobe
+  (duración, fps, resolución, color, sin sonido, decodificado entero), PSNR del MP4 contra los
+  PNG tal como se codificaron (≥ 40 dB), hoja de contactos del MP4, cuadros sacados del MP4 a
+  cada lado de cada corte, en el movimiento más rápido y en la pose final (enteros y el
+  centro al 2×), la estabilidad del grano por plano y los checks de strict y el dispositivo de
+  cada cuadro. Informe en `out/video/final_verify.txt`; imágenes en `out/video/final/check/`,
+  `out/video/final_sheet.png`, `final_shots.png` y `final_mp4_sheet.png` (todo local, ignorado
+  por git salvo el MP4). Las verificaciones no reemplazan mirar el video.
+- Sale con error (sin codificar) si falta algún cuadro, y el informe dice `FALLA` si el archivo
+  no tiene lo esperado o el PSNR no llega; el grano alto queda como `AVISO`.
+- Lo que el script necesita de git: `render_local.sh`, `render/make_video.py`,
+  `render/make_hero.py`, `render/scene.py`, `render/prep.py`, `materials.py`, `explode.py`,
+  `params.py`, `geom.py`, `out/moka.glb`, `out/set_deep.glb` y `out/moka.eval.txt` (las cajas
+  de las piezas: el encuadre y el desenfoque las leen; no hace falta Sculta). Sin HDR (el
+  entorno `studio_soft` viene con Jolteon) ni `.jolt` de plantilla: las escenas se generan en
+  `render/video_*.w<k>.jolt` y `out/render/*.glb`.
+- **Versiones anteriores**: `out/video/final_1turn/` y `animatic_1turn/` (una vuelta),
+  `animatic_2planos/` y `final_oldcam/` (dos planos fijos, 109 cuadros sin terminar),
+  `animatic_zoom/`: locales, se pueden borrar.
 
 ## Piezas (nombres estables en el GLB)
 
@@ -240,17 +307,17 @@ piedra/crema) vive en `pt=` de cada entrada y solo lo emite `jolt()`.
 ./build.sh            # modelos + gates (strict, lint, extensiones glTF, auditoría,
                       # 19 poses del desarme) ~3 min
 ./build.sh --renders  # + los dos finales (CPU, ~10-20 min cada uno en 4 núcleos)
-./build.sh --video    # + el video (horas en 4 núcleos; se puede cortar y retomar)
+./build.sh --video    # + el video con ./render_local.sh (Metal; sin GPU: ./build.sh --video --backend cpu)
+./render_local.sh     # solo el video (ver "Cómo renderizarlo"); se puede cortar y retomar
 python3 explode.py                         # roscas: vueltas = recorrido hasta liberar / avance
-python3 render/make_video.py --threads     # lo mismo en los cuadros del video + muestras de blur
-python3 render/make_video.py --stride 0:2 & python3 render/make_video.py --stride 1:2  # 2 procesos
+python3 render/make_video.py --threads     # lo mismo en los cuadros del video + plan del render final
+python3 render/make_video.py --plan --option B   # sub-renders y spp por plano de una opción
 # lookdev rápido, nunca para entregar:
 python3 render/make_hero.py --res 720x480 --spp 32 --no-strict --tag ld
 python3 render/make_video.py --still 6.5 --res 640x360 --spp 16 --tag ld   # un instante
 python3 render/make_video.py --still 10 --res 640x360 --spp 16 --tag x --light rim_r=-20
 python3 render/make_video.py --framing    # solo el chequeo de encuadre, sin render
-python3 render/make_video.py --bakelite   # solo la pasada de baquelita sobre lo ya renderizado
-python3 render/make_video.py --animatic   # 480x270, 4 spp, sin blur -> out/video/animatic.mp4
+python3 render/make_video.py --animatic   # 480x270, 4 spp por muestra -> out/video/animatic.mp4
 python3 render/make_video.py --qa --res 640x360 --spp 256   # strict completo, 1 por segundo
 ```
 
@@ -278,15 +345,20 @@ python3 render/make_video.py --qa --res 640x360 --spp 256   # strict completo, 1
   materiales por pieza verificado (`gen_moka.PART_MATERIALS`).
 - Renders: strict PASS, y cada final mirado entero y en recortes (metal, vidrio, juntas,
   válvula, pico, bisagra, mango).
-- Video: ningún sub-render falla un check de strict salvo `NOISE_OK` (`frames.csv`); los 264
-  PNG se leen; el MP4 decodificado contra los PNG da PSNR medio 42.3 dB (mínimo 40.3 dB, sin
-  contar los fundidos); los cuadros quietos del principio (f0–f21) y del final (f214–f263) son
-  idénticos bit a bit; el corte cae entre f81 y f82; en una zona quieta de la mesada el cambio
-  mediano entre cuadros es 0.02 niveles de 255. La pasada de baquelita cambia 0.5 % de los
-  píxeles de cada cuadro (máximo 1.8 %), sus ventanas coinciden con el cuadro al píxel (la
-  correlación de bordes es máxima sin desplazamiento) y con la baquelita quieta (f118–f147)
-  no cambia entre cuadros (0.00–0.04 niveles). Mirados: hoja de contactos, cuadros sacados del
-  MP4 (fundidos, giro, corte, desarme, final) y recortes al 200 % del mango y la perilla.
+- Video, esta versión: la mecánica la afirma `explode.py` al importarse y la repite el informe
+  (4 / 6.1 / 10.5 / 10.7 vueltas = recorrido / avance, orden, apoyo, quietos ≥ 2 s); encuadre
+  de los 360 cuadros dentro del 4.5 % (0 fuera); destellos por plano ≤ 14 % (ver Planos); el
+  animatic aprobado, decodificado entero (360 cuadros, 15.000 s) y mirado (hoja por plano y
+  cuadros sueltos). El render final no se hizo acá: lo verifica `render_local.sh` al terminar
+  (sección "Cómo renderizarlo"). Su camino se probó acá en CPU:
+  `./render_local.sh --test --backend cpu` (3 cuadros a 320×180: dos seguidos de S3 y uno de
+  S8), cortado con Ctrl-C al grupo de procesos a mitad de f0130 (no quedó ningún proceso; los 8
+  sub-renders hechos de 13 se conservaron y al retomar se usaron), y terminado: MP4 de 3
+  cuadros, ffprobe OK, PSNR 40.9 dB a crf 14 (a crf 16 daba 39.96 con cuadros de 8 spp: por
+  eso el encoder baja el crf si hace falta), grano entre los dos cuadros de S3 1.2 niveles,
+  cuadros sacados del MP4 mirados; y `--test --grain-test` (104 cuadros chicos + informe por
+  plano con el tiempo medido). Metal no se pudo probar (este contenedor no tiene GPU): el script
+  falla con el comando de compilación si el Jolteon encontrado no renderiza en GPU.
 
 ## Limitaciones
 
@@ -306,23 +378,24 @@ python3 render/make_video.py --qa --res 640x360 --spp 256   # strict completo, 1
 - La espuma del colector (`crema_upper`) tiene un moteado procedural algo grueso: de cerca
   recuerda a corcho más que a crema.
 - Sin vapor, sin gotas, sin manchas de café dentro del colector (cafetera nueva).
-- Video: el grano de la mesada (~10 % en primer plano, más en la mesada lejana y oscura) se
-  ve, aunque quieto; fuera de la ventana de acción está congelado exacto, adentro titila un
-  poco cerca de las piezas que se mueven (sombras, rebotes). El motion blur sigue siendo de
-  muestras discretas (cada ≤ 3 px en el giro, 3 muestras en el resto, donde el recorrido es
-  ≤ 9 px); los reflejos y sombras de las piezas que se mueven sobre las que no (el mango en el
-  aluminio de la caldera, las sombras en la mesada) quedan fuera de la máscara y conservan 3
-  pasos (son blandos, no se notan). Las 4 vueltas a ~1 vuelta/s seguidas, sin re-agarrar, son
-  más continuas que las de una mano. En el plano abierto las piezas chicas son chicas
-  (hexágono de la válvula ≈ 17 px, tornillos ≈ 12 px, perno de bisagra ≈ 4 px): el giro de la
-  válvula se ve pero chico, el de los tornillos no se ve (cilindros lisos), y ninguna tiene el
-  plano propio que la skill pide para piezas de menos de ~20 px. Las piezas se mueven en línea
+- Video: con la cámara en movimiento el grano no se puede congelar. Con las semillas fijas
+  queda pegado a la pantalla (correlación 0.89–0.99 entre cuadros) y se lee como una textura
+  fina quieta mientras la imagen se mueve debajo; lo más granulado es el fondo de mesada
+  desenfocado y claro de S3 (~4 niveles de amplitud a 128 spp). El ruido no se exige
+  (`NOISE_OK`). En Metal el grano puede ser otro (otro reductor de ruido) y no está medido:
+  `./render_local.sh --grain-test` lo mide antes del resto.
+- Video: el motion blur es de muestras discretas, N fijo por plano con pasos ≤ 4 px, salvo en
+  S3: con tope 16 quedan pasos de hasta ~12 px en el instante más rápido del giro (opción E:
+  ~6 px). Los reflejos y sombras de lo que se mueve también salen en N pasos (son blandos).
+- Video: el mango y la perilla de baquelita ya no tienen la pasada aparte a 192 spp de la
+  versión de cámara fija (sus ventanas suponían la cámara quieta); a 128 spp por cuadro pueden
+  verse algo más granulados que en el hero. Sin medir en finales.
+- Video: las piezas chicas siguen siendo chicas en los planos abiertos, pero cada una tiene su
+  plano cerrado (S3 la rosca, S5 y S7 la válvula, S6 perno y tornillo del mango). Los tornillos
+  son cilindros lisos: su giro está en las poses pero no se ve. Las piezas se mueven en línea
   recta con rampas suaves, sin manos ni física; arriba del horizonte de la mesada el fondo es
   negro. Sin sonido.
 - Video: los pasos de la válvula (M6×1) y de los tornillos (M4×0.7) son asumidos, sin
   referencia; la rosca de la válvula no está modelada (vástago liso), así que su recorrido
   hasta liberar sale de la geometría del vástago, no de una rosca que lint pueda probar.
-- Video: la baquelita sale de la pasada a 192 spp (ver arriba) y se ve como en el hero; la cara
-  interior del mango, que refleja el aluminio de frente, conserva un brillo granulado (también
-  en el hero). Los reflejos del mango y la perilla en el aluminio vienen del cuadro a 24 spp.
 - `out/` es intermedio, se regenera con `./build.sh` (lo pesado está en `.gitignore`).

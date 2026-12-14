@@ -632,14 +632,14 @@ def key_times():
     return [0.0] + CUTS + [hold]
 
 
-def encode(frames_dir, out, fades=True, keys=None):
-    """frames_dir/f%04d.png -> out (H.264 High, crf 16, BT.709 tagged; fades in the same -vf
-    chain as the colour matrix; key frames at the first frame and each cut)."""
+def encode(frames_dir, out, fades=True, keys=None, crf=16):
+    """frames_dir/f%04d.png -> out (H.264 High, BT.709 tagged; fades in the same -vf chain as
+    the colour matrix; key frames at the first frame and each cut)."""
     vf = (fade_chain() + "," if fades else "") + "scale=out_color_matrix=bt709:out_range=tv,format=yuv420p"
     tmp = out[:-4] + f".{os.getpid()}.tmp.mp4"
     cmd = ["ffmpeg", "-y", "-loglevel", "error", "-framerate", str(X.FPS),
            "-i", os.path.join(frames_dir, "f%04d.png"), "-vf", vf,
-           "-c:v", "libx264", "-profile:v", "high", "-crf", "16",
+           "-c:v", "libx264", "-profile:v", "high", "-crf", str(crf),
            "-force_key_frames", ",".join(f"{t:.4f}" for t in (key_times() if keys is None else keys)),
            "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709",
            "-color_range", "tv", "-movflags", "+faststart", tmp]
@@ -720,6 +720,7 @@ GRAIN_FRAMES = 12                           # grain test: consecutive frames aro
 GRAIN_SEED = 1000                           # ... + the middle one again with seeds SEED0 + 1000 + k
 GRAIN_WARN = 2.0                            # levels of 255 (rendering-animations-with-jolteon: < 1-2)
 PSNR_MIN = 40.0                             # dB, MP4 against the PNGs as encoded
+CRFS = (16, 14, 12)                         # x264 crf tried in turn until the MP4 reaches PSNR_MIN
 WORK_PER_RENDER = 8.0                       # fixed cost of one render in spp (measured: 5-12), for ETAs
 BACKEND = None                              # jolteon --backend (cpu, gpu, auto, vulkan); None: its default
 GPU_BACKENDS = ("gpu", "metal", "vulkan")
@@ -951,7 +952,7 @@ def progress(ctx):
         if pid_alive(st.get("pid")):
             sts.append(st)
     if not sts:
-        print("progreso: no hay procesos de render activos", flush=True)
+        print(f"[{time.strftime('%H:%M')}] preparando (plan de cada plano)...", flush=True)
         return 0
     total = sum(st["frames_total"] for st in sts)
     done_ = sum(st["frames_done"] for st in sts)
@@ -1143,8 +1144,9 @@ def psnr_frames(mp4, seq_dir, fades, work_dir):
     return vals
 
 
-def mp4_frames(mp4, picks, out_dir):
-    """Frames taken from the MP4 itself: picks = [(sequence index, label)] -> [png paths]."""
+def mp4_frames(mp4, picks, out_dir, frame_ids):
+    """Frames taken from the MP4 itself: picks = [(sequence index, label)] -> {index: png}
+    (named after the video's frame numbers, frame_ids[index])."""
     os.makedirs(out_dir, exist_ok=True)
     for p in glob.glob(os.path.join(out_dir, "mp4_*.png")):
         os.remove(p)
@@ -1157,7 +1159,7 @@ def mp4_frames(mp4, picks, out_dir):
     paths = {}
     for n, k in enumerate(idx):
         src = os.path.join(out_dir, f"mp4_tmp_{n + 1:03d}.png")
-        dst = os.path.join(out_dir, f"mp4_{k:04d}.png")
+        dst = os.path.join(out_dir, f"mp4_f{frame_ids[k]:04d}.png")
         if os.path.exists(src):
             os.replace(src, dst)
             im = Image.open(dst).convert("RGB")
@@ -1196,11 +1198,16 @@ def finalize(ctx):
         os.makedirs(seq)
         for n, (i, _t) in enumerate(frames):
             shutil.copyfile(os.path.join(ctx["frames"], f"f{i:04d}.png"), os.path.join(seq, f"f{n:04d}.png"))
-        encode(seq, ctx["mp4"], fades=False, keys=[0.0])
     else:
         seq = ctx["frames"]
-        encode(seq, ctx["mp4"])
-    lines, fails, warns = verify(ctx, frames, keys, seq)
+    for crf in CRFS:                        # crf 16; lower only if the MP4 misses PSNR_MIN
+        encode(seq, ctx["mp4"], fades=not ctx["test"], keys=[0.0] if ctx["test"] else None, crf=crf)
+        ps = psnr_frames(ctx["mp4"], seq, fades=not ctx["test"], work_dir=ctx["check"])
+        mean = float(np.mean([min(p, 100.0) for p in ps])) if ps else float("nan")
+        print(f"crf {crf}: PSNR medio {mean:.2f} dB", flush=True)
+        if mean >= PSNR_MIN:
+            break
+    lines, fails, warns = verify(ctx, frames, keys, seq, ps, crf)
     if not ctx["test"]:
         contact_sheet(ctx["frames"], os.path.join(VIDEO, "final_sheet.png"))
         shots_sheet(ctx["frames"], os.path.join(VIDEO, "final_shots.png"))
@@ -1217,8 +1224,9 @@ def finalize(ctx):
     return 1 if fails else 0
 
 
-def verify(ctx, frames, keys, seq):
-    """The video checks of rendering-animations-with-jolteon / directing-videos."""
+def verify(ctx, frames, keys, seq, ps, crf):
+    """The video checks of rendering-animations-with-jolteon / directing-videos (ps: the
+    per-frame PSNR of the MP4 as encoded, at x264 crf `crf`)."""
     mp4, res, n = ctx["mp4"], ctx["res"], len(frames)
     fails, warns = [], []
     L = [f"Verificación de {os.path.relpath(mp4, ROOT)} ({time.strftime('%Y-%m-%d %H:%M')}), opción "
@@ -1246,13 +1254,12 @@ def verify(ctx, frames, keys, seq):
     L.append("   " + ("OK" if not bad else "NO coincide: " + ", ".join(bad)))
     fails += [f"archivo: {', '.join(bad)}"] if bad else []
 
-    ps = psnr_frames(mp4, seq, fades=not ctx["test"], work_dir=ctx["check"])
     fin = [min(p, 100.0) for p in ps]
     mean = float(np.mean(fin)) if fin else float("nan")
     worst = sorted(range(len(fin)), key=lambda k: fin[k])[:5]
     L += ["", "3. Fidelidad del encode (MP4 decodificado contra los PNG tal como se codificaron, "
               "fundidos incluidos)",
-          f"   PSNR medio {mean:.2f} dB (mín. pedido {PSNR_MIN:.0f}), {len(ps)} cuadros comparados; "
+          f"   crf {crf}: PSNR medio {mean:.2f} dB (mín. pedido {PSNR_MIN:.0f}), {len(ps)} cuadros comparados; "
           f"peores: " + ", ".join(f"f{frames[k][0]:04d} {fin[k]:.1f}" for k in worst)]
     if len(ps) != n or not mean >= PSNR_MIN:
         fails.append(f"PSNR {mean:.1f} dB / {len(ps)} de {n} cuadros")
@@ -1260,9 +1267,9 @@ def verify(ctx, frames, keys, seq):
     sheet = os.path.join(ctx["sheets"], "final_mp4_sheet.png" if not ctx["test"] else "test_mp4_sheet.png")
     every = 12 if n >= 60 else 1
     cols = 5 if n >= 60 else n
-    rows = max(1, -(-n // every // cols))
+    trows = max(1, -(-n // every // cols))
     r = run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-i", mp4, "-vf",
-             f"select=not(mod(n\\,{every})),scale=426:-1,tile={cols}x{rows}", "-frames:v", "1", sheet])
+             f"select=not(mod(n\\,{every})),scale=426:-1,tile={cols}x{trows}", "-frames:v", "1", sheet])
     L += ["", f"4. Hoja de contactos del MP4 (1 de cada {every} cuadros): "
               + (os.path.relpath(sheet, ROOT) if r.returncode == 0 else f"ERROR {r.stderr[-300:]}")]
 
@@ -1280,12 +1287,16 @@ def verify(ctx, frames, keys, seq):
               (seq_of[frames[-1][0]], "pose final")]
     if ctx["test"]:
         picks += [(k, "cuadro de prueba") for k in range(n)]
-    paths = mp4_frames(mp4, picks, ctx["check"])
+    paths = mp4_frames(mp4, picks, ctx["check"], [i for i, _t in frames])
+    labels = {}
+    for k, label in picks:
+        if label not in labels.setdefault(k, []):
+            labels[k].append(label)
     L += ["", "5. Cuadros sacados del MP4 (enteros y el centro al 2x), para mirarlos:"]
-    for k, label in sorted(set(picks)):
+    for k in sorted(labels):
         p = paths.get(k)
-        L.append(f"   f{frames[k][0]:04d} {frames[k][1]:6.3f} s {shot_at(frames[k][1])['name']}: {label} -> "
-                 + (os.path.relpath(p, ROOT) if p else "NO SE PUDO EXTRAER"))
+        L.append(f"   f{frames[k][0]:04d} {frames[k][1]:6.3f} s {shot_at(frames[k][1])['name']}: "
+                 f"{'; '.join(labels[k])} -> " + (os.path.relpath(p, ROOT) if p else "NO SE PUDO EXTRAER"))
         if not p:
             fails.append(f"no se pudo extraer f{frames[k][0]:04d} del MP4")
 
@@ -1334,7 +1345,7 @@ def grain_report(ctx):
          f"{ctx['res'][0]}x{ctx['res'][1]}): {GRAIN_FRAMES} cuadros seguidos por plano + el del medio "
          "con otras semillas.  Niveles de 255 en zonas lisas; el criterio es cambio por cuadro "
          f"< 1-2 (aviso > {GRAIN_WARN:.0f})."]
-    tot_one, missing, warns = 0.0, 0, []
+    tot_one, missing, warns, untimed = 0.0, 0, [], []
     for s, frs, (mi, mt) in g:
         jobs = [frame_job(ctx, i, t) for i, t in frs]
         j2 = grain_second(ctx, mi, mt)
@@ -1352,6 +1363,8 @@ def grain_report(ctx):
         per = float(np.mean(sec)) if sec else float("nan")
         p = shot_plan(ctx, s)
         tot_one += per * p["frames"] if sec else 0.0
+        if not sec:                         # its test frames resumed from cached sub-renders
+            untimed.append(s["name"])
         verdict = "OK" if gs and gs[0] <= GRAIN_WARN else "AVISO: subí los spp de este plano"
         if not (gs and gs[0] <= GRAIN_WARN):
             warns.append(s["name"])
@@ -1361,8 +1374,10 @@ def grain_report(ctx):
     if missing:
         L.append(f"{missing} planos incompletos: corré la prueba de nuevo (retoma).")
     else:
-        L.append(f"Tiempo medido para el video entero con esta opción: ~{fmt_h(tot_one)} en un proceso "
-                 "(con --jobs N en paralelo, algo menos; los cuadros de esta prueba ya cuentan).")
+        L.append(f"Tiempo medido para el video entero con esta opción: {'más de ' if untimed else '~'}"
+                 f"{fmt_h(tot_one)} en un proceso" + (f" (sin contar {', '.join(untimed)}: sus cuadros se "
+                                                      "retomaron de sub-renders guardados)" if untimed else "")
+                 + "; con --jobs N en paralelo, algo menos; los cuadros de esta prueba ya cuentan.")
         L.append("Resultado: " + ("OK, podés renderizar el resto." if not warns else
                                   f"grano alto en {', '.join(warns)}: probá --option B."))
     text = "\n".join(L) + "\n"

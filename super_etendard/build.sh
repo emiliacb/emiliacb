@@ -25,7 +25,7 @@ $SCULTA eval out/match/level_gearup.sculta --strict --scene --out out/match/leve
 python3 render/glb_post.py out/match/level_gearup.glb out/match/level_gearup_split.glb out/match/level_gearup.parts.txt --no-contact > /dev/null
 (cd render && python3 make_match.py > /dev/null \
   && for v in side top front rear; do $JOLT eval match_$v.jolt --no-strict --out ../out/match/model_$v.png > ../out/match/model_$v.log 2>&1; done \
-  && for i in $(seq -w 0 15); do $JOLT eval sweep_$i.jolt --no-strict --out ../out/match/sweep_$i.png > /dev/null 2>&1; done)
+  && for i in $(seq -w 0 21); do $JOLT eval sweep_$i.jolt --no-strict --out ../out/match/sweep_$i.png > /dev/null 2>&1; done)
 python3 render/compare.py > /dev/null
 python3 render/photo_match.py > /dev/null
 python3 render/feature_crops.py > /dev/null      # photo | model crops per feature -> out/match/crops/

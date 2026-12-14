@@ -6,9 +6,15 @@ out/lookdev/
 out/*.out
 out/*.err
 out/*.eval.txt
+# ... but the assembled pot's part boxes: the video's framing / blur code reads them
+# (render_local.sh needs them without sculta)
+!out/moka.eval.txt
 render/*_ld*.jolt
 render/*_mq*.jolt
 renders/*.log
+renders/*.tmp.mp4
+# local python env for render_local.sh (numpy, Pillow)
+.venv/
 # video frames and animatics (rebuild with ./build.sh --video)
 out/video/*/
 out/explode/

@@ -2,8 +2,8 @@
 
 A procedural model of the Super Étendard, parked nose-high on its gear, in the markings
 of Argentine Navy (COAN) aircraft 3-A-209. It is built with Sculta, gated in Python and
-rendered with Jolteon. One generator produces every output. This is **revision 4**
-(geometry and matching only; **the finals in `out/final_*.png` are still the revision 3
+rendered with Jolteon. One generator produces every output. This is **revision 4c**
+(geometry and matching only, with the alignment gate of the matching-reference-photos skill; **the finals in `out/final_*.png` are still the revision 3
 renders** and have not been re-rendered: the photo matches, the feature crops,
 `refs/DIFFS.md` and the sweep sheet are waiting for the user's review first).
 Revision 3 sources are in `out/before/params_r3.py` and `gen_r3.py`; the r2 build is in
@@ -41,6 +41,11 @@ solved cameras (see *Reference matching*).
    antenna fairing and tail light overhang the fin trailing edge by 0.09 m. Span 9.66 m
    (+0.6 %) includes the wing-tip nav lights.
 8. No game or print variant: the brief asked for renders only.
+9. **Alignment gate (r4c)**: only one photo, a French SEM (sister variant), passes the gate,
+   so the r4c feature crops cover the shapes shared by both variants only. The exact-variant
+   photos (ara, c04, c09, c01, user_photo_5) fail: wing flex and tailplane trim in flight,
+   noisy scans, or picks to redo. The r4 tank, intake and gear rows are therefore **not
+   re-checked** under the gate (see `refs/DIFFS.md`).
 
 ## Errors fixed in revision 3 (r2 → r3; all checked in `out/match/`)
 | Previous build | Real aircraft (evidence) | Now |
@@ -65,6 +70,8 @@ solved cameras (see *Reference matching*).
 | intake cowl bulging behind a recessed lip, mouth hidden, opening about 0.27 m | lip is the widest point, mouth top +0.51 / bottom -0.29 m at x 3.1-3.3 | `INT_X0` 3.20, `INT_Z0/Z1` -0.29/+0.51, lip apex 0.46 m out, duct 5.5 m deep |
 | nose wheels 0.30 m apart, under the leg | wheels nearly touching, 0.4 m aft of the leg | `NOSE_TRACK` 0.20, `NOSE_LINK` 0.40 |
 | no drop tanks, empty pylons at 2.05 m | two tanks, axes at about +-2.5 m, noses about 2 m ahead of the wing LE (4 solved cameras) | `tank_L/R` 4.5 m × 0.50 m, nose at 5.6 m, pylons moved to 2.50 m |
+| (r4c) fin LE swept 60 deg | the measured fin-LE edge angle was off by 3-6 deg in six photos | `FIN_ROOT_LE` 9.22: 65 deg; edge errors now 0.1-0.8 deg (underside 1.8) |
+| (r4c) flat fin tip | tip TE corner 0.03-0.23 m above the model in five photos | tip cut rising 0.10 m aft (`FIN_TIP_RISE`), tip fairing follows it |
 
 ## Reference matching (skill: matching-reference-photos)
 - `refs/SOURCES.md`: every image with URL, licence and variant. `refs/FEATURES.md`: 18
@@ -74,34 +81,34 @@ solved cameras (see *Reference matching*).
   200 m), mapped to the drawing at 60 px/m. Side and plan outlines agree within 1–2 drawing
   pixels (0.06–0.12 m, under 1 % of length) except the main-gear position (the photos
   were followed) and the canopy top (model 0.07 m lower).
-- **Solved-camera photo matches** (`render/photo_match.py`): a Levenberg–Marquardt
-  solve of position, aim, roll and lens from 5–7 landmarks (fit points), then extra
-  landmarks are only *checked*. Output: `out/match/photo_<key>_compare.png`
-  (photo | render | overlay) and `photo_<key>_overlay.png`.
+- **Solved-camera photo matches and the alignment gate** (`render/photo_match.py`, r4c).
+  - **Camera solve**: a Levenberg-Marquardt solve of position, aim, roll and lens:
+    - from 5-6 hand-picked landmarks (12x zoom tiles), measured on the GLB;
+    - plus the straight edges, found automatically next to the projected model edges and fitted as angle residuals.
+  - **Excluded as moving parts**: the all-moving tailplane and the gear in flight.
+  - **Gate**: at least 6 landmarks (fit + held out), each within 0.5 % of the 14.31 m length at the image scale, and every edge within 1 deg.
+  - **Gizmo**: 2 m body axes at three anchors, drawn on the photo and on the render. A renderer check re-projects the anchors from the rendered depth to 0.3-0.6 px.
+  - **Outputs**:
+    - `out/match/photo_<key>_gate.png`: gizmo, edges and angle table;
+    - `photo_<key>_compare.png` and `photo_<key>_overlay.png`;
+    - `photo_<key>_ids.npz`: Cryptomatte IDs and depth of the solved view.
 
-  In r4 one or two landmarks per photo are **held out** (not fitted) and their residual
-  is the honest error; `closer=` depth-order constraints reject mirror solutions, which
-  near-orthographic lenses otherwise produce with a perfectly matching outline.
-  Numbers: `out/match/photo_match.json`; per-photo quality table: `refs/DIFFS.md`.
-
-  | Match | Photo | Fit RMS (% length) | Held out |
-  |---|---|---|---|
-  | `landing` | `refs/da_DA00018383_Si.jpg` (3/4 front-right) | 0.42 % | 0.04 % |
-  | `parked` | `refs/user/user_photo_4.png` (parked, 3/4 front-left) | 0.43 % | 1.0 % |
-  | `ara` | `refs/user/user_photo_3.png` (3/4 front-left, flight) | 0.60 % | 1.6 % |
-  | `profile` | `refs/aw_photo_02.jpg` (port profile) | 0.65 % | none possible |
-  | `top` | `refs/commons/c09.jpg` (from above) | 1.25 % | 0.5 % |
-  | `rear34` | `refs/commons/c01.jpg` (3/4 rear-right, high) | 1.27 % | 1.6 % |
-  | `underside` | `refs/user/user_photo_5.png` (below/starboard) | 0.66 % | **5.7 %** (weak) |
-  | `museum34` | `refs/aatlse_sem_04.jpg` (night, wide angle) | 1.7 % | **4.0 %** (weak) |
-- **Feature crops** (`render/feature_crops.py`, `out/match/crops/`): for each feature a
-  3D box is projected through every solved camera that sees it, and photo | model | blend
-  are cut from the same frame. `crops/<feature>.png` stacks all views of one feature;
-  `refs/DIFFS.md` lists every difference found on them, its 3D cause, the fix and
-  whether it was re-checked.
-- **Sweep**: `out/match/sweep_sheet.png` (`render/sweep_sheet.py`), 8 azimuths × 2
-  elevations, each paired with the nearest reference photo (solved camera or estimated
-  view direction) and the angle between them.
+  **Only `landing` (`refs/da_DA00018383_Si.jpg`, a French SEM: sister variant) passes the
+  gate.** The 8 others fail and are not compared; why each fails is in the camera table of
+  `refs/DIFFS.md`. In short:
+  - in-flight wing flex and tailplane trim (ara, c04, profile);
+  - a parked attitude different from the posed model (SEM parked);
+  - noisy scans or wide-angle lenses (c09, museum34);
+  - picks that need redoing (c01, underside).
+- **Feature crops** (`render/feature_crops.py`, `out/match/crops/<feature>__landing.png`), only from gate-passing photos:
+  - **Window**: the model pixels that are visible in the solved view (depth + Cryptomatte from the EXR) and whose 3D point lies in the feature's box. A hidden feature is not cropped.
+  - **Render**: path-traced (64 spp) through the same un-rolled camera, with `lens=` and `shift=` and no frame above 4096 px.
+  - **Panels**: the de-rolled photo | the render | a 50/50 blend.
+  - **Findings**: `refs/DIFFS.md`.
+- **Sweep**: `out/match/sweep_sheet.png` (`render/sweep_sheet.py`).
+  - **Views**: 8 azimuths × 2 elevations, plus straight port, starboard, front, rear, top and bottom.
+  - **Framing**: each view is framed tight, with the lens computed from the model's vertices to 88 % fill.
+  - **Pairing**: each view sits next to the nearest reference photo. Views with no photo within 30 deg are marked as gaps: rear low, starboard, rear high, front-starboard high, straight starboard, rear, top and bottom.
 - **Before / after**: `out/compare_before_after_3view.png` (old and new model over the
   same 3-view) and `out/compare_before_after_finals.png`.
 
