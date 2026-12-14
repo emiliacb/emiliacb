@@ -262,15 +262,18 @@ python3 render/make_video.py --qa --res 640x360 --spp 256   # strict completo, 1
   es chapa de 0.4 mm — y `THIN_WALL backdrop` — el papel de estudio del set tiene 1 mm. En
   `set_deep` además `THIN_WALL` y `EXTREME_ASPECT` de la mesada: una losa de 6 × 6 m y 30 mm
   dispara las heurísticas de proporción.
-- Desarme: `build.sh` lintea la cafetera en 11 instantes de `explode.py:LINT_TIMES`
-  (armada, cada fase después de que se separan las roscas, final): limpia salvo
-  `THIN_WALL filter_plate`. Un barrido cada 2 cuadros dio limpio desde 3.25 s. El giro
-  (0.9–3.1 s) no se lintea: la rosca es derecha y el colector gira hacia el lado que
-  desenrosca (girarlo al revés intersecta en todos los ángulos probados; al derecho queda
-  limpio a 15°, 90° y 180°), pero con 28 segmentos por vuelta la flecha de la cuerda en
-  r = 31 mm (~0.195 mm) iguala el juego de diseño de 0.2 mm y las mallas solo vuelven a
-  coincidir cada 90°: a mitad de vuelta lint reporta `PART_INTERSECTION`/`GRAZING_GAP`
-  caldera↔colector por el facetado.
+- Desarme: `build.sh` lintea la cafetera en 19 instantes de `explode.py:LINT_TIMES` (armada;
+  el giro a 90, 540, 990, 1350 y 1440°; la subida a +0.3 y +2 mm de la rosca libre; la válvula
+  a media vuelta; cada fase; final): limpia salvo `THIN_WALL filter_plate`. Un barrido aparte
+  (el giro cada 90°, 16 poses, y cada 3 cuadros desde la subida hasta el final, 50 poses) dio 63
+  limpias y 3 `GRAZING_GAP` justo al empezar una separación: caldera↔válvula a 7.5 y 7.625 s
+  (0.002 y 0.03 mm) y tornillo de la perilla↔tapa a 11.125 s (0.02 mm). Es la luz real de una
+  pieza que empieza a alejarse mientras es menor que la ventana rasante de Sculta (5e-4 × la
+  diagonal del par, ~0.1 mm); por eso `LINT_TIMES` toma la válvula a media vuelta (0.5 mm) y no
+  en su arranque. Ninguna intersección en ninguna pose. El giro solo se lintea en múltiplos de
+  90°: con 28 segmentos por vuelta la flecha de la cuerda en r = 31 mm (~0.195 mm) iguala el
+  juego de diseño de 0.2 mm y las mallas solo vuelven a coincidir cada 90°; a mitad de camino
+  lint reporta `PART_INTERSECTION`/`GRAZING_GAP` caldera↔colector por el facetado.
 - GLB: cada primitiva tiene un material de la librería y `metallic` ∈ {0, 1}; conjunto de
   materiales por pieza verificado (`gen_moka.PART_MATERIALS`).
 - Renders: strict PASS, y cada final mirado entero y en recortes (metal, vidrio, juntas,
