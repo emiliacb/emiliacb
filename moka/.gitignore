@@ -1,0 +1,10 @@
+# heavy or derived intermediates (rebuild with ./build.sh)
+__pycache__/
+out/render/
+out/lookdev/
+out/*.out
+out/*.err
+out/*.eval.txt
+render/*_ld*.jolt
+render/*_mq*.jolt
+renders/*.log

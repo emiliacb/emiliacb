@@ -1,0 +1,127 @@
+# Moka pot + glass coffee cup
+
+Italian stovetop moka pot (3-cup class, octagonal cast aluminium, black phenolic handle and knob,
+brass safety valve) and a small clear-glass coffee cup ("pocillo") with espresso.
+Built with Sculta (geometry) and Jolteon (path-traced renders).  Unbranded on purpose: no logo,
+no embossing.
+
+```
+./build.sh             # materials gate -> generate -> sculta eval --strict -> lint -> GLB audit
+./build.sh --previews  # ... + the cheap look-dev renders (960 px, 24 spp, --no-strict)
+./build.sh --renders   # ... + the final renders in renders/ (slow: see "Render budget")
+```
+Needs `sculta 0.4.6`, `jolteon` (both in `~/.cargo/bin`), `python3` with `numpy` and `Pillow`.
+
+## Layout
+
+| Path | What |
+|---|---|
+| `params.py` | every dimension (mm), each tagged `[S]` source or `[A]` assumed |
+| `materials.py` | the single material library (11 entries) + emitters for Sculta and Jolteon + the gates (`python3 materials.py --check [glb ...]`) |
+| `scl.py` | small helpers for emitting Sculta-Pipe (number formatting, octagonal revolve, Catmull-Rom paths) |
+| `gen_moka.py` | pot generator. `--lid DEG` open pose, `--cutaway` section variant |
+| `gen_cup.py` | cup generator. `--coffee` adds espresso + crema |
+| `render/make_env.py` | procedural studio HDRI (feathered softboxes) + the facet-derived rig |
+| `render/make_shot.py` | writes one `.jolt` per shot from the GLBs and the library, renders it |
+| `build.sh` | the whole pipeline |
+| `renders/` | final PNGs (see below) |
+| `out/` | regenerated intermediates (.sculta, .glb, .jolt, lint JSON, previews); git-ignored |
+
+## Parts
+
+Pot (`out/moka.glb`, 13 parts + 2 instanced rivets, all watertight, 0 non-manifold edges):
+
+| Part | Material | Notes |
+|---|---|---|
+| `boiler` | `alu_polished` outside, `alu_cast_raw` inside | hollow cast shell, 3 mm walls, funnel seat web, plain bore for the collector spigot, shallow base recess |
+| `collector` | same two | hollow, 2.4 mm walls, tapered flat-sided skin, spigot, gasket seat, riser column with bore, handle boss pad, spout with pouring trough |
+| `funnel` | `alu_satin` | spun cone + flange + hollow stem (the real water path) |
+| `filter_plate` | `stainless_brushed` | disc between funnel and gasket |
+| `gasket` | `silicone_gasket` | ring in the collector seat |
+| `valve` | `brass_valve` | hex flange + body on the front flat |
+| `bracket` + `rivet_0/1` | `alu_satin` | stamped strap on the handle flat, riveted to the boss, hinge ear |
+| `handle` + `handle_rivet` | `bakelite_black`, `stainless_brushed` | phenolic head sleeve + swept horn, steel rivet through boss |
+| `lid` | `alu_polished` | hollow pressed lid, locating lip, hinge lugs |
+| `lid_knob`, `lid_screw` | `bakelite_black`, `stainless_brushed` | knob with blind screw pocket, pan-head screw |
+| `hinge_pin` | `stainless_brushed` | through ear and both lid lugs |
+
+Cup (`out/cup_filled.glb`): `cup` (`glass_clear`, one solid with the tube handle, thick punted base,
+rounded rim), `coffee` (`coffee_liquid`), `crema` (`coffee_crema`).  The coffee keeps a 0.12 mm air
+film to the glass so there are no coincident dielectric faces.
+
+Variants are poses/verification aids, not new models: `moka_open.glb` (lid 62 deg about the hinge pin),
+`moka_cut.glb` (y>0 half removed, cut faces painted `section_cut`).  Not built because the brief did not
+ask for them: game asset (Hullyeah LODs/collision), exploded view, print variant.
+
+## Dimensions and sources
+
+Reference class: Bialetti-type 3-cup pot.  `[S]` = retail data sheets (JB Hi-Fi, Maxicoffee,
+John Lewis, Linen Chest listings): about 160 mm tall with the knob, about 90 mm across the base,
+about 150 mm with the handle, 130 ml, about 480-500 g.  Everything else is `[A]` assumed from standard
+construction (wall thicknesses, seam, riser, funnel depth, bracket, rivets, hinge, knob).  See `params.py`;
+nothing was measured from a physical sample.
+
+Check numbers (from `sculta eval`): pot bbox x -58 ... 92.4 (spout to handle tip), z 0 ... 162.5;
+cup 62 mm tall, 63.8 mm rim diameter, coffee about 69 ml at 51 mm.
+
+## Materials
+
+One table (`materials.py: LIB`) feeds Sculta (`mat(name, color=, metallic=, roughness=)`, full arguments,
+never a bare name) and Jolteon (`jolt()` overrides, linear `base=`).  Rules enforced by
+`materials.py --check`: metallic exactly 0 or 1; metals from measured linear F0 (aluminium
+0.913/0.922/0.925, stainless 0.58, brass 0.91/0.78/0.42), dielectric sRGB albedo 0.03-0.90, glass IOR
+1.52, kwargs must exist in `jolteon spec`, every GLB primitive must carry a library material
+(the gate caught a stray `default` material from a cutter without one).
+
+Jolteon `mat()` replaces every material of a part, so the two-material boiler and collector are rebuilt
+in a surface shader (`jolt_dual`: octagonal-norm distance to the outer skin decides skin vs cast
+interior; machined rim above `rim_z`; optional section-plane colour for the cutaway).  The pot is therefore
+never yawed in the `.jolt`: the camera and the HDRI rotate instead.
+
+## Lint: findings and why they stay
+
+`sculta lint --unit mm` on the assembled pot: 6 `PART_INTERSECTION` warnings, all deliberate press fits
+(the finding does not name its pair; pairs come from the `Intersecting` contacts):
+
+| Pair | Why |
+|---|---|
+| `boiler` / `valve` | valve body sunk 0.6 mm into the facet (threaded seat) |
+| `collector` / `handle_rivet`, `collector` / `rivet_0`, `rivet_1` | rivet shanks go into the boss pad |
+| `handle` / `handle_rivet` | steel rivet through the phenolic head (0.001 mm sink) |
+| `lid` / `lid_knob` | knob sunk 0.3 mm on its seat |
+
+`FlushContact` pairs are real seats (funnel flange on the boiler web, filter plate on funnel and gasket,
+strap on the boss, `coffee`/`crema`).  Bevel width clamps on tiny edges (collector vertical bevel falls
+back to a 1-segment chamfer; riser and screw edges) are accepted; they only soften sub-millimetre edges.
+Cup lint is clean apart from `coffee`/`crema` flush contact.
+
+## Renders
+
+Set: walnut-like board (procedural shader, no textures) on a dark HDRI void.  The lighting is derived from
+the pot's geometry: a flat facet reflects the environment at twice its normal azimuth, so
+`make_env.facet_rig()` puts one soft strip per visible facet (bright / dim / dark / rim) so that the
+polished facets show different tones and soft falloffs instead of one grey; a big top box lights the lid
+and a dim back box is reflected by the flat lid top.  Every camera looks down, so the whole frame is
+below the horizon and no softbox shows in the background.
+
+RENDER_TABLE_PLACEHOLDER
+
+## Known limits (honest list)
+
+- Not a scan-level asset: no logo, no stamped markings, no thread geometry (plain bores with clearance),
+  no casting texture or tool marks beyond Jolteon's procedural cast finish, no wear, no mould parting
+  line on the phenolic parts.  Handle is one swept horn plus a block head, simplified against a real moulding.
+- Dimensions are class-typical, not a measured product.
+- The glass cup has no hand-made imperfections (seeds, cords).  The 0.12 mm air film is a modelling
+  convenience.
+- Procedural wood: reads well at product-shot distance, would not survive a macro of the board itself.
+- Cutaway exists for the pot only: Sculta's boolean cannot cut the fused revolve + tube-handle glass cup with
+  a half-space (`SCULTA_BOOLEAN_APPROXIMATE` / coplanar at every plane offset tried).
+
+## Render budget
+
+Four CPU cores.  960 px preview at 24 spp: 10-15 s.  Strict finals need far more than the usual
+192 spp for this kind of scene (glossy metal + glass + dark dielectrics + several small strip lights):
+`noise_p95` measured on the hero was 0.21 at 96 spp, 0.22 at 192 spp (960x600), 0.13 at 384 spp against
+a gate of 0.10; 768 spp passes.  Probe strict at low resolution with the final spp first (a failing strict
+render writes no PNG).

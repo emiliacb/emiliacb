@@ -67,9 +67,9 @@ LIB = {
         kind="metal", metal="aluminium", f0=(0.912, 0.914, 0.918), rough=0.36,
         pt=dict(smudge=0.05, wear_color=(0.912, 0.914, 0.918), substrate="metal")),
     "phenolic_black": dict(
-        desc="Black phenolic thermoset (bakelite) moulding, satin as-moulded.",
-        kind="dielectric", srgb=(0.040, 0.039, 0.038), rough=0.36,
-        pt=dict(smudge=0.12, bevel_mm=0.5, edge_wear=0.05, substrate="polymer")),
+        desc="Black phenolic thermoset (bakelite) moulding, semi-gloss as-moulded.",
+        kind="dielectric", srgb=(0.040, 0.039, 0.038), rough=0.24,
+        pt=dict(smudge=0.06, bevel_mm=0.5, edge_wear=0.05, substrate="polymer")),
     "rubber_nbr": dict(
         desc="Food-grade NBR rubber gasket, matte moulded.",
         kind="dielectric", srgb=(0.045, 0.043, 0.042), rough=0.78, pt=dict()),
@@ -101,9 +101,9 @@ LIB = {
     "stone_honed": dict(
         desc="Honed dark grey limestone worktop (set), low gloss.",
         kind="dielectric", srgb=(0.20, 0.195, 0.19), rough=0.55,
-        # domain-warped mottling (3-15 cm) + fine grain (~2 mm); modulates the library base
-        pt=dict(shader="w=noise(pos*9+noise(pos*29)*1.7); f=noise(pos*480); "
-                       "base=base*(0.84+0.30*w+0.06*f); rough=rough+0.10*(w-0.5)")),
+        # domain-warped mottling (3-15 cm) + faint grain (~4 mm); modulates the library base
+        pt=dict(shader="w=noise(pos*9+noise(pos*29)*1.7); f=noise(pos*260); "
+                       "base=base*(0.85+0.30*w+0.035*f); rough=rough+0.10*(w-0.5)")),
     "backdrop_paper": dict(
         desc="Charcoal warm-grey seamless studio paper (set, low-key).",
         kind="dielectric", srgb=(0.17, 0.168, 0.165), rough=0.9,

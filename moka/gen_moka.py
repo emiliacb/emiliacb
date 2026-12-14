@@ -38,6 +38,7 @@ PART_MATERIALS = {
     "handle": ["phenolic_black"],
     "handle_screw": ["steel_stainless"],
     "coffee_upper": ["coffee"],
+    "crema_upper": ["crema_foam"],
 }
 
 S = P.SEGS
@@ -440,7 +441,7 @@ def handle():
 
 # ------------------------------------------------------------------------- brewed coffee
 
-def coffee_upper(level=P.C_FLOOR_Z1 + 14.0):
+def coffee_upper(level=P.C_FLOOR_Z1 + 24.0):   # ~90 ml brewed, column top still dry
     zf = P.C_FLOOR_Z1
     a_in0 = P.C_A0 - P.C_WALL
     a_in1 = P.C_A1 - P.C_WALL
@@ -450,9 +451,14 @@ def coffee_upper(level=P.C_FLOOR_Z1 + 14.0):
     g = 0.15
     secs = [(zf + g, a_in(zf) - 1.4 - g, 0.8), (zf + 1.4, a_in(zf + 1.4) - g, 1.3),
             (level, a_in(level) - g, 1.3)]
+    # light moka "crema": a foam film over the whole surface, 0.1 mm above the liquid
+    z0, z1 = level + 0.1, level + 1.3
+    foam = [(z0, a_in(z0) - g, 1.3), (z1, a_in(z1) - g, 1.3)]
     return [f"coffee_upper = {oct_loft(secs, P.N_ARC)}\n"
             f"  | cut(cyl({f(P.COL_R + 1.6 + g)}, 10, segs=64, z0={f(zf - 2)}))\n"
-            f"  | cut(cyl({f(P.COL_R + g)}, 40, segs=64, z0={f(zf)}))\n  | {mat('coffee')}"]
+            f"  | cut(cyl({f(P.COL_R + g)}, 40, segs=64, z0={f(zf)}))\n  | {mat('coffee')}",
+            f"crema_upper = {oct_loft(foam, P.N_ARC)}\n"
+            f"  | cut(cyl({f(P.COL_R + g)}, 10, segs=64, z0={f(z0 - 1)}))\n  | {mat('crema_foam')}"]
 
 
 def main():

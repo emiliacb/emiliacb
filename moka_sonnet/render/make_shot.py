@@ -93,12 +93,20 @@ def board_block(center=(0.04, 0.0), size=(0.90, 0.62)):
         "r=fract(py*14+2.2*n1+0.5*sin(px*5));"
         "t=min(1,max(0,0.42*abs(r*2-1)+0.34*n1+0.16*n2));"
         "base=mix(rgb(0.058,0.025,0.011),rgb(0.150,0.070,0.030),t);"
-        "rough=0.36+0.10*n2"
+        "rough=0.58+0.08*n2"
     )
     c = center
     return [
         f'board = box({n(size[0])}, {n(size[1])}, {n(BOARD_T)}, z0=0) | move({n(c[0])}, {n(c[1])}, 0)'
-        f' | mat("lk_board", base=(0.08,0.035,0.016), metallic=0, rough=0.4, bevel_mm=2.2, shader="{sh}") | hero(false)'
+        f' | mat("lk_board", base=(0.08,0.035,0.016), metallic=0, rough=0.6, spec=0.3, bevel_mm=2.2, shader="{sh}") | hero(false)'
+    ]
+
+
+def slab_block(center=(0.0, 0.0), size=(0.70, 0.46)):
+    """Black acrylic slab for the dark-field cup shot (set dressing, not part of the asset)."""
+    return [
+        f'board = box({n(size[0])}, {n(size[1])}, {n(BOARD_T)}, z0=0) | move({n(center[0])}, {n(center[1])}, 0)'
+        f' | mat("lk_slab", base=(0.010, 0.010, 0.011), metallic=0, rough=0.16, bevel_mm=1.2) | hero(false)'
     ]
 
 
@@ -125,7 +133,7 @@ SHOTS = {
     "hero": dict(
         pot=dict(glb="moka.glb", at=(0.0, 0.0), hidden=HID),
         cup=dict(glb="cup_filled.glb", at=(0.088, -0.098), yaw=-24, hidden=("coffee",)),
-        board=True, cam=dict(target=(0.036, -0.02, 0.080), dist=0.68, az=-27, el=12, lens=70),
+        board=True, cam=dict(target=(0.040, -0.02, 0.074), dist=0.62, az=-27, el=10, lens=70),
         env=dict(plan=[(3.0, 10, 16, COOL), (14.0, -10, 16, WHITE), (0.0, 0, 0, None), (8.0, -8, 12, WARM)]),
         env_rot=0, res=(2048, 1280)),
     # catalogue shot, pot alone, slightly low, lid closed
@@ -137,18 +145,20 @@ SHOTS = {
     # lid open, looking into the collector
     "open": dict(
         pot=dict(glb="moka_open.glb", at=(0.0, 0.0), hidden=HID),
-        cup=None, board=True, cam=dict(target=(0.02, 0.0, 0.105), dist=0.62, az=-38, el=36, lens=70),
-        env=dict(plan=[(3.0, 10, 16, COOL), (14.0, -10, 16, WHITE), (0.0, 0, 0, None), (8.0, -8, 12, WARM)]),
-        env_rot=0, res=(2048, 1280)),
-    # glass cup with coffee, shallow depth of field
+        cup=None, board=True, cam=dict(target=(0.015, 0.0, 0.122), dist=0.50, az=-34, el=44, lens=70),
+        env=dict(key=4.0, plan=[(3.0, 10, 16, COOL), (14.0, -10, 16, WHITE), (0.0, 0, 0, None), (8.0, -8, 12, WARM)]),
+        env_rot=0, ev=-0.2, res=(2048, 1280)),
+    # glass cup with coffee, dark-field on black acrylic, shallow depth of field
     "cup": dict(
         pot=None, cup=dict(glb="cup_filled.glb", at=(0.0, 0.0), yaw=-32, hidden=("coffee",)),
-        board=True, cam=dict(target=(0.012, 0.0, 0.030), dist=0.36, az=-18, el=14, lens=100, fstop=5.6),
+        board="black", dark_field=True, env="cup",
+        cam=dict(target=(0.010, 0.0, 0.032), dist=0.34, az=-14, el=12, lens=100, fstop=5.6),
         env_rot=0, res=(2048, 1280)),
     # hinge / handle / valve detail
     "detail": dict(
         pot=dict(glb="moka.glb", at=(0.0, 0.0), hidden=HID),
         cup=None, board=True, cam=dict(target=(0.050, 0.0, 0.122), dist=0.40, az=48, el=20, lens=100, fstop=6.3),
+        crop=True,
         env=dict(plan=[(3.0, 10, 16, COOL), (14.0, -10, 16, WHITE), (0.0, 0, 0, None), (8.0, -12, 10, WARM)]),
         env_rot=0, res=(2048, 1280)),
     # cutaway (y>0 half removed): funnel, filter plate, gasket, riser, wall thickness
@@ -161,7 +171,9 @@ SHOTS = {
 
 def write_env(name, shot):
     """out/env_<shot>.hdr: facet-derived rig when the shot has an `env` plan, else the generic studio."""
-    if shot.get("env"):
+    if shot.get("env") == "cup":
+        boxes = ENV.cup_rig()
+    elif shot.get("env"):
         boxes, desc = ENV.facet_rig(shot["cam"]["az"], shot["env"]["plan"], key=shot["env"].get("key", 16.0))
         boxes += shot["env"].get("extra", [])
         print(f"[{name}] facets (psi_n, psi_r, level): {desc}")
@@ -179,7 +191,7 @@ def build_jolt(name, shot, res, spp, final):
         L.append('floor = plane(14) | mat("lk_floor", base=(0.012, 0.012, 0.012), metallic=0, rough=0.55) | hero(false)')
     z = 0.0
     if shot["board"]:
-        L += board_block()
+        L += slab_block() if shot["board"] == "black" else board_block()
         z = Z0
     if shot["pot"]:
         p = shot["pot"]
@@ -192,18 +204,24 @@ def build_jolt(name, shot, res, spp, final):
         cam["target"] = (cam["target"][0], cam["target"][1], cam["target"][2] + z)
     L.append(camera_block(**cam))
     L.append(f'render(engine="pt", res=({res[0]}, {res[1]}), spp={spp}, tone="agx", denoise="atrous", '
-             f'seed=7, strict={"true" if final else "false"})')
+             f'seed=7, ev={n(shot.get("ev", 0.0))}{", dark_field=true" if shot.get("dark_field") else ""}'
+             f'{", crop=true" if shot.get("crop") else ""}, '
+             f'strict={"true" if final else "false"})')
     return "\n".join(L) + "\n"
 
 
-def run(name, final, only_write=False):
+def run(name, final, only_write=False, res_override=None, spp_override=None):
     shot = SHOTS[name]
     if final:
-        res, spp, png = shot["res"], 192, os.path.join(REN, f"{name}.png")
+        res, spp, png = shot["res"], shot.get("spp", 768), os.path.join(REN, f"{name}.png")
     else:
         w, h = shot["res"]
         k = 960 / max(w, h) if max(w, h) > 960 else 1.0
         res, spp, png = (int(w * k) // 2 * 2, int(h * k) // 2 * 2), 24, os.path.join(PRV, f"{name}.png")
+    if res_override:
+        res = res_override
+    if spp_override:
+        spp = spp_override
     os.makedirs(os.path.dirname(png), exist_ok=True)
     path = os.path.join(OUT, f"shot_{name}.jolt")
     open(path, "w").write(build_jolt(name, shot, res, spp, final))
@@ -228,8 +246,11 @@ if __name__ == "__main__":
         print("\n".join(SHOTS))
         sys.exit(0)
     final = "--renders" in sys.argv
+    opt = {a.split("=")[0]: a.split("=")[1] for a in sys.argv[1:] if a.startswith("--") and "=" in a}
+    ro = tuple(int(v) for v in opt["--res"].split("x")) if "--res" in opt else None
+    so = int(opt["--spp"]) if "--spp" in opt else None
     names = args or list(SHOTS)
     allok = True
     for nm in names:
-        allok &= bool(run(nm, final, only_write="--write" in sys.argv))
+        allok &= bool(run(nm, final, only_write="--write" in sys.argv, res_override=ro, spp_override=so))
     sys.exit(0 if allok else 1)

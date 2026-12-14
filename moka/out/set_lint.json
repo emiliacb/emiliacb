@@ -1,0 +1,1 @@
+{"boolean_approximate":false,"clean":false,"contacts":[],"findings":[{"code":"THIN_WALL","message":"paper-thin geometry (wall_proxy=0.0003 < 0.0050)","part":"backdrop","severity":"warn"}],"warnings":[]}

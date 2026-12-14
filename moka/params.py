@@ -93,7 +93,7 @@ HG_PIN_L = 11.6
 # ---------------------------------------------------------------- gasket + filter plate
 G_R0 = 26.0
 G_R1 = C_BORE_R - CLR
-G_Z0 = NECK_TOP + F_T + CLR          # 73.0
+G_Z0 = NECK_TOP + F_T + CLR          # 79.0: on the funnel flange
 G_Z1 = C_FLOOR_Z0 - 0.4 - 2 * CLR    # leaves room for the plate under the floor
 FP_R = 27.0
 FP_T = 0.4

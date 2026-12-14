@@ -41,6 +41,12 @@ GENERIC = [
 ]
 
 
+STRIP_EL, STRIP_HH = 18, 28      # vertical centre / half-height of the facet strips (deg)
+# big dim box behind the subject: the flat lid top reflects it (el = camera elevation, psi = 180).
+# Never visible in the frame because every camera here looks DOWN (frame is all below the horizon).
+BACK_GLOW = (180, 26, 55, 14, 1.8, (1.0, 0.96, 0.90), 0.85)
+
+
 def facet_rig(az_cam, plan, key=16.0):
     """Lights derived from the pot's facet geometry (camera-relative env).
 
@@ -59,14 +65,26 @@ def facet_rig(az_cam, plan, key=16.0):
             vis.append(pn)
     vis.sort()
     boxes = [(-20, 62, 44, 24, key, (1.00, 0.97, 0.92), 0.60),      # overhead key (lid, tapered facets)
-             (0, 4, 36, 5, 0.35, (1.0, 0.97, 0.94), 0.6)]
+             (0, 4, 36, 5, 0.35, (1.0, 0.97, 0.94), 0.6),
+             BACK_GLOW]
     desc = []
     for pn, (lv, off, hw, tint) in zip(vis, plan):
         psi = ((2 * pn + off + 180) % 360) - 180
         desc.append((round(pn), round(2 * pn), lv))
         if lv > 0:
-            boxes.append((psi, 18, hw, 28, lv, tint, 0.85))
+            boxes.append((psi, STRIP_EL, hw, STRIP_HH, lv, tint, 0.85))
     return boxes, desc
+
+
+def cup_rig():
+    """Dark-field glass rig: two tall strips BEHIND the cup (their reflection at the grazing silhouette
+    gives the bright edge lines), a top box for the crema and rim, two faint side fills."""
+    return [(-20, 62, 40, 22, 9.0, (1.00, 0.97, 0.92), 0.60),
+            (142, 20, 9, 26, 14.0, (1.00, 0.95, 0.88), 0.70),
+            (-142, 20, 9, 26, 14.0, (0.88, 0.94, 1.00), 0.70),
+            (-72, 14, 8, 30, 4.0, (0.88, 0.94, 1.00), 0.80),
+            (62, 14, 8, 30, 4.0, (1.00, 0.95, 0.88), 0.80),
+            (180, 9, 30, 14, 2.2, (1.00, 0.90, 0.78), 0.90)]       # warm glow card behind the cup (slab + coffee body)
 
 
 def build(boxes=None):
