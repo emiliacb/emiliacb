@@ -5,3 +5,13 @@ __pycache__/
 
 out/video/
 out/previews/
+
+# generated renders and meshes are test output: never committed (reference photos in refs/ stay)
+*.png
+*.glb
+*.stl
+*.3mf
+*.svg
+*.hdr
+*.exr
+!refs/**
