@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Rebuild everything from the generators.  ./build.sh            -> models + gates
-#                                          ./build.sh --renders  -> + final renders (slow, CPU)
+#                                          ./build.sh --renders  -> + final stills (slow, CPU)
+#                                          ./build.sh --video    -> + the disassembly video
+#                                                                   (hours on 4 cores; resumable)
 set -euo pipefail
 cd "$(dirname "$0")"
 mkdir -p out
@@ -22,9 +24,10 @@ build moka      python3 gen_moka.py
 build moka_open python3 gen_moka.py --lid 100 --coffee     # pose variant for the 2nd shot
 build pocillo   python3 gen_pocillo.py
 build set       python3 gen_set.py
+build set_deep  python3 gen_set.py --deep     # video: worktop + paper far outside the wide frame
 
 echo "== lint (allowed: THIN_WALL on the 0.4 mm filter plate and the 1 mm paper, see README)"
-for name in moka moka_open pocillo set; do
+for name in moka moka_open pocillo set set_deep; do
   sculta lint "out/$name.sculta" --json > "out/${name}_lint.json" 2>/dev/null || true
   python3 - "$name" <<'EOF'
 import json, sys
@@ -32,6 +35,8 @@ name = sys.argv[1]
 d = json.load(open(f"out/{name}_lint.json"))
 allowed = {("THIN_WALL", "filter_plate"),   # real part: 0.4 mm perforated sheet
            ("THIN_WALL", "backdrop")}       # set: 1 mm seamless studio paper
+if name == "set_deep":   # a 6 x 6 m, 30 mm slab: the size ratio trips the slab heuristics
+    allowed |= {("THIN_WALL", "worktop"), ("EXTREME_ASPECT", "worktop")}
 bad = [f for f in d.get("findings", []) if (f["code"], f.get("part")) not in allowed]
 for f in bad:
     print(f"!! {name}: {f['code']} {f.get('part') or f.get('parts')}: {f['message']}")
@@ -46,18 +51,49 @@ python3 - <<'EOF'
 import materials as M
 import gen_moka as G
 import gen_pocillo as C
-for p in ("out/moka.glb", "out/moka_open.glb", "out/pocillo.glb", "out/set.glb"):
+for p in ("out/moka.glb", "out/moka_open.glb", "out/pocillo.glb", "out/set.glb",
+          "out/set_deep.glb"):
     M.inject_extensions(p)
 print(M.audit_glb("out/moka.glb", expect_parts=G.PARTS, allowed_sets=G.PART_MATERIALS))
 print(M.audit_glb("out/moka_open.glb", expect_parts=G.PARTS + ["coffee_upper", "crema_upper"],
                   allowed_sets=G.PART_MATERIALS))
 print(M.audit_glb("out/pocillo.glb", expect_parts=C.PARTS))
 print(M.audit_glb("out/set.glb", expect_parts=["worktop", "backdrop"]))
+print(M.audit_glb("out/set_deep.glb", expect_parts=["worktop", "backdrop"]))
+EOF
+
+echo "== disassembly poses (explode.py, the video's choreography): lint at LINT_TIMES"
+# The collector's twist (0.9-3.1 s) is not linted: the thread is right-handed and the pot
+# unscrews the right way, but at 28 segments/turn the chord sag (~0.2 mm) equals the
+# design clearance, so mid-turn poses report boiler<->collector PART_INTERSECTION /
+# GRAZING_GAP from faceting alone (see README).
+mkdir -p out/explode
+python3 - <<'EOF'
+import json, subprocess
+import explode as X
+bad = 0
+for t in X.LINT_TIMES:
+    src = f"out/explode/moka_x{t:05.2f}.sculta"
+    with open(src, "w") as fh:
+        subprocess.run(["python3", "gen_moka.py", "--explode", f"{t:.6f}"], stdout=fh, check=True)
+    r = subprocess.run(["sculta", "lint", src, "--json"], capture_output=True, text=True)
+    fs = [f for f in json.loads(r.stdout).get("findings", [])
+          if not (f["code"] == "THIN_WALL" and f.get("part") == "filter_plate")]
+    for f in fs:
+        print(f"!! explode t={t}: {f['code']} {f.get('part') or f.get('parts')}: {f['message']}")
+    bad += len(fs)
+if bad:
+    raise SystemExit(1)
+print(f"   explode: {len(X.LINT_TIMES)} poses lint-clean (t = {X.LINT_TIMES})")
 EOF
 
 if [[ "${1:-}" == "--renders" ]]; then
   echo "== final renders (strict on; ~15-30 min each on 4 CPU cores)"
   python3 render/make_hero.py
   python3 render/make_open.py
+fi
+if [[ "${1:-}" == "--video" ]]; then
+  echo "== disassembly video (~4 h on 4 cores; cached plates, resumable)"
+  python3 render/make_video.py
 fi
 echo "done"

@@ -1,0 +1,9 @@
+# generated / heavy intermediates (rebuild with ./build.sh)
+super_etendard.sculta
+super_etendard.parts.txt
+out/*.log
+out/sculta_lint.json
+out/super_etendard_split.glb
+out/super_etendard_split.nodes.json
+render/*.jolt
+__pycache__/

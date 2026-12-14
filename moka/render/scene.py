@@ -48,12 +48,15 @@ class Scene:
     def add(self, *lines):
         self.lines.extend(lines)
 
-    def asset(self, asset, glb, yaw=0.0, at=(0.0, 0.0), hidden=(), ctx=None, rest=True):
+    def asset(self, asset, glb, yaw=0.0, at=(0.0, 0.0), hidden=(), ctx=None, rest=True,
+              pre=None):
         """Import one asset GLB, apply library materials, yaw about its axis, rest on z=0.
 
         hidden: parts (or part__material objects) that are never seen in this shot ->
         hero(false), so strict VIS_OK only judges what the camera should see.
         ctx: {library material: {extra jolt kwargs}} shot-specific look-dev on top of LIB.
+        pre: callable(objs) -> lines, emitted after the import and before the asset's own
+        yaw/move/rest, i.e. in model space (the video's per-part disassembly poses).
         """
         os.makedirs(RENDER_OUT, exist_ok=True)
         dst = os.path.join(RENDER_OUT, os.path.basename(glb))
@@ -69,6 +72,8 @@ class Scene:
             g = f"g_{asset}_{lib}"
             self.add(f"{g} = " + " + ".join(names))
             self.add(M.jolt(g, lib, src=src_name(asset, lib), **(ctx or {}).get(lib, {})))
+        if pre:
+            self.add(*pre(objs))
         stmt = f"{asset}"
         if yaw:
             stmt += f" | rot(0, 0, {f(yaw)})"
@@ -84,10 +89,10 @@ class Scene:
             self.add(f"{asset}_hidden = " + " + ".join(hid), f"{asset}_hidden | hero(false)")
         return objs
 
-    def set_piece(self, glb, yaw=0.0):
+    def set_piece(self, glb, yaw=0.0, ctx=None):
         # the set is modelled in place: worktop top face is z=0 (place() would rest its
         # BOTTOM on z=0 and lift everything 30 mm); yaw turns it square to the camera
-        objs = self.asset("set", glb, yaw=yaw, rest=False)
+        objs = self.asset("set", glb, yaw=yaw, rest=False, ctx=ctx)
         self.add("set | hero(false)")
         return objs
 
