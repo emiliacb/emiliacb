@@ -942,27 +942,32 @@ def grain_second(ctx, i, t):
                      f"s2_f{i:04d}")
 
 
-def progress(ctx):
+def progress(ctx, workers=0):
+    """One progress line for the shell loop.  Counts every status file of this run (prepare()
+    removed the stale ones), finished workers included, and waits until all `workers` wrote one."""
     sts = []
     for p in sorted(glob.glob(os.path.join(ctx["root"], "status.w*.json"))):
         try:
             st = json.load(open(p))
         except (OSError, ValueError):
             continue
-        if pid_alive(st.get("pid")):
-            sts.append(st)
-    if not sts:
-        print(f"[{time.strftime('%H:%M')}] preparando (plan de cada plano)...", flush=True)
+        st["alive"] = pid_alive(st.get("pid"))
+        sts.append(st)
+    now = time.strftime("%H:%M")
+    if not sts or len(sts) < workers:
+        print(f"[{now}] arrancando ({len(sts)} de {workers or '?'} procesos listos; cada uno arma "
+              "primero el plan de cada plano)...", flush=True)
         return 0
     total = sum(st["frames_total"] for st in sts)
     done_ = sum(st["frames_done"] for st in sts)
+    run = [st for st in sts if st["units_todo"] > st["units_done"]]
     etas = [((st["units_todo"] - st["units_done"]) * st["secs"] / st["units_done"])
-            if st["units_done"] > 0 else None for st in sts if st["units_todo"] > st["units_done"]]
+            if st["units_done"] > 0 else None for st in run]
     eta = "midiendo (después del primer cuadro)" if any(e is None for e in etas) else \
         f"~{fmt_h(max(etas + [0.0]))}"
     elapsed = time.time() - min(st["started"] for st in sts)
-    cur = ", ".join(st["current"] for st in sts)
-    print(f"[{time.strftime('%H:%M')}] {done_}/{total} cuadros ({100.0 * done_ / max(total, 1):.0f} %)"
+    cur = ", ".join(st["current"] + ("" if st["alive"] else " (proceso cortado)") for st in run) or "-"
+    print(f"[{now}] {done_}/{total} cuadros ({100.0 * done_ / max(total, 1):.0f} %)"
           f" | renderizando: {cur} | transcurrido {fmt_h(elapsed)} | falta {eta}", flush=True)
     return 0
 
@@ -1476,6 +1481,7 @@ def main():
     g.add_argument("--grain-report", action="store_true", help="only the grain report")
     g.add_argument("--finalize", action="store_true", help="encode the MP4 + video checks")
     g.add_argument("--progress", action="store_true", help="frames done / ETA of the running workers")
+    g.add_argument("--workers", type=int, default=0, help="with --progress: how many workers were started")
     g.add_argument("--plan", action="store_true", help="sub-renders and spp per shot")
     g.add_argument("--prepare", action="store_true", help="check inputs, clean temp files, plan")
     g.add_argument("--probe", action="store_true", help="one tiny render with this jolteon / backend")
@@ -1551,7 +1557,7 @@ def dispatch(a):
         print_plan(ctx)
         return 0
     if a.progress:
-        return progress(ctx)
+        return progress(ctx, a.workers)
     if a.prepare:
         return prepare(ctx)
     if a.framing:

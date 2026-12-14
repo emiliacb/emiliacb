@@ -220,7 +220,7 @@ while :; do
   wait $!
   n=$((n + 1))
   if [ $((n % 12)) -eq 1 ]; then
-    "$PY" "$MV" --progress "${COMMON[@]}" $TESTF 2>/dev/null
+    "$PY" "$MV" --progress --workers "$JOBS" "${COMMON[@]}" $TESTF 2>/dev/null
   fi
 done
 trap - INT TERM HUP
