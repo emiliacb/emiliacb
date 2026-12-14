@@ -36,7 +36,11 @@ Render the GLB at ~480 px, 16 spp with even light, from a ring of views:
 - 8 azimuths at a low and a high elevation;
 - straight side, front, rear, top and bottom.
 
-For straight views use a narrow lens from far away (near-orthographic; Jolteon has no orthographic camera). `fov=` is clamped silently at 5°: for narrower views (telephoto photos often need 2–4°) set `lens=` in mm, which is not clamped. Tile them into one sheet, view it next to the matching photos and list every difference you see.
+Frame each view tight: the object fills ≥ 70 % of the frame. A plane that fills a quarter of a thumbnail hides every shape error.
+
+For straight views use a narrow lens from far away (near-orthographic; Jolteon has no orthographic camera). `fov=` is clamped silently at 5°: for narrower views (telephoto photos often need 2–4°) set `lens=` in mm, which is not clamped.
+
+Pair every sweep view with the reference photo closest to that angle, side by side in one sheet. View it and list every difference. A view with no photo near it is a gap: look for one or ask the user.
 
 ## 4. Match specific photos
 For each key photo (at least the side, the top or a three-view, and two 3/4 views), reproduce its camera:
@@ -51,11 +55,22 @@ For each key photo (at least the side, the top or a three-view, and two 3/4 view
 4. Once the landmarks used to place the camera line up, **every remaining difference is a geometry error**. Fix the model, not the camera: don't move the camera per feature to hide a mismatch.
 5. Write each mismatch as a measurement, for example "nose tip 3 % of length ahead of the photo" or "intake lip 40 px lower", then fix it and re-render the same match.
 
+## 4b. Match each feature, not only the outline
+Silhouette overlays miss everything **inside** the outline: intakes, canopy frames, nose shape seen from the front, fairings, wheel wells. For each feature in `FEATURES.md`:
+- crop the feature from **at least two photos at different angles**;
+- render the model with each photo's solved camera, crop the same region at full resolution, and put photo | render side by side;
+- compare the shape, the depth and how light falls inside: an opening reads as a dark cavity with a lip, not as a flat panel.
+
+## 4c. Show the user before finals
+Send the sweep sheet, the photo matches and the feature crops to the user, list the differences you still see, and **wait for feedback** before final renders. The user sees errors that the numbers hide.
+
 ## When references disagree
 Photos of the exact variant beat drawings: three-views are often redrawn, low-resolution and inconsistent between their own views. Where they disagree, measure both, choose one and write the choice and the size of the difference in the README.
 
 ## 5. Done when
-- Every feature in `FEATURES.md` is present and passes in at least one matched photo.
+- Every feature in `FEATURES.md` passes a side-by-side crop from at least two angles.
+- Every view of the sweep has a photo next to it, or the gap is written down.
+- The user has seen the matches and their feedback is addressed.
 - The overlays show no silhouette difference larger than ~2 % of the object's length: measure it as landmark RMS (fit and held-out) and by looking at the outline overlay, per photo.
 - The README shows each match as photo | render | overlay, with the remaining differences listed honestly.
 
@@ -66,4 +81,6 @@ Photos of the exact variant beat drawings: three-views are often redrawn, low-re
 - Matching a sister model or a different version than the one asked for.
 - Invented paint or markings, or a light underside when the photos show it dark.
 - Moving the camera until each part lines up on its own: the overlay then proves nothing.
+- Trusting a matching outline: the intakes, canopy or nose inside it can still be wrong.
+- A sweep of tiny thumbnails with no photos next to them.
 - Comparing at a different lens: perspective changes proportions as much as a geometry error does.
