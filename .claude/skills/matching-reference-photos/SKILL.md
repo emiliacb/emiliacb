@@ -20,6 +20,7 @@ A replica is only as right as your **understanding of the real shape**. An outli
 - Save each image in `refs/` with its URL and licence in `refs/SOURCES.md`.
 - A rate limit can last the whole session. If the first downloads fail, **ask the user for photos right away** and keep trying other sources while you wait.
 - **If no photo can be fetched, stop and tell the user**, and ask them for photos. Don't deliver a replica checked only against numbers as if it matched; this overrides any "don't stall" advice.
+- **Photos that can pass the gate (4a):** parked or on the ground, the object at rest, sharp and high-resolution. In flight or under load, wings bend, trimmed surfaces and gear move, and landmarks shift by more than the tolerance: use those photos for features and paint, not for the gate. You need at least **3 gate-passing photos of the exact variant** (a side, a 3/4 front or rear, a top or underside view); keep searching or ask the user until you have them.
 - If a category is missing (no rear or top photo), say so in `SOURCES.md` and the README, use the three-view for it, and ask the user.
 
 ## 2. Feature list before modelling
@@ -44,17 +45,20 @@ Pair every sweep view with the reference photo closest to that angle, side by si
 
 ## 4. Match specific photos
 For each key photo (at least the side, the top or a three-view, and two 3/4 views), reproduce its camera:
-1. Estimate the photo's lens and **fix it**: a telephoto shot (flat perspective, distant subject) needs a narrow lens, a close wide shot a wide one. Lens and distance trade off against each other, so solving for both at once drifts.
+1. Estimate the photo's lens and **fix it**: a telephoto shot (flat perspective, distant subject) needs a narrow lens, a close wide shot a wide one. Lens and distance trade off against each other, so solving for both at once drifts. Free the lens only with 8 or more landmarks well spread in depth; in a near-flat view (profile, top) keep it fixed.
 2. **Solve the camera, don't iterate by hand.** Mark **6 or more landmarks** on the photo, spread in depth: tips, wheel centres, a canopy frame, a corner. Project the same 3D points from the GLB and fit `pos/target` by least squares (Gauss–Newton or Levenberg–Marquardt in numpy). Hold 1–2 landmarks out as a check. Use the same aspect and crop as the photo.
+   - Take each landmark's 3D position **from the GLB** (vertex or part bounds), not from a data sheet: the drawing's tip or corner is often not the model's.
+   - Mark landmarks on the photo on crops enlarged 8× or more; aim for ±1 px.
+   - Fewer than 6 rigid landmarks: add measured edges (below) to the fit, or use another photo.
    - Report the fit as RMS residual in px and in % of the object's length.
    - A pure profile or top view has only ~4 extreme points: add inner landmarks (canopy corners, wheel centres, intake lip, a panel corner) to reach 6.
    - Near-orthographic lenses allow a **mirrored or depth-inverted** solution that still matches the outline. Check that the solved camera is on the side the photo shows (which wing is nearer, which side the markings read on) and constrain the depth order of landmarks if needed.
    - **Name sides from the object:** port and starboard (left and right as seen from inside, facing forward), top and bottom. In a 3/4 view, work out from the nose direction which side the camera is on before you label anything, and recheck labels against markings that are only on one side.
    - Fit each photo with its own pose of moving parts (gear down or up, flaps, a flight attitude) or exclude those landmarks.
    - Jolteon's camera has no roll: render wider, then rotate and crop in post to match a tilted photo.
-3. Check the camera with an outline overlay. If the landmarks used to place it line up, the camera is right, and **every remaining difference is a model error**. Fix the model, not the camera: don't move the camera per feature to hide a mismatch. An outline match says nothing about what is inside it. A 50/50 blend of photo and render, on the other hand, shows inner features out of place: use it in the crops below.
+3. Check the camera with an outline overlay. If the landmarks used to place it line up, the camera is right, and **every remaining difference is a model error**. Fix the model, not the camera: don't move the camera per feature to hide a mismatch. An outline match says nothing about what is inside it. A blend of photo and render, on the other hand, shows inner features out of place: use it in the crops below. Tint the two layers so you can tell which is which: photo in red, render in cyan (where they agree the image turns grey).
    ```bash
-   python3 -c "from PIL import Image; a=Image.open('refs/side.jpg').convert('RGB'); b=Image.open('match/side.png').convert('RGB').resize(a.size); Image.blend(a,b,0.5).save('match/side_overlay.png')"
+   python3 -c "from PIL import Image; a=Image.open('refs/side.jpg').convert('L'); b=Image.open('match/side.png').convert('L').resize(a.size); Image.merge('RGB',(a,b,b)).save('match/side_overlay.png')"
    ```
 
 ## 4a. Alignment gate: gizmo and measured angles
@@ -62,16 +66,19 @@ A comparison is only valid when the model and the object in the photo **coincide
 1. **Gizmo on both images.** Choose 2–3 anchor points on the object that are easy to find in the photo: a nose tip, a wing root, a wheel axle. At each anchor, compute the object's three body axes in 3D: forward, side, up, each 1 m or another known length.
    - Project the anchors and axes with the solved camera, using the same pinhole model as the renderer (vertical fov, aspect, `shift`).
    - Draw them on the **photo and on the render** in the same colours.
-   - On the render, the gizmo must sit exactly on the model's anchor: that proves the projection matches the renderer.
+   - On the render, the gizmo must sit exactly on the model's anchor: that proves the projection matches the renderer. Check it in numbers: render with a depth pass, reproject each anchor through the rendered depth and require ≤ 1 px.
    - On the photo, it must sit on the real anchor, and its axes must run along the real object's lines (centreline, a straight edge, a wheel axis).
 2. **Measured angles.** Pick 2 or more straight edges that exist on the object and are visible in the photo: a wing leading edge, a fin leading edge, the fuselage centreline, a door sill.
-   - Mark each edge's two end points on the photo.
+   - Measure the edge to sub-pixel: sample ~20 intensity profiles across it, take each gradient peak, and fit a line robustly (median or RANSAC). End points clicked by hand are too coarse for 1°.
+   - Edges may also go into the camera fit (they fix the roll). Then gate on landmarks and edges that were **not** in the fit.
    - Project the same edge from the model.
    - Report, per edge, the photo angle, the model angle and the difference in degrees, printed on the image.
 3. **Gate:**
    - every edge within **1°**;
-   - landmark and anchor residuals within **0.5 % of the object's length** (a few px);
+   - landmark and anchor residuals within **0.5 % of the object's largest extent on screen** in that photo (the diagonal of its projected bounding box), in px;
    - the gizmo visibly on its anchors in both images.
+
+   Work one photo at a time: take it through the gate and its crops before starting the next.
 
    A photo that fails the gate is **not compared**. Re-solve its camera: more landmarks, the right lens, that photo's own pose of moving parts, or lens distortion near the frame edges. If you can't solve it, drop the photo and say so.
 4. Put the gizmo images and the angle table next to each comparison in `DIFFS.md` and in what you show the user.
@@ -107,13 +114,15 @@ Send the sweep sheet, the photo matches, the feature crops and `DIFFS.md` to the
 
 ## When references disagree
 - **Sister variants** (another country's version, a later upgrade, a museum airframe): use them for shapes they share, never for the parts that differ (tanks, antennas, paint). Mark every photo with its variant in `SOURCES.md` and say in `DIFFS.md` which rows rely on a sister variant.
+- If only sister-variant photos pass the gate, the replica is **not done**: compare only the shared shapes, leave the exact-variant rows open as "not re-checked", and tell the user which photos of the exact variant (parked, on the ground) would close them.
+- A `DIFFS.md` row whose photo now fails the gate goes back to "not re-checked".
 Photos of the exact variant beat drawings: three-views are often redrawn, low-resolution and inconsistent between their own views. Where they disagree, measure both, choose one and write the choice and the size of the difference in the README.
 
 ## 5. Done when
 - Every feature in `FEATURES.md` has been compared photo | render from at least two angles, and every row of `DIFFS.md` is closed or listed as remaining.
 - Every view of the sweep has a photo next to it, or the gap is written down.
 - The user has seen the matches and `DIFFS.md`, and their feedback is addressed.
-- Every compared photo passed the alignment gate (gizmo on its anchors in both images, edges within 1°, residuals within 0.5 % of the length). This qualifies the camera, not the model.
+- At least 3 photos of the exact variant passed the alignment gate (gizmo on its anchors in both images, edges within 1°, residuals within 0.5 % of the on-screen extent), and only gate-passing photos were compared. This qualifies the camera, not the model.
 - The README shows the matches photo | render, the feature crops, and the remaining differences, listed honestly.
 
 ## Common Mistakes

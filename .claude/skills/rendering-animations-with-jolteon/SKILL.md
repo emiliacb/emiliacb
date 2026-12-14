@@ -24,6 +24,18 @@ Choreography, shot list, animatic and user feedback: **REQUIRED SUB-SKILL** dire
 - **Resumable loop**: skip frames whose PNG exists; write each PNG to a temp name and rename. A background shell task stops at its timeout (≤ 2 h) unless it is detached (`nohup`/`setsid`). Either way, the loop must restart where it stopped. Any GLB the loop reads must be written atomically too, if another process can rebuild it.
 - **Hard noise spots** (a dark glossy dielectric next to polished metal stays speckled at video spp; roughness doesn't help): re-render a small window around that part at high spp with the same camera and composite it with a mask. `focus()` changes the surrounding pixels too, so it can't be used for that.
 
+## Rendering on another machine or on a GPU
+- **Never mix backends in one video.** CPU and GPU (Metal, with its own denoiser) give slightly different images: a cut between them shows. Put the backend in each frame's cache key and render a whole video on one backend.
+- **GPU**: one render process at a time; CPU: several (cores ÷ threads per process). Measure the grain and the seconds per render on the backend that will render the finals, not on another one.
+- **N sub-renders stays fixed per shot** with a moving camera too: pick it per shot from the fastest motion and keep it for every frame of that shot.
+- **Resume inside a frame**: keep each sub-render on disk until its frame is written, so a stop costs at most one render. Trap Ctrl-C and terminal close, and kill the child renders.
+- **A script for the user's machine**:
+  - no paths of your own machine; find the renderer through an env var, the PATH and the default build folder, and print the build command if it is missing;
+  - POSIX/bash 3.2 for macOS; keep the machine awake (`caffeinate -i` on macOS);
+  - check its dependencies at start (python modules, ffmpeg) and say how to install them;
+  - commit every input it reads, including files your `.gitignore` would hide (part boxes, eval output), and test it from a clean `git archive` copy;
+  - never commit the video or its frames.
+
 ## Encode
 ```bash
 ffmpeg -y -framerate 24 -i frames/f_%04d.png \
@@ -41,7 +53,7 @@ You can't watch it: check it.
 1. **Motion against the mechanism**: for each threaded part, print the angle and height at the first and last frame of its unscrew phase and check turns = engaged length ÷ lead.
 2. **Contact sheet** of every Nth frame (`ffmpeg -i out.mp4 -vf "select=not(mod(n\,12)),scale=426:-1,tile=5x6" -frames:v 1 sheet.png`) and view it.
 3. **Frames from the MP4 itself** (`ffmpeg -ss T -i out.mp4 -frames:v 1 f.png`) at the fastest motion, at each cut and at the final pose; view them in full and in crops.
-4. **Encode fidelity**: decode the MP4 and compare with the PNGs **as encoded** (after grade and fades); mean PSNR ≥ 40 dB.
+4. **Encode fidelity**: decode the MP4 and compare with the PNGs **as encoded** (after grade and fades); mean PSNR ≥ 40 dB. Below that, lower the crf (16 → 14 → 12) and re-encode.
 5. **Temporal stability**: held frames bit-identical; a static region changes < 1 level of 255 per frame.
 6. In the reply, state the duration, fps, resolution and what remains imperfect (noise not gated, missing sound, small parts).
 
