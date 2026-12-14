@@ -44,7 +44,9 @@ NOSE_ZW = P.to_world(P.NOSE_X, 0, P.NOSE_ZC)   # posed nose axle
 # body-frame landmark positions. "ref" = airframe extremity from the data sheet / 3-view
 # (usable to fit or hold out); "shape" = point on a modelled shape under test (check only).
 # z=None: tyre ground contact (world frame only).
-LM = {
+# data-sheet / 3-view positions (r4b and earlier). Kept for reference: the gate needs the
+# landmarks where the MODEL has them, so LM below is measured on the level GLB itself.
+LM_SHEET = {
     "nose_tip": ((0.0, 0.0, F - 0.235), "ref"),
     "fin_tip_le": ((P.FIN_TIP_LE, 0.0, FIN_TOP), "ref"),
     "fin_tip_te": ((P.LENGTH, 0.0, FIN_TOP), "ref"),
@@ -68,10 +70,71 @@ LM = {
     "windscreen_base": ((P.WS_X0 + 0.06, 0.0, F + 0.40), "shape"),
 }
 
+
+
+def _lm_from_glb():
+    """landmarks measured on the model (level body frame), so a residual is a pick or
+    shape error, never a landmark-definition error (r4c)."""
+    import glb_points
+    V = glb_points.part_vertices(os.path.join(OUT, "level_split.glb"))
+    lm = {n: v for n, v in LM_SHEET.items()}
+
+    def band(v, axis, top=True, w=0.05, absval=False):
+        a = np.abs(v[:, axis]) if absval else v[:, axis]
+        return v[a > a.max() - w] if top else v[a < a.min() + w]
+    t = V["radome_tip"]
+    lm["nose_tip"] = (tuple(t[t[:, 0].argmin()]), "ref")
+    for sd, tg, sg in (("R", "stbd", 1), ("L", "port", -1)):
+        w = band(np.concatenate([V[f"wing_tip_{sd}"], V[f"wing_out_{sd}"], V[f"wing_slat_out_{sd}"]]), 1, w=0.05, absval=True)
+        lm[f"wing_tip_le_{tg}"] = (tuple(w[w[:, 0].argmin()]), "ref")
+        lm[f"wing_tip_te_{tg}"] = (tuple(w[w[:, 0].argmax()]), "ref")
+        t = band(np.concatenate([V[f"tailplane_{sd}"], V[f"elevator_{sd}"]]), 1, w=0.03, absval=True)
+        lm[f"tp_tip_le_{tg}"] = (tuple(t[t[:, 0].argmin()]), "ref")
+        lm[f"tp_tip_{tg}"] = (tuple(t[t[:, 0].argmax()]), "ref")
+        h = V[f"hub_main_{sd}"]
+        lm[f"main_hub_{tg}"] = (tuple(h.mean(0)), "ref")
+        tk = V[f"tank_{sd}"]
+        lm[f"tank_nose_{tg}"] = (tuple(tk[tk[:, 0].argmin()]), "shape")
+    for sd in ("L", "R"):
+        h = V[f"hub_nose_{sd}"]
+        lm[f"nose_hub_{sd}"] = (tuple(h.mean(0)), "ref")
+    fn = np.concatenate([V["fin"], V["rudder"], V["fin_tip_fairing"]])
+    ff = V["fin_tip_fairing"]
+    lm["fin_tip_le"] = (tuple(ff[ff[:, 0].argmin()]), "ref")          # front of the tip fairing
+    top = fn[fn[:, 2] > fn[:, 2].max() - 0.15]
+    lm["fin_tip_te"] = (tuple(top[top[:, 0].argmax()]), "ref")         # rearmost point at the top
+    nz = V["nozzle"]
+    rim = nz[nz[:, 0] > nz[:, 0].max() - 0.01]
+    lm["pipe_exit"] = ((float(rim[:, 0].mean()), 0.0, float((rim[:, 2].min() + rim[:, 2].max()) / 2)), "ref")
+    lm["pipe_exit_top"] = ((float(rim[:, 0].mean()), 0.0, float(rim[:, 2].max())), "ref")
+    lm["pipe_exit_bot"] = ((float(rim[:, 0].mean()), 0.0, float(rim[:, 2].min())), "ref")
+    ws = V["windscreen"]
+    ws = ws[np.abs(ws[:, 1]) < 0.02]
+    lm["windscreen_front"] = (tuple(ws[ws[:, 0].argmin()]), "ref")    # windscreen base apex on the centreline
+    cg = np.concatenate([V["canopy_glass"], V["canopy_bow"], V["canopy_rear_frame"]])
+    lm["canopy_top"] = (tuple(cg[cg[:, 2].argmax()]), "ref")
+    return lm
+
+
+LM = _lm_from_glb()
+
+
+def _gear_world():
+    """wheel hub centres on the POSED model (world frame): the level variant solves its own
+    nose-gear extension, so its hubs are not the posed ones."""
+    import glb_points
+    V = glb_points.part_vertices(os.path.join(OUT, "..", "super_etendard_split.glb"))
+    g = {f"main_hub_{tg}": V[f"hub_main_{sd}"].mean(0) for sd, tg in (("R", "stbd"), ("L", "port"))}
+    g.update({f"nose_hub_{sd}": V[f"hub_nose_{sd}"].mean(0) for sd in ("L", "R")})
+    return g
+
+
+GEAR_WORLD = _gear_world()
+
 PHOTOS = {
     # Argentine Navy 3-A-209 (argentina.gob.ar; also sent by the user as user_photo_3.png,
     # pixel-identical), 3/4 front-left, banked, gear up
-    "ara": dict(file="user/user_photo_3.png", fov=4.1, init=(60.0, -190.0, -40.0, 75.0, 12.0, 20.0, 4.1),
+    "ara": dict(variant="SuE, Armada Argentina 3-A-209 (exact)", gear="up", anchors=("nose_tip", "wing_tip_le_port", "fin_tip_le"), file="user/user_photo_3.png", fov=4.1, init=(60.0, -190.0, -40.0, 75.0, 12.0, 20.0, 4.1),
                 hold=("fin_tip_te",), pts={
         "nose_tip": (185, 265), "fin_tip_le": (550, 156), "fin_tip_te": (577, 154),
         "tp_tip_port": (639, 293), "tp_tip_stbd": (425, 207), "wing_tip_te_port": (718, 432),
@@ -79,20 +142,20 @@ PHOTOS = {
         "intake_top_port": (317, 248), "intake_bot_port": (307, 297)}),
     # aerospaceweb gallery (paulnann.com), port profile from slightly below, gear down.
     # Only 4 airframe extremities are visible in a profile: fov fixed, nothing held out.
-    "profile": dict(file="aw_photo_02.jpg", fov=2.8, init=(7.0, -200.0, -10.0, 90.0, 3.0, 0.0, 2.8), pts={
+    "profile": dict(variant="SuE, Aeronavale (same airframe as the Argentine SuE)", gear="down", anchors=("nose_tip", "fin_tip_le", "tp_tip_port"), file="aw_photo_02.jpg", fov=2.8, init=(7.0, -200.0, -10.0, 90.0, 3.0, 0.0, 2.8), pts={
         "nose_tip": (35, 171), "fin_tip_le": (500, 121), "fin_tip_te": (529, 116),
         "tp_tip_port": (528, 168), "pipe_exit": (483, 200),
         "intake_top_port": (148, 155), "intake_bot_port": (148, 197), "windscreen_base": (105, 160)}),
     # sent by the user: Super Etendard Modernise PARKED on its gear, low 3/4 front-left.
     # Solved against the POSED model (world frame): wheel contacts test the static attitude.
-    "parked": dict(file="user/user_photo_4.png", frame="world", fov=None, fov_range=(2.5, 50.0),
+    "parked": dict(variant="SEM (sister variant)", anchors=("nose_tip", "fin_tip_le", "tp_tip_port"), file="user/user_photo_4.png", frame="world", fov=None, fov_range=(2.5, 50.0),
                    init=(-14.0, -14.0, -0.5, 40.0, 3.0, 0.0, 28.0), hold=("fin_tip_te",),
                    pts={"nose_tip": (64, 251), "fin_tip_le": (543, 70), "fin_tip_te": (575, 72),
                         "tp_tip_port": (752, 228), "nose_wheel_contact": (225, 477),
                         "main_wheel_contact_port": (597, 467), "main_wheel_contact_stbd": (233, 470),
                         "intake_top_port": (280, 195), "intake_bot_port": (295, 290)}),
     # sent by the user: Argentine Navy 3-A-209 from below, starboard side, gear up
-    "underside": dict(file="user/user_photo_5.png", fov=3.9, init=(-40.0, 120.0, -80.0, -70.0, 30.0, 0.0, 3.9),
+    "underside": dict(variant="SuE, Armada Argentina 3-A-209 (exact)", gear="up", anchors=("nose_tip", "wing_tip_le_stbd", "fin_tip_le"), file="user/user_photo_5.png", fov=3.9, init=(-40.0, 120.0, -80.0, -70.0, 30.0, 0.0, 3.9),
                       hold=("wing_tip_te_port",),
                       pts={"nose_tip": (820, 277), "fin_tip_le": (300, 142), "fin_tip_te": (237, 140),
                            "wing_tip_le_stbd": (605, 482), "wing_tip_te_stbd": (510, 485),
@@ -100,7 +163,7 @@ PHOTOS = {
                            "pipe_exit": (212, 308)}),
     # aatlse.org (Toulouse): Super Etendard Modernise on its gear at night, low 3/4
     # FRONT-RIGHT (starboard) - the only close view of the starboard intake and the nose
-    "museum34": dict(file="aatlse_sem_04.jpg", frame="world", fov=None, fov_range=(10.0, 70.0),
+    "museum34": dict(variant="SEM museum airframe (sister variant)", anchors=("nose_tip", "fin_tip_le", "tp_tip_stbd"), file="aatlse_sem_04.jpg", frame="world", fov=None, fov_range=(10.0, 70.0),
                      init=None, hold=("main_wheel_contact_port",),
                      closer=(("nose_tip", "fin_tip_le"), ("main_wheel_contact_stbd", "main_wheel_contact_port")),
                      pts={"nose_tip": (912, 306), "fin_tip_le": (336, 260), "tp_tip_stbd": (241, 352),
@@ -108,16 +171,25 @@ PHOTOS = {
                           "main_wheel_contact_stbd": (276, 505), "main_wheel_contact_port": (522, 497)}),
     # Dassault Aviation: Super Etendard Modernise landing on a carrier, 3/4 FRONT-RIGHT, long
     # lens, gear and hook down (in flight: no tyre contacts, body frame)
-    "landing": dict(file="da_DA00018383_Si.jpg", fov=2.5, init=None,
+    "landing": dict(variant="SEM (sister variant)", gear="down", anchors=("nose_tip", "fin_tip_le", "wing_tip_le_port"), file="da_DA00018383_Si.jpg", fov=2.5, init=None,
                     hold=("fin_tip_le",), closer=(("nose_tip", "fin_tip_te"), ("wing_tip_te_stbd", "wing_tip_le_port")),
                     # camera front-RIGHT: the starboard (near) wing and tailplane are on the
                     # image LEFT, the port wing tip on the right
                     pts={"nose_tip": (1187, 374), "wing_tip_te_stbd": (36, 620),
                          "wing_tip_le_port": (1417, 545), "tp_tip_stbd": (350, 437),
                          "fin_tip_te": (582, 206), "fin_tip_le": (614, 194)}),
+    # Commons (PD, US Navy): 3-A-207 (exact variant, Armada Argentina) passing a carrier deck,
+    # PORT side from slightly below, gear and hook down, drop tanks. The far (starboard)
+    # main wheel and tank appear LOWER (camera below the aircraft).
+    "side": dict(variant="SuE, Armada Argentina 3-A-207 (exact)", gear="down", anchors=("nose_tip", "fin_tip_le", "pipe_exit"),
+                 file="commons/c04.jpg", fov=None, fov_range=(1.0, 80.0), init=None,
+                 hold=(), check=("nose_hub_L", "main_hub_stbd"), fit_pipe=True, closer=(("tp_tip_port", "tp_tip_stbd"),),
+                 pts={"nose_tip": (148.5, 318.5), "fin_tip_le": (849, 273), "fin_tip_te": (943, 267),
+                      "tp_tip_port": (962, 329), "pipe_exit": (873, 393), "wing_tip_te_port": (775, 444),
+                      "nose_hub_L": (323.5, 429), "main_hub_stbd": (598.5, 460)}),
     # Commons "Etendard en 1982" (PD): 3-A-204 (upper aircraft) from ABOVE, flying image-right;
     # the only planform view. Starboard wing = image bottom. Fin tip seen obliquely.
-    "top": dict(file="commons/c09.jpg", fov=None, fov_range=(2.0, 40.0), init=None,
+    "top": dict(variant="SuE, Armada Argentina 3-A-204, 1982", gear="up", anchors=("nose_tip", "wing_tip_le_stbd", "wing_tip_le_port"), file="commons/c09.jpg", fov=None, fov_range=(2.0, 40.0), init=None,
                 hold=("fin_tip_te",), closer=(("fin_tip_te", "pipe_exit"),),
                 pts={"nose_tip": (1208, 147), "wing_tip_te_port": (681, 11), "wing_tip_le_port": (780, 11),
                      "wing_tip_te_stbd": (692, 317), "wing_tip_le_stbd": (790, 312),
@@ -125,7 +197,7 @@ PHOTOS = {
     # Commons (PD, US Navy): 3-A-211 touching down on USS Abraham Lincoln, 3/4 REAR-RIGHT, high.
     # Nose on the image right seen from behind => camera on the STARBOARD side: the near wing
     # (image bottom right) is the starboard one, the far tip on the image left is port.
-    "rear34": dict(file="commons/c01.jpg", fov=None, fov_range=(2.0, 40.0), init=None,
+    "rear34": dict(variant="SuE, Armada Argentina 3-A-211", gear="down", anchors=("nose_tip", "fin_tip_le", "wing_tip_le_stbd"), file="commons/c01.jpg", fov=None, fov_range=(2.0, 40.0), init=None,
                    hold=("wing_tip_te_stbd",),
                    closer=(("wing_tip_le_stbd", "wing_tip_le_port"), ("fin_tip_te", "nose_tip")),
                    pts={"nose_tip": (1036, 466), "fin_tip_te": (314, 459), "fin_tip_le": (405, 461),
@@ -159,14 +231,18 @@ def project(q, X, W, H):
 def kind(ph, n):
     if LM[n][1] == "shape":
         return "check"
+    if n in ph.get("check", ()):
+        return "check"
     if n in ph.get("hold", ()):
         return "hold"
-    if n == "pipe_exit" and ph.get("frame", "body") == "body" and "profile" not in ph["file"]:
+    if n == "pipe_exit" and ph.get("frame", "body") == "body" and "profile" not in ph["file"] and not ph.get("fit_pipe"):
         return "check"
     return "fit"
 
 
 def lm_pos(n, frame):
+    if frame == "world" and n in GEAR_WORLD:
+        return np.array(GEAR_WORLD[n], float)
     x, y, z = LM[n][0]
     if z is None:              # tyre ground contact: only meaningful on the posed model
         assert frame == "world", n
@@ -261,45 +337,182 @@ def solve(ph, W, H):
     return q, float(np.sqrt(np.mean(np.sum(e.reshape(-1, 2) ** 2, axis=1))))
 
 
-def write_scene(path, glb, q, tgt, fov_r, Wr, Hr, lit):
-    if lit:   # shape-reading light: soft key from the camera's upper side + sky fill
-        light = ('rig = env("studio_soft", ev=-0.4) + area_light("key", size=(6, 4), ev=5.2, temp=5600)'
-                 f' | aim(se, az={(q[3] + 180 + 35) % 360:.1f}, el=40, dist=30)')
-        rnd = f'render(engine="fast", res=({Wr}, {Hr}), spp=24, tone="agx", ev=0.8, transparent=true)'
-    else:
-        light = 'rig = env("studio_soft", ev=0.6)'
-        rnd = f'render(engine="fast", res=({Wr}, {Hr}), spp=16, tone="agx", ev=0.4, transparent=true)'
-    open(path, "w").write(
-        f'import("{glb}", as="se")\n{light}\n'
-        f"camera(fov={fov_r:.4f}, pos=({q[0]:.4f}, {q[1]:.4f}, {q[2]:.4f}), "
-        f"target=({tgt[0]:.4f}, {tgt[1]:.4f}, {tgt[2]:.4f}))\n{rnd}\n")
+
+# ------------------------------------------------------------------ alignment gate (4a)
+TP_LE_TAN = math.tan(math.radians(P.TP_LE_SWEEP))
 
 
-def render_aligned(key, ph, q, W, H, scale, lit):
-    """render through the solved camera at scale x the photo size, cropped, de-rolled."""
-    frame = ph.get("frame", "body")
+def _wz(y):
+    return F + P.WING_Z + abs(y) * math.tan(math.radians(P.W_DIHEDRAL))
+
+
+def _edge_defs():
+    """straight edges that exist on the real aircraft, body frame (z absolute)."""
+    e = {}
+    for sg, sd in ((-1, "port"), (1, "stbd")):
+        y0, y1 = 1.0, P.W_DT_Y - 0.05
+        e[f"wing_le_in_{sd}"] = ((P.W_ROOT_LE + y0, sg * y0, _wz(y0)), (P.W_ROOT_LE + y1, sg * y1, _wz(y1)))
+        y0, y1 = P.W_DT_Y + 0.05, P.W_SEMI - 0.05
+        e[f"wing_le_out_{sd}"] = ((P.W_ROOT_LE + y0 - P.W_DT_EXT, sg * y0, _wz(y0)),
+                                  (P.W_ROOT_LE + y1 - P.W_DT_EXT, sg * y1, _wz(y1)))
+        y0, y1 = 0.45, P.TP_SEMI
+        e[f"tp_le_{sd}"] = ((P.TP_ROOT_LE + (y0 - 0.0) * TP_LE_TAN, sg * y0, F + P.TP_Z),
+                            (TPX_LE, sg * y1, F + P.TP_Z))
+    e["fin_le"] = ((P.FIN_ROOT_LE, 0.0, F + P.FIN_ROOT_Z), (P.FIN_TIP_LE, 0.0, F + P.FIN_TIP_Z))
+    e["wing_tip_chord_port"] = (LM["wing_tip_le_port"][0], LM["wing_tip_te_port"][0])
+    e["wing_tip_chord_stbd"] = (LM["wing_tip_le_stbd"][0], LM["wing_tip_te_stbd"][0])
+    return e
+
+
+EDGES = _edge_defs()
+GIZMO_LEN = 2.0      # m, each body axis
+GIZMO_COL = {"fwd": (255, 40, 40), "side": (40, 220, 40), "up": (60, 120, 255)}
+GATE_PCT = 0.5       # landmark / anchor residual limit, % of the object's length on the image
+GATE_DEG = 1.0       # edge angle limit
+
+
+def to_frame(p, frame):
+    return np.array(P.to_world(*p) if frame == "world" else p, float)
+
+
+def dir_frame(v, frame):
+    return np.array(P.dir_world(*v) if frame == "world" else v, float)
+
+
+def unroll(q):
+    q2 = np.array(q, float)
+    q2[5] = 0.0
+    return q2
+
+
+def roll_affine(q, W, H, to_photo):
+    """PIL affine data mapping output pixels to input pixels between the un-rolled
+    render frame and the photo frame (same model as project())."""
+    c, s = math.cos(math.radians(q[5])), math.sin(math.radians(q[5]))
+    if to_photo:    # output = photo frame, input = un-rolled image
+        return (c, s, W / 2 - c * W / 2 - s * H / 2, -s, c, H / 2 + s * W / 2 - c * H / 2)
+    return (c, -s, W / 2 - c * W / 2 + s * H / 2, s, c, H / 2 - s * W / 2 - c * H / 2)
+
+
+def derolled_photo(img, q):
+    W, H = img.size
+    return img.transform((W, H), Image.AFFINE, roll_affine(q, W, H, False), resample=Image.BICUBIC,
+                         fillcolor=(255, 255, 255))
+
+
+def glb_for(ph):
+    if ph.get("frame", "body") == "world":
+        return "../out/super_etendard_split.glb"
+    return "../out/match/level_gearup_split.glb" if ph.get("gear") == "up" else "../out/match/level_split.glb"
+
+
+LIGHT_FAST = 'rig = env("studio_soft", ev=-0.4) + area_light("key", size=(6, 4), ev=5.2, temp=5600) | aim(se, az={az:.1f}, el=40, dist=30)'
+LIGHT_PT = 'rig = env("studio_soft", ev=-0.2) + area_light("key", size=(6, 4), ev=5.0, temp=5600) | aim(se, az={az:.1f}, el=40, dist=30)'
+
+
+def render_window(name, ph, q, W, H, window=None, scale=1.0, engine="fast", spp=16, exr=False, lit=True):
+    """Render the UN-ROLLED solved view exactly: vertical fov via lens= (36 mm sensor:
+    lens = 18 / tan(vfov/2), not clamped like fov=), a sub-window via shift= (in window
+    widths/heights). window = (x0, y0, x1, y1) in un-rolled photo pixels."""
+    Fp = (H / 2) / math.tan(math.radians(q[6]) / 2)
+    if window is None:
+        window = (0, 0, W, H)
+    x0, y0, x1, y1 = window
+    w, h = x1 - x0, y1 - y0
+    vf = 2 * math.atan((h / 2) / Fp)
+    lens = 18.0 / math.tan(vf / 2)
+    sx = ((x0 + x1) / 2 - W / 2) / w
+    sy = (H / 2 - (y0 + y1) / 2) / h
+    Wr, Hr = int(round(w * scale)), int(round(h * scale))
+    assert max(Wr, Hr) <= 4096, (name, Wr, Hr)
     f, _, _ = basis(q[3], q[4])
     tgt = np.array(q[:3]) + f * 10.0
-    fov_r = max(q[6], 5.0)        # Jolteon clamps fov to >= 5 deg: render wider, crop
-    grow = math.tan(math.radians(fov_r) / 2) / math.tan(math.radians(q[6]) / 2)
-    want = (int(W * scale), int(H * scale))
-    scale = min(scale, 4096 / (W * grow), 4096 / (H * grow))   # Jolteon's 4096 px limit
-    Ws, Hs = int(W * scale), int(H * scale)
-    Wr, Hr = int(round(Ws * grow)), int(round(Hs * grow))
-    glb = "../out/super_etendard_split.glb" if frame == "world" else "../out/match/level_split.glb"
-    tag = "lit" if lit else "model"
-    scene = os.path.join(HERE, f"photo_{key}_{tag}.jolt")
-    write_scene(scene, glb, q, tgt, fov_r, Wr, Hr, lit)
-    png = os.path.join(OUT, f"photo_{key}_{tag}_raw.png")
-    subprocess.run([JOLT, "eval", scene, "--no-strict", "--out", png], cwd=HERE,
-                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=True)
-    m = Image.open(png).convert("RGBA")
+    az = (q[3] + 180 + 35) % 360
+    light = (LIGHT_PT if engine == "pt" else LIGHT_FAST).format(az=az) if lit else 'rig = env("studio_soft", ev=0.6)'
+    extra = ', denoise="atrous"' if engine == "pt" else ""
+    scene = os.path.join(HERE, f"pm_{name}.jolt")
+    open(scene, "w").write(
+        f'import("{glb_for(ph)}", as="se")\n{light}\n'
+        f"camera(lens={lens:.5f}, shift=({sx:.6f}, {sy:.6f}), pos=({q[0]:.5f}, {q[1]:.5f}, {q[2]:.5f}), "
+        f"target=({tgt[0]:.5f}, {tgt[1]:.5f}, {tgt[2]:.5f}))\n"
+        f'render(engine="{engine}", res=({Wr}, {Hr}), spp={spp}, tone="agx", ev={0.8 if lit else 0.4}, '
+        f"transparent=true{extra})\n")
+    png = os.path.join(OUT, f"_{name}.png")
+    cmd = [JOLT, "eval", scene, "--no-strict", "--out", png]
+    if exr:
+        cmd += ["--exr", png.replace(".png", ".exr")]
+    subprocess.run(cmd, cwd=HERE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=True)
+    im = Image.open(png).convert("RGBA")
     os.remove(png)
-    if m.size != (Ws, Hs):
-        l, t = (m.size[0] - Ws) // 2, (m.size[1] - Hs) // 2
-        m = m.crop((l, t, l + Ws, t + Hs))
-    m = m.rotate(-q[5], resample=Image.BICUBIC, center=(Ws / 2, Hs / 2))
-    return m if m.size == want else m.resize(want, Image.LANCZOS)
+    return im, (png.replace(".png", ".exr") if exr else None)
+
+
+def ray_points(q, W, H, Z):
+    """3D point per pixel of an un-rolled full-frame render from its planar depth Z."""
+    f, r, u = basis(q[3], q[4])
+    Fp = (H / 2) / math.tan(math.radians(q[6]) / 2)
+    vv, uu = np.mgrid[0:H, 0:W].astype(np.float32)
+    dx = (uu + 0.5 - W / 2) / Fp
+    dy = -(vv + 0.5 - H / 2) / Fp
+    return (np.array(q[:3], np.float32)[None, None, :] + Z[..., None] * (f[None, None, :] + dx[..., None] * r[None, None, :]
+            + dy[..., None] * u[None, None, :]).astype(np.float32))
+
+
+def gizmo_lines(ph, q, W, H, anchors):
+    frame = ph.get("frame", "body")
+    out = []
+    for a in anchors:
+        p0 = lm_pos(a, frame)
+        for k, v in (("fwd", (-1, 0, 0)), ("side", (0, 1, 0)), ("up", (0, 0, 1))):
+            p1 = p0 + dir_frame(v, frame) * GIZMO_LEN
+            uv = project(q, np.array([p0, p1]), W, H)
+            out.append((a, k, uv[0], uv[1]))
+    return out
+
+
+def draw_gizmo(im, lines, label=True):
+    d = ImageDraw.Draw(im)
+    for a, k, p0, p1 in lines:
+        d.line([tuple(p0), tuple(p1)], fill=GIZMO_COL[k], width=3)
+        d.ellipse([p0[0] - 4, p0[1] - 4, p0[0] + 4, p0[1] + 4], outline=(255, 255, 0), width=2)
+        if label and k == "fwd":
+            d.text((p0[0] + 6, p0[1] + 4), a, fill=(255, 255, 0))
+    return im
+
+
+def edge_angles(ph, q, W, H):
+    frame = ph.get("frame", "body")
+    rows = []
+    for n, (a, b) in ph.get("edges", {}).items():
+        A3, B3 = EDGES[n]
+        uv = project(q, np.array([to_frame(A3, frame), to_frame(B3, frame)]), W, H)
+        am = math.degrees(math.atan2(-(uv[1][1] - uv[0][1]), uv[1][0] - uv[0][0]))
+        ap = math.degrees(math.atan2(-(b[1] - a[1]), b[0] - a[0]))
+        dlt = (ap - am + 90) % 180 - 90
+        rows.append(dict(edge=n, photo_deg=round(ap % 180, 2), model_deg=round(am % 180, 2), diff_deg=round(dlt, 2),
+                         photo_pts=[a, b], model_pts=[uv[0].tolist(), uv[1].tolist()]))
+    return rows
+
+
+def renderer_check(ph, q, W, H, ids, names, Z):
+    """the projection model == the renderer: anchor points re-projected from the rendered
+    depth. For each anchor, take the rendered pixel nearest to its projection that belongs to
+    the model and compare its 3D point with the anchor (m) - and the model silhouette bbox."""
+    pts = ray_points(unroll(q), W, H, Z)
+    frame = ph.get("frame", "body")
+    res = {}
+    m = ids >= 0
+    for a in ph.get("anchors", ()):
+        p = lm_pos(a, frame)
+        uv = project(unroll(q), np.array([p]), W, H)[0]
+        ys, xs = np.nonzero(m)
+        if not len(xs):
+            continue
+        d2 = (xs + 0.5 - uv[0]) ** 2 + (ys + 0.5 - uv[1]) ** 2
+        k = int(np.argmin(d2))
+        P3 = pts[ys[k], xs[k]]
+        res[a] = dict(pixel_offset_px=round(float(math.sqrt(d2[k])), 2), surface_point_to_anchor_m=round(float(np.linalg.norm(P3 - p)), 3))
+    return res
 
 
 def main():
@@ -316,32 +529,51 @@ def main():
         frame = ph.get("frame", "body")
         allp = {n: project(q, np.array([lm_pos(n, frame)]), W, H)[0] for n in ph["pts"]}
         resid = {n: float(np.linalg.norm(allp[n] - np.array(ph["pts"][n]))) for n in ph["pts"]}
-        # object length on the image: projected nose tip -> fin-tip TE
         ends = project(q, np.array([lm_pos("nose_tip", frame), lm_pos("fin_tip_te", frame)]), W, H)
         lpx = float(np.linalg.norm(ends[1] - ends[0]))
         dist = float(np.linalg.norm(np.array([7.0, 0, F]) - q[:3]))
         pxm = (H / 2) / math.tan(math.radians(q[6]) / 2) / dist
         hold = [resid[n] for n in ph["pts"] if kind(ph, n) == "hold"]
-        report[key] = dict(file=ph["file"], cam=[round(float(v), 3) for v in q],
+        lim = GATE_PCT / 100 * lpx
+        lm_ok = all(resid[n] <= lim for n in ph["pts"] if kind(ph, n) in ("fit", "hold"))
+        edges = edge_angles(ph, q, W, H)
+        ed_ok = len(edges) >= 2 and all(abs(e["diff_deg"]) <= GATE_DEG for e in edges)
+        report[key] = dict(file=ph["file"], variant=ph.get("variant", ""), gear=ph.get("gear", "down"),
+                           cam=[round(float(v), 4) for v in q],
                            n_fit=sum(kind(ph, n) == "fit" for n in ph["pts"]),
                            fit_rms_px=round(rms, 2),
-                           fit_rms_pct_length=round(100 * rms / pxm / P.LENGTH, 2),
+                           fit_rms_pct_length=round(100 * rms / lpx, 2),
                            hold_px=[round(v, 1) for v in hold],
-                           hold_pct_length=[round(100 * v / pxm / P.LENGTH, 2) for v in hold],
+                           hold_pct_length=[round(100 * v / lpx, 2) for v in hold],
                            residual_px={n: round(v, 1) for n, v in resid.items()},
-                           residual_m={n: round(v / pxm, 3) for n, v in resid.items()},
+                           residual_pct_length={n: round(100 * v / lpx, 2) for n, v in resid.items()},
                            kind={n: kind(ph, n) for n in ph["pts"]},
-                           px_per_m_at_centre=round(pxm, 2), length_on_image_px=round(lpx, 1))
-        print(key, f"fit {report[key]['n_fit']} pts rms {rms:.1f}px ({report[key]['fit_rms_pct_length']}% L)",
-              "hold", report[key]["hold_px"], "fov", round(q[6], 2))
+                           px_per_m_at_centre=round(pxm, 2), length_on_image_px=round(lpx, 1),
+                           gate_limit_px=round(lim, 2), edges=edges,
+                           gate_landmarks=lm_ok, gate_edges=ed_ok)
+        worst = max((v for n, v in resid.items() if kind(ph, n) in ("fit", "hold")), default=0)
+        print(f"{key}: fit {report[key]['n_fit']} rms {rms:.1f}px ({report[key]['fit_rms_pct_length']}% L)"
+              f" hold {report[key]['hold_px']} worst {worst:.1f}px limit {lim:.1f}px | edges "
+              + ", ".join(f"{e['edge']} {e['diff_deg']:+.2f}" for e in edges)
+              + f" | gate lm {'OK' if lm_ok else 'FAIL'} edges {'OK' if ed_ok else 'FAIL'}  fov {q[6]:.3f}")
         if "--solve-only" in sys.argv:
             continue
-        m = render_aligned(key, ph, q, W, H, 1, lit=False)
-        lit = render_aligned(key, ph, q, W, H, 2, lit=True)
-        lit.save(os.path.join(OUT, f"photo_{key}_lit2x.png"))
-        alpha = m.split()[-1].point(lambda v: 255 if v > 128 else 0)
+        # full frame, un-rolled: flat alpha + depth/ID (fast) and lit (fast)
+        flat, exr = render_window(f"{key}_flat", ph, unroll(q), W, H, engine="fast", spp=8, exr=True, lit=False)
+        from exr_read import read_exr, crypto_ids
+        ch, meta = read_exr(exr)
+        ids, names = crypto_ids(ch, meta)
+        np.savez_compressed(os.path.join(OUT, f"photo_{key}_ids.npz"), ids=ids, Z=ch["Z"], names=np.array(names))
+        os.remove(exr)
+        rc = renderer_check(ph, q, W, H, ids, names, ch["Z"])
+        report[key]["renderer_check"] = rc
+        lit, _ = render_window(f"{key}_lit", ph, unroll(q), W, H, engine="fast", spp=24, lit=True)
+        aff = roll_affine(q, W, H, True)
+        flat_p = flat.transform((W, H), Image.AFFINE, aff, resample=Image.BICUBIC)
+        lit_p = lit.transform((W, H), Image.AFFINE, aff, resample=Image.BICUBIC)
+        alpha = flat_p.split()[-1].point(lambda v: 255 if v > 128 else 0)
         mrgb = Image.new("RGBA", (W, H), (255, 255, 255, 255))
-        mrgb.alpha_composite(lit.resize((W, H), Image.LANCZOS))
+        mrgb.alpha_composite(lit_p)
         mrgb = mrgb.convert("RGB")
         ov = img.copy()
         tint = Image.new("RGB", (W, H), (255, 120, 40))
@@ -349,6 +581,7 @@ def main():
         inner = alpha.filter(ImageFilter.MinFilter(3))
         ring = Image.composite(Image.new("L", (W, H), 0), alpha, inner)
         ov.paste((255, 255, 0), mask=ring)
+        blend = Image.blend(img, mrgb, 0.5)
         for im in (ov, mrgb):
             d = ImageDraw.Draw(im)
             for n, (u, v) in ph["pts"].items():
@@ -358,17 +591,45 @@ def main():
                 d.line([u, v, pu, pv], fill=(255, 0, 0), width=1)
                 d.rectangle([pu - 2, pv - 2, pu + 2, pv + 2], fill=(255, 0, 0))
         sheet = Image.new("RGB", (W * 3, H + 40), (255, 255, 255))
-        for i, (im, t) in enumerate(((img, f"photo {ph['file']}"), (mrgb, "model, solved camera (lit)"),
-                                     (ov, "overlay (orange = model, yellow = model outline)"))):
+        for i, (im, t) in enumerate(((img, f"photo {ph['file']}"), (mrgb, "model, solved camera (fast, lit)"),
+                                     (ov, "overlay (orange = model, yellow = outline)"))):
             sheet.paste(im, (i * W, 24))
             ImageDraw.Draw(sheet).text((i * W + 6, 6), f"{key}: {t}", fill=(0, 0, 0))
         r = report[key]
         ImageDraw.Draw(sheet).text(
             (6, H + 26), f"fit: {r['n_fit']} landmarks, rms {r['fit_rms_px']} px = {r['fit_rms_pct_length']} % of length;"
-            f" held out {r['hold_px']} px = {r['hold_pct_length']} %.   green = fit, magenta = held out,"
-            f" blue = shape check, red = model projection", fill=(0, 0, 0))
+            f" held out {r['hold_px']} px = {r['hold_pct_length']} %;  gate: landmarks {'OK' if lm_ok else 'FAIL'},"
+            f" edges {'OK' if ed_ok else 'FAIL'}.   green = fit, magenta = held out, blue = shape check, red = model projection",
+            fill=(0, 0, 0))
         sheet.save(os.path.join(OUT, f"photo_{key}_compare.png"))
         ov.save(os.path.join(OUT, f"photo_{key}_overlay.png"))
+        # ---- alignment gate sheet: gizmo on photo and on render, edges, angle table
+        gl = gizmo_lines(ph, q, W, H, ph.get("anchors", ()))
+        gp = draw_gizmo(img.copy(), gl)
+        gr = draw_gizmo(mrgb.copy() if False else Image.composite(lit_p.convert("RGB"), Image.new("RGB", (W, H), (235, 235, 235)), lit_p.split()[-1]), gl)
+        for im in (gp, gr):
+            d = ImageDraw.Draw(im)
+            for e in edges:
+                d.line([tuple(e["model_pts"][0]), tuple(e["model_pts"][1])], fill=(255, 0, 255), width=2)
+            for e in edges:
+                d.line([tuple(e["photo_pts"][0]), tuple(e["photo_pts"][1])], fill=(0, 255, 255), width=1)
+        gs = Image.new("RGB", (W * 2, H + 40 + 16 * (len(edges) + 3)), (255, 255, 255))
+        gs.paste(gp, (0, 24)); gs.paste(gr, (W, 24))
+        d = ImageDraw.Draw(gs)
+        d.text((6, 6), f"{key}: PHOTO + gizmo (red fwd, green starboard, blue up, {GIZMO_LEN} m) at the anchors;"
+               " cyan = edge picked on the photo, magenta = model edge", fill=(0, 0, 0))
+        d.text((W + 6, 6), f"{key}: RENDER (un-rolled render, rotated by the solved roll) + the same gizmo", fill=(0, 0, 0))
+        y = H + 28
+        d.text((6, y), f"gate: every fit/held landmark <= {lim:.1f} px ({GATE_PCT} % of {lpx:.0f} px length): "
+               f"{'OK' if lm_ok else 'FAIL'} (worst {worst:.1f} px);  edges <= {GATE_DEG} deg: {'OK' if ed_ok else 'FAIL'};"
+               f"  renderer check (anchor -> nearest rendered surface): "
+               + ", ".join(f"{a} {v['pixel_offset_px']} px / {v['surface_point_to_anchor_m']} m" for a, v in rc.items()),
+               fill=(0, 0, 0) if (lm_ok and ed_ok) else (200, 0, 0))
+        for e in edges:
+            y += 16
+            d.text((6, y), f"  {e['edge']:<22s} photo {e['photo_deg']:7.2f} deg   model {e['model_deg']:7.2f} deg   diff {e['diff_deg']:+.2f} deg",
+                   fill=(0, 0, 0) if abs(e["diff_deg"]) <= GATE_DEG else (200, 0, 0))
+        gs.save(os.path.join(OUT, f"photo_{key}_gate.png"))
     json.dump(report, open(rp, "w"), indent=1)
 
 

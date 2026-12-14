@@ -23,6 +23,9 @@ if "--out" in sys.argv:
 if "--level" in sys.argv:   # reference-matching variant: body frame, no static pitch
     P.PITCH = 0.0
     P._A = 0.0
+# --gear-up (matching only, with --level): the in-flight pose of the photos taken with the
+# gear retracted - no undercarriage, nose-gear bay closed flush (doors shut)
+GEAR_UP = "--gear-up" in sys.argv
 
 L = []          # emitted lines
 PARTS = []      # (name, material(s)) for the README / audit
@@ -284,7 +287,7 @@ def fuselage():
 
     expr = (f"_body | add(_intake_R) | add(_intake_L) | add(_split_R) | add(_split_L)\n"
             f"  | {M('se_paint_grey')}\n"
-            f"  | cut(_duct_R) | cut(_duct_L) | cut(_ck_open) | cut(_ck_tub) | cut(_bore) | cut(_guns) | cut(_ngbay)")
+            f"  | cut(_duct_R) | cut(_duct_L) | cut(_ck_open) | cut(_ck_tub) | cut(_bore) | cut(_guns)" + ("" if GEAR_UP else " | cut(_ngbay)") + "")
     part("fuselage", expr, ["se_paint_grey", "se_paint_white", "se_duct", "se_cockpit_grey", "se_soot"])
 
 
@@ -844,7 +847,8 @@ def main():
     for s, t in ((1, "R"), (-1, "L")):
         tailplane(s, t)
     engine()
-    undercarriage()
+    if not GEAR_UP:
+        undercarriage()
     details(fle, fte)
     open(OUT, "w").write("\n".join(L) + "\n")
     with open(OUT.replace(".sculta", ".parts.txt"), "w") as fh:

@@ -20,6 +20,9 @@ python3 render/glb_post.py out/super_etendard.glb out/super_etendard_split.glb s
 python3 gen_super_etendard.py --level --out out/match/level.sculta > /dev/null
 $SCULTA eval out/match/level.sculta --strict --scene --out out/match/level.glb > out/match/level_eval.log
 python3 render/glb_post.py out/match/level.glb out/match/level_split.glb out/match/level.parts.txt --no-contact > /dev/null
+python3 gen_super_etendard.py --level --gear-up --out out/match/level_gearup.sculta > /dev/null    # in-flight pose (photos with the gear up)
+$SCULTA eval out/match/level_gearup.sculta --strict --scene --out out/match/level_gearup.glb > out/match/level_gearup_eval.log
+python3 render/glb_post.py out/match/level_gearup.glb out/match/level_gearup_split.glb out/match/level_gearup.parts.txt --no-contact > /dev/null
 (cd render && python3 make_match.py > /dev/null \
   && for v in side top front rear; do $JOLT eval match_$v.jolt --no-strict --out ../out/match/model_$v.png > ../out/match/model_$v.log 2>&1; done \
   && for i in $(seq -w 0 15); do $JOLT eval sweep_$i.jolt --no-strict --out ../out/match/sweep_$i.png > /dev/null 2>&1; done)
