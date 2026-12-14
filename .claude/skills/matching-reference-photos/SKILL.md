@@ -6,7 +6,7 @@ description: Use when the 3D model is a specific real thing (a named aircraft, v
 # Matching Reference Photos
 
 ## Overview
-A replica is only as right as your **understanding of the real shape**. An outline overlay only proves that the camera is placed right. A model can match every outline and still have the wrong intakes, nose or canopy, because those sit inside the silhouette. The work is to **look at the photo and the render side by side, say in words what is different, work out which 3D shape causes it, fix that, and look again**. Do this loop before lookdev, and again before finals.
+A replica is only as right as your **understanding of the real shape**. An outline overlay only proves that the camera is placed right. A model can match every outline and still have wrong details, because most of them sit inside the silhouette. The work is to **look at the photo and the render side by side, say in words what is different, work out which 3D shape causes it, fix that, and look again**. Do this loop before lookdev, and again before finals.
 
 **REQUIRED:** building-aaa-3d-assets (pipeline), rendering-with-jolteon (cameras), verifying-renders-before-delivery.
 
@@ -30,6 +30,13 @@ From the photos, write `refs/FEATURES.md`: the features that make this object *t
 - where things start and end along the length;
 - the bumps, fairings, antennas, probes and markings that show in more than one photo.
 
+**Critical parts.** In `FEATURES.md`, mark the parts that decide whether the object is recognised, and rank them. A part is critical when:
+- it is unique to this object or variant;
+- it has a complex 3D form: compound curves, concave or hollow shapes, a part standing off another, a join between parts;
+- it is large in the photos or appears in many of them.
+
+Expect 5–10 critical parts. Each one gets its own close comparison in 4b and 4d. For a critical part, a matching outline is never enough.
+
 Each feature must be traceable to a photo. Include the **paint scheme and markings** of the exact airframe or unit: colours of every surface (underside too), numbers, insignia and where they sit. Don't invent markings.
 
 ## 3. Low-res sweep of the model
@@ -51,7 +58,7 @@ For each key photo (at least the side, the top or a three-view, and two 3/4 view
    - Mark landmarks on the photo on crops enlarged 8× or more; aim for ±1 px.
    - Fewer than 6 rigid landmarks: add measured edges (below) to the fit, or use another photo.
    - Report the fit as RMS residual in px and in % of the object's length.
-   - A pure profile or top view has only ~4 extreme points: add inner landmarks (canopy corners, wheel centres, intake lip, a panel corner) to reach 6.
+   - A pure profile or top view has only ~4 extreme points: add inner landmarks (canopy corners, wheel centres, a door corner, a panel corner) to reach 6.
    - Near-orthographic lenses allow a **mirrored or depth-inverted** solution that still matches the outline. Check that the solved camera is on the side the photo shows (which wing is nearer, which side the markings read on) and constrain the depth order of landmarks if needed.
    - **Name sides from the object:** port and starboard (left and right as seen from inside, facing forward), top and bottom. In a 3/4 view, work out from the nose direction which side the camera is on before you label anything, and recheck labels against markings that are only on one side.
    - Fit each photo with its own pose of moving parts (gear down or up, flaps, a flight attitude) or exclude those landmarks.
@@ -102,12 +109,23 @@ Above it, a table of the solved cameras: photo, variant, landmarks used, fit and
   - a dark band shows a cavity or an overhang;
   - a shadow cast on the body shows how far a part stands off;
   - a panel line shows an edge.
-- **3D cause:** the geometry that would produce what the photo shows. For example: "the intake is a separate duct standing off the fuselage with a splitter gap, its lip is a rounded half-ring, the inside goes dark within 0.3 m". A cause is never "the outline is off".
+- **3D cause:** the geometry that would produce what the photo shows. For example, for a kettle: "the spout is a separate tapered tube joined to the body by a fillet, its tip is cut at 30° and flared, the inside goes dark within 2 cm". A cause is never "the outline is off".
 - **Fix** the generator, re-render the **same** crops, and look again. A row is closed only when the crops look alike, and you say so in the "Re-checked" column.
 - Render the crops with the **path tracer** at enough samples to read glass and dark cavities. A fast or raster engine lights cavities and darkens glass, and the comparison lies.
 - Project each crop box through the solved camera **with occlusion** (depth test against the model): don't crop a feature that is hidden behind another in that photo.
 - Above 4096 px Jolteon clamps the resolution silently: for a 2× telephoto crop, render the window with `shift=` and a narrower lens instead of a bigger frame.
 - When a photo is ambiguous, use another angle of the same feature. If no photo settles it, write it down and ask the user.
+
+## 4d. Depth renders: read the form, not the silhouette
+A beauty render and an outline both hide form: a flat panel and a curved one can render alike, and a shallow recess can look deep. For every critical part, render its form explicitly:
+- **Depth**: Jolteon's `--exr out.exr` writes a linear OpenEXR with a `Z` channel (float32) and Cryptomatte IDs. It is uncompressed scanline, so a short numpy reader is enough (no OpenEXR library).
+- From the depth, make three images per part, from the solved camera of each photo **and** from 2–3 close views chosen to show its form: looking into it, along it, and across it.
+  - **Shaded relief**: normals from the depth gradients, lit from a raking light. This shows curvature, recesses and steps without materials.
+  - **Normal map**: normals as colour. It shows where a surface turns, and whether an edge is sharp or blended.
+  - **Iso-depth contours**: lines every few cm of depth over the render. They show sections: how deep a hollow goes, how far a part stands off, how a surface bulges.
+- Put each part's depth images next to the photo crop of the same part, and describe in `DIFFS.md` the form the photo shows (from its shading, shadows and highlights) against the form the depth images show.
+- Also make depth images for the views in the sweep where the part is seen, so you check the part from every side, not only from the photo angles.
+- A critical part is closed only when its form matches in the depth images **and** its photo crops look alike.
 
 ## 4c. Show the user before finals
 Send the sweep sheet, the photo matches, the feature crops and `DIFFS.md` to the user, with the differences you still see, and **wait for feedback** before final renders. The user sees errors that the numbers hide. If you are a subagent, returning your report with those paths **is** the wait: stop there.
@@ -119,6 +137,7 @@ Send the sweep sheet, the photo matches, the feature crops and `DIFFS.md` to the
 Photos of the exact variant beat drawings: three-views are often redrawn, low-resolution and inconsistent between their own views. Where they disagree, measure both, choose one and write the choice and the size of the difference in the README.
 
 ## 5. Done when
+- Every critical part has its close comparison and its depth images (4d), with the form described in `DIFFS.md`.
 - Every feature in `FEATURES.md` has been compared photo | render from at least two angles, and every row of `DIFFS.md` is closed or listed as remaining.
 - Every view of the sweep has a photo next to it, or the gap is written down.
 - The user has seen the matches and `DIFFS.md`, and their feedback is addressed.
