@@ -1,12 +1,12 @@
 ---
 name: verifying-renders-before-delivery
-description: Use when about to send, commit or call done a rendered image, preview, contact sheet or exploded view; when a renderer's strict/oracle check passed; when a stop hook or reviewer asks to commit while renders are running or uncommitted; or when tempted to git checkout/restore image files to clean the tree.
+description: Use when about to send, commit or call done any rendered image (product shot, scene, turntable, contact sheet, exploded view); when a renderer's strict/oracle check passed; when a stop hook or reviewer asks to commit while renders are running or uncommitted; or when tempted to git checkout/restore image files to clean the tree.
 ---
 
 # Verifying Renders Before Delivery
 
 ## Overview
-A render is delivered when **you have looked at it** and it answers the brief — not when the renderer exits 0 or prints `strict=PASS`. Oracles check exposure, clipping, noise and visibility. They don't know that the nozzles are violet, the kit is solid, or the camera is on the wrong side.
+A render is delivered when **you have looked at it** and it answers the brief — not when the renderer exits 0 or prints `strict=PASS`. Oracles check exposure, clipping, noise and visibility. They don't know that the metal turned violet, the part that should be hollow is solid, or the camera is on the wrong side.
 
 **Violating the letter of this is violating the spirit.** "The log says PASS" is not looking.
 

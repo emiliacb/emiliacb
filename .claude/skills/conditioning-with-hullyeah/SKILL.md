@@ -8,7 +8,7 @@ description: Use when turning a Sculta or other multi-part GLB into a game/engin
 ## Overview
 Field notes on top of the upstream docs. **Read upstream first:** `~/src/hullyeah/SKILL.md` and `hullyeah spec`. Not installed? `curl -fsSL https://raw.githubusercontent.com/wrong-nebula/sculta/main/docs/agent-setup.md`.
 
-Core rule: **condition a game variant, not the showpiece.** A hollow cutaway or a 400-screw kit gives wrong mass and useless hulls.
+Core rule: **condition a game variant, not the showpiece.** Hollow shells, internals and hundreds of screws give wrong mass and useless hulls.
 
 ## Input: build a game variant
 - From the same generator: `gen_asset.py --game` → solid exterior, no interiors, no screws/sub-centimetre detail.
@@ -18,11 +18,11 @@ Core rule: **condition a game variant, not the showpiece.** A hollow cutaway or 
 
 ## Pipeline that works
 ```
-exocet = load("asset_game_in.glb")      # variable name becomes hull names: UCX_exocet_NN
+asset = load("asset_game_in.glb")       # variable name becomes hull names: UCX_asset_NN
   | weld(eps=1e-6, preserve_parts=true)   # Sculta GLBs are unwelded per part: weld first
   | lod(0.5, 0.2)
   | decompose(max_hulls=24, concavity=0.05, max_verts=128, per_part=true)   # per_part explicit! see table
-  | physics(mass=670)                     # known mass from the spec sheet, not density
+  | physics(mass=15.0)                    # known mass from the spec sheet, not density
   | assert watertight
 ```
 Run from the output directory (relative paths): `(cd out && hullyeah eval game.hull --glb ../asset_game.glb --png qc.png)`. View the QC PNG.
@@ -34,7 +34,7 @@ Run from the output directory (relative paths): `(cd out && hullyeah eval game.h
 | Panels / internals deleted | `keep_largest`, `prune_small` without `preserve_parts=true` | Pass `preserve_parts=true` or skip them on clean CAD |
 | Cavities filled | `voxel_remesh` on a hollow mesh | Never on the visual mesh |
 | Thin walls fold through each other at LOD2 | Decimating hollow skins | LODs from the solid variant |
-| `assert grounded` / `stable` fails | Asset authored in a store/transport pose (axis horizontal, on lugs) | Drop those asserts for store pose; solve the resting pose separately from the mesh |
+| `assert grounded` / `stable` fails | Asset authored in a store/transport pose (lying on its side, hanging, in a rack) | Drop those asserts for store pose; solve the resting pose separately from the mesh |
 | Mass wrong with `density=` | Mixed materials, hollow parts | `physics(mass=<spec>)`; report CoM and check it's plausible |
 | Sculta label anchors gone | Hullyeah doesn't carry them | Re-derive from part names/bboxes after |
 | Output has one baked material | `bake_maps` merges materials | Bake only for the engine LODs; keep the library-material GLB for renders |
@@ -48,6 +48,7 @@ Run from the output directory (relative paths): `(cd out && hullyeah eval game.h
 | `density=` per material gives 1000 kg/m³ for aluminium | Keyword match is `alum`, not `alu` | Use `mass=` |
 | Engine imports 4 overlapping copies | LODs export as root nodes `*_LODn`, not LOD groups; hierarchy and instancing lost | Split LODs per file or regroup on import; strip instanced screws before |
 | URDF/MJCF inertia not positive-definite | Per-part inertia on thin/voxel parts | Export whole-body physics, check the tensor |
+| `.usda` makes every part its own rigid body (no joints) | Per-part `PhysicsRigidBodyAPI` | Use `.urdf` (fixed joints) or one body with the summed mass/CoM/inertia |
 | `.tscn` has no mass/CoM; GLB has no physics | Mass/inertia go only to `.usda`, MJCF `.xml`, `.urdf` | Export one of those, or a JSON sidecar |
 | Godot shows hulls as visible meshes | Godot ignores `UCX_`; it wants a `-convcolonly` suffix | Rename on export or use an import script |
 | `voxel_remesh(res=…)` coarser than asked | `res` silently capped at 160 | Don't rely on it for envelopes; build the solid in the generator |
@@ -57,5 +58,5 @@ Run from the output directory (relative paths): `(cd out && hullyeah eval game.h
 LOD tri counts, hull count, final concavity, mass, CoM, and which asserts were dropped and why.
 
 ## Common Mistakes
-- Feeding the exploded or hollow kit to `decompose`.
+- Feeding the detailed/hollow showpiece or an exploded variant to `decompose`.
 - Treating `assert watertight` as proof of a good asset: also check hull count, concavity and CoM.
