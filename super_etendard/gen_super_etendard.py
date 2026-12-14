@@ -101,7 +101,7 @@ SS = pchip(SX, [s[2] for s in P.SPINE])
 CX = [c[0] for c in P.CANOPY]
 CH = pchip(CX, [c[1] for c in P.CANOPY])
 Z0 = P.FRL
-GUN_Z, GUN_Y = 0.52, 0.38                     # gun trough axis below FRL / off centre [A]
+GUN_Z, GUN_Y = 0.47, 0.31                     # gun trough axis below FRL / off centre [A]
 NGB_X0, NGB_X1 = P.NOSE_X - 0.62, P.NOSE_X + 0.30   # nose-gear bay [A]
 NGB_W, NGB_TOP = 0.38, -0.38                  # bay width, ceiling (FRL)  [A]
 DX = P.CK_DX                                  # cockpit furniture shift vs revision 1
@@ -215,7 +215,7 @@ def fuselage():
         else:
             y_in = ymid + inner_gap
         A = max(y_out - y_in, 0.01)
-        n = 2.6
+        n = 2.1   # D section: flat inboard, near-elliptic outer lip (user_photo_4) r3
         pts = []
         for i in range(25):
             th = -math.pi / 2 + math.pi * i / 24
@@ -242,7 +242,7 @@ def fuselage():
             sc = 1 - 0.40 * k
             yz = [(yc + (y - yc) * sc - 0.28 * k ** 1.2, zc + (z - zc) * sc + 0.04 * k) for y, z in yz]
             dsecs.append((x, ccw([(-z, side * y) for y, z in yz])))
-        emit(f"_duct_{tag} = {xloft(dsecs)} | {M('se_paint_white')}")
+        emit(f"_duct_{tag} = {xloft(dsecs)} | {M('se_duct')}")
         # splitter plate: 6 mm sheet standing off the fuselage, ahead of the lip
         zc0 = (P.INT_Z0 + P.INT_Z1) / 2 + Z0
         yw = fus_halfwidth(P.INT_X0, zc0) + P.SPLITTER_GAP
@@ -274,7 +274,7 @@ def fuselage():
     expr = (f"_body | add(_intake_R) | add(_intake_L) | add(_split_R) | add(_split_L)\n"
             f"  | {M('se_paint_grey')}\n"
             f"  | cut(_duct_R) | cut(_duct_L) | cut(_ck_open) | cut(_ck_tub) | cut(_bore) | cut(_guns) | cut(_ngbay)")
-    part("fuselage", expr, ["se_paint_grey", "se_paint_white", "se_cockpit_grey", "se_soot"])
+    part("fuselage", expr, ["se_paint_grey", "se_paint_white", "se_duct", "se_cockpit_grey", "se_soot"])
 
 
 # -------------------------------------------------------------- canopy & cockpit
@@ -574,7 +574,7 @@ def fin():
     prof = [(tr * math.sin(math.pi * min(i / 20 / 0.3, 1) / 2) ** 0.7 * (1 - max(0, (i / 20 - 0.75) / 0.25) ** 2) ** 0.5 + 0.0005,
              tx0 + (tx1 - tx0) * i / 20) for i in range(21)]
     part("fin_tip_fairing", f"revolve({pts2([(0, tx0)] + prof + [(0, tx1)])}, segs=40) | rot(0, 90, 0)"
-         f" | move(0, 0, {f(zt - 0.005)}) | {M('se_radome')}", ["se_radome"])
+         f" | move(0, 0, {f(zt - 0.005)}) | {M('se_paint_grey')}", ["se_paint_grey"])
     return le, te
 
 
@@ -676,8 +676,8 @@ def undercarriage():
         dy = yl + side * 0.085
         poly = [(x - 0.30, zp + 0.12), (x + 0.28, zp + 0.12), (x + 0.26, ztop - 0.02), (x - 0.26, ztop - 0.02)]
         ex = f"extrude2d({pts2(ccw([(px, -pz) for px, pz in poly]) if side > 0 else ccw([(px, pz) for px, pz in poly]))}, {f(abs(dy) - 0.004)}, {f(abs(dy) + 0.004)})"
-        part(f"mlg_door_{tag}", f"{ex} | {'rot(-90, 0, 0)' if side > 0 else 'rot(90, 0, 0)'} | {M('se_paint_white')}",
-             ["se_paint_white"])
+        part(f"mlg_door_{tag}", f"{ex} | {'rot(-90, 0, 0)' if side > 0 else 'rot(90, 0, 0)'} | {M('se_paint_grey')}",
+             ["se_paint_grey"])
     # ---- nose gear: twin wheels on a trailing link (photos refs/da_DA00018383_Si.jpg,
     # refs/da_DA00019997_Si.jpg); long leg because the aircraft sits nose-high ---------
     x, R, W, zc = P.NOSE_X, P.NOSE_R, P.NOSE_W, P.NOSE_ZC
@@ -702,7 +702,7 @@ def undercarriage():
     # shock-strut / catapult cross tube from the leg to the arm (behind the leg)
     part("nlg_shock", f"tube({pts3([(xs + 0.05, 0, zp + 0.06), (x - 0.06, 0, zc + 0.05)])}, r=0.024) | {M(wht)}", [wht])
     # nose-gear doors, hanging open on each side of the bay
-    zd0, zd1 = Z0 + NGB_TOP - 0.62, Z0 + NGB_TOP - 0.10
+    zd0, zd1 = Z0 + NGB_TOP - 0.50, Z0 + NGB_TOP - 0.10
     for side in (1, -1):
         dy = side * (NGB_W / 2 + 0.012)
         poly = [(NGB_X0 + 0.04, zd0 + 0.06), (NGB_X1 - 0.04, zd0), (NGB_X1 - 0.04, zd1), (NGB_X0 + 0.04, zd1)]
@@ -710,7 +710,7 @@ def undercarriage():
             ex = f"extrude2d({pts2(ccw([(px, -pz) for px, pz in poly]))}, {f(dy - 0.004)}, {f(dy + 0.004)}) | rot(-90, 0, 0)"
         else:
             ex = f"extrude2d({pts2(ccw([(px, pz) for px, pz in poly]))}, {f(-dy - 0.004)}, {f(-dy + 0.004)}) | rot(90, 0, 0)"
-        part(f"nlg_door_{'R' if side > 0 else 'L'}", f"{ex} | {M('se_paint_white')}", ["se_paint_white"])
+        part(f"nlg_door_{'R' if side > 0 else 'L'}", f"{ex} | {M('se_paint_grey')}", ["se_paint_grey"])
 
 
 # ------------------------------------------------------------------ details

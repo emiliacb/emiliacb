@@ -9,6 +9,7 @@ no embossing.
 ./build.sh             # materials gate -> generate -> sculta eval --strict -> lint -> GLB audit
 ./build.sh --previews  # ... + the cheap look-dev renders (960 px, 24 spp, --no-strict)
 ./build.sh --renders   # ... + the final renders in renders/ (slow: see "Render budget")
+./build.sh --video     # ... + pose lint, the disassembly video renders/disassembly.mp4 (about 2.5 h on 4 cores, see "Video")
 ```
 Needs `sculta 0.4.6`, `jolteon` (both in `~/.cargo/bin`), `python3` with `numpy` and `Pillow`.
 
@@ -17,15 +18,17 @@ Needs `sculta 0.4.6`, `jolteon` (both in `~/.cargo/bin`), `python3` with `numpy`
 | Path | What |
 |---|---|
 | `params.py` | every dimension (mm), each tagged `[S]` source or `[A]` assumed |
-| `materials.py` | the single material library (13 entries: 10 product materials, the `section_cut` marker, 2 set materials) + emitters for Sculta and Jolteon + the gates (`python3 materials.py --check [glb ...]`) |
+| `materials.py` | the single material library (14 entries: 10 product materials, the `section_cut` marker, 3 set materials) + emitters for Sculta and Jolteon + the gates (`python3 materials.py --check [glb ...]`) |
 | `scl.py` | small helpers for emitting Sculta-Pipe (number formatting, octagonal revolve, Catmull-Rom paths) |
-| `gen_moka.py` | pot generator. `--lid DEG` open pose, `--cutaway` section variant |
+| `gen_moka.py` | pot generator. `--lid DEG` open pose, `--cutaway` section variant, `--explode T` pose of the video at motion time T (for the pose lint) |
+| `explode.py` | the choreography of the disassembly video: ONE source of every part's pose over time (phases, easing, hinge and thread maths); read by the video renderer, the camera fit and the pose lint |
 | `gen_cup.py` | cup generator. `--coffee` adds espresso + crema |
 | `render/make_env.py` | procedural studio HDRI (feathered softboxes) + the facet-derived rig |
 | `render/make_shot.py` | writes one `.jolt` per shot from the GLBs and the library, renders it |
+| `render/make_video.py` | the video: camera, one `.jolt` per frame, motion-blur sub-frames, `frames.csv`, grade, ffmpeg, verification (`--plan`, `--anim`, `--render`, `--fill-holds`, `--encode`, `--verify`) |
 | `build.sh` | the whole pipeline |
-| `renders/` | final PNGs (see below) |
-| `out/` | regenerated intermediates (.sculta, .glb, .jolt, lint JSON, previews); git-ignored |
+| `renders/` | final PNGs and `disassembly.mp4` (see below) |
+| `out/` | regenerated intermediates (.sculta, .glb, .jolt, lint JSON, previews, `out/video/` frames and `frames.csv`, `out/pose/`); git-ignored |
 
 ## Parts
 
@@ -50,8 +53,9 @@ rounded rim), `coffee` (`coffee_liquid`), `crema` (`coffee_crema`).  The coffee 
 film to the glass so there are no coincident dielectric faces.
 
 Variants are poses/verification aids, not new models: `moka_open.glb` (lid 62 deg about the hinge pin),
-`moka_cut.glb` (y>0 half removed, cut faces painted `section_cut`).  Not built because the brief did not
-ask for them: game asset (Hullyeah LODs/collision), exploded view, print variant.
+`moka_cut.glb` (y>0 half removed, cut faces painted `section_cut`).  The exploded layout is not a GLB either:
+it exists only as the poses of the video (`explode.py`) applied to `moka.glb` at render time.  Not built because the
+brief did not ask for them: game asset (Hullyeah LODs/collision), print variant, a still exploded-view image.
 
 ## Dimensions and sources
 
@@ -154,7 +158,8 @@ numbers are nominal; the framings were tuned by eye.
   at 512 spp; visible at 2x zoom.
 - Cutaway exists for the pot only: Sculta's boolean cannot cut the fused revolve + tube-handle glass cup with
   a half-space (`SCULTA_BOOLEAN_APPROXIMATE` / coplanar at every plane offset tried).
-- Not built because the brief did not ask: game asset (LODs, collision, mass), exploded view, print variant.
+- Not built because the brief did not ask: game asset (LODs, collision, mass), print variant, a still exploded-view image
+  (the disassembly exists as the video only; its limits are listed under "Video").
 
 ## Render budget
 

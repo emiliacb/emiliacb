@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """Video: the moka pot comes apart on the stone worktop (choreography: explode.py).
 
-Two locked-off shots with a cut on the lift: A, close, while the collector unscrews;
-B, wide, while everything comes apart.  Why locked-off: on 4 CPU cores a frame gets
-~24 samples, and the denoised stone keeps ~10 % grain.  With a fixed camera and the same
-seeds in every frame, static pixels render IDENTICALLY frame to frame, so that grain is
-frozen into the stone like texture; a moving camera would slide it over the image
+Two locked-off shots with a cut on the lift: A, close, while the collector unscrews (its
+4 turns); B, wide, while everything comes apart.  Why locked-off: on 4 CPU cores a frame
+gets ~24 samples, and the denoised stone keeps ~10 % grain.  With a fixed camera and the
+same seeds in every frame, static pixels render IDENTICALLY frame to frame, so that grain
+is frozen into the stone like texture; a moving camera would slide it over the image
 ("shower door") or make it boil.  No digital zoom either: resampling a slowly moving
 crop would make that pixel-sized grain shimmer, and 1440x810 plates cost 27 % more.
 The crop machinery stays as the framing check (every part inside a 4.5 % border).
@@ -13,17 +13,29 @@ The crop machinery stays as the framing check (every part inside a 4.5 % border)
 Every plate is an independent path-traced still of the SAME scene: the assembled GLB
 (out/moka.glb), each part posed in model space with the ops from explode.py, then the
 asset yaw/rest as in the hero.  Lights stay fixed in the world (hero rig, hero azimuth).
-Motion blur: 3 sub-renders across a 180-degree shutter, averaged in linear light
-(3 x 8 spp = the same samples as one 24 spp render, measured: same noise); up to 8 where
-parts move fast, blended in only over the moving parts (see MAX_SUBFRAMES).
+Motion blur: 3 full-frame sub-renders spread over a 180-degree shutter (1/6, 1/2, 5/6),
+averaged in linear light (3 x 8 spp = the same samples as one 24 spp render, measured: same
+noise), seeds 42-44 in EVERY frame.  Where parts move faster than BLUR_STEP px per sample
+(the 4-turn twist: the handle sweeps ~30 px per shutter), the motion pass renders N
+sub-frames (one per BLUR_STEP px, up to MAX_SUBFRAMES) only in a window around the moving
+parts, plus an emissive coverage mask of those parts at each sub-time, and puts their
+average over the plate only where the moving parts pass: static pixels keep the plate's
+frozen grain whatever N is (see MOTION PASS).
 Bakelite pass: handle and knob are re-rendered at 192 spp in small off-axis windows and
 composited through an emissive mask (frames/ -> frames_bk/, see BK_SPP); the MP4 is
 encoded from frames_bk/.
 
+Resumable and parallel: a frame is done when its PNG exists and its .key sidecar matches
+the hash of the scenes it is made of (so a choreography change re-renders exactly the frames
+it touches); PNGs are written to a temp name and renamed; plates, motion windows and
+bakelite windows are cached by scene hash.  --stride k:n splits the frames over n workers.
+
 python3 render/make_video.py --still 6.5 --res 1280x720 --spp 24 --tag ld1   # one look
 python3 render/make_video.py --animatic       # 480x270 plates, 4 spp, no blur -> out/video
 python3 render/make_video.py                  # final -> renders/moka_desarme.mp4
+python3 render/make_video.py --stride 0:2 & python3 render/make_video.py --stride 1:2
 python3 render/make_video.py --qa --res 640x360 --spp 256   # strict stills, 1 per second
+python3 render/make_video.py --threads        # turns vs engaged length / lead, per part
 """
 import argparse
 import csv
@@ -50,28 +62,33 @@ REF_AZ = CFG["cam_az"]                      # light rig + set orientation (hero 
 MOKA_YAW = REF_AZ + CFG["moka_yaw_rel"]
 OUT_RES = (1280, 720)
 PLATE_RES = OUT_RES
-SUBFRAMES = 3                               # sub-renders per frame (motion blur samples)
+SUBFRAMES = 3                               # full-frame sub-renders per frame (blur samples)
 SUB_SPP = 8
 SHUTTER = 0.5                               # fraction of the frame interval (180 deg)
 SEED0 = 42                                  # sub k uses SEED0 + k in EVERY frame -> frozen grain
-# where parts move fast (the twist: the handle sweeps ~20 px per frame) 3 samples show as 3
-# copies; those frames get up to 8 sub-renders, one per BLUR_STEP px of travel.  Only the
-# screen box of the moving parts takes the average of all of them; everywhere else the
-# frame keeps the average of the first SUBFRAMES subs (same seeds as every other frame),
-# so the static grain does not change when the sample count does.
-MAX_SUBFRAMES = 8
+# MOTION PASS: where a moving part travels more than BLUR_STEP px between blur samples, 3
+# samples show as 3 copies.  Those frames get N = travel / BLUR_STEP sub-frames (<= MAX) as
+# windows around the moving parts' screen box (+ MW_MARGIN, so the denoiser's border never
+# reaches the composited pixels), each with an emissive coverage mask of the moving parts.
+# The windows' average replaces the plate only where some moving part passes during the
+# shutter (union of the masks, grown 1 px): everywhere else the frame is the plate, so static
+# grain stays frozen whatever N is.  Windows cost their area, not the frame's (measured:
+# 640x360 at 8 spp = 4.1 s vs 17 s for 1280x720; fixed cost per render ~0.25 s).
+MAX_SUBFRAMES = 16
 BLUR_STEP = 3.0
-MASK_GROW, MASK_FEATHER = 16, 16            # px around the moving parts' box
+MW_MARGIN = 48
+MW_SEED0 = 2000
 
 # shots: locked-off cameras (world frame) + digital zoom keys (t, zoom>=1)
+CUT = X.TRACKS["lift"][0] + 0.5             # 0.5 s into the straight lift, threads long free
 SHOTS = [
-    dict(name="A", t0=0.0, t1=3.4, cam=dict(az=18.0, el=12.0, dist=0.95, tz=0.082, fov=15.0),
+    dict(name="A", t0=0.0, t1=CUT, cam=dict(az=18.0, el=12.0, dist=0.95, tz=0.082, fov=15.0),
          zoom=[(0.0, 1.0)]),
     # B drops rim_l: from this wider angle it no longer reaches a facet the camera sees
     # (pot within 1-3 % with it off), but the plane of its panel crosses the visible
     # worktop at the light's foot -> a hard-edged wedge of light on the left
-    dict(name="B", t0=3.4, t1=X.DURATION, cam=dict(az=30.0, el=10.0, dist=1.55, tz=0.166, fov=15.0),
-         zoom=[(3.4, 1.0)], lights_off=("rim_l",)),
+    dict(name="B", t0=CUT, t1=X.DURATION, cam=dict(az=30.0, el=10.0, dist=1.55, tz=0.166, fov=15.0),
+         zoom=[(CUT, 1.0)], lights_off=("rim_l",)),
 ]
 MARGIN = 0.045                              # min free border around the subject (of frame)
 
@@ -95,6 +112,8 @@ VIDEO_LIGHTS = {}
 VIDEO_LIGHT_SCALE = {}
 LIGHT_EV, LIGHT_KW = {}, {}                 # lookdev overrides (--light, --light-kw)
 MOKA_CTX = {}                               # shot material ctx for the pot (--mat lookdev)
+# temp files and generated .jolt names of this worker (two workers must not share them)
+WORKER = ""
 
 # part AABBs in model mm (from `sculta eval out/moka.sculta`), for framing checks
 _BBOX_RE = re.compile(r"^- (\w+): .*bbox=\[([-\d.,]+)\]\.\.\[([-\d.,]+)\]")
@@ -114,14 +133,16 @@ def part_boxes():
 
 
 def part_corners(parts, t):
-    """World-space (m) corners of the parts' model AABBs, posed at time t, asset yaw applied."""
+    """World-space (m) corners of the parts' model AABBs, posed at time t, asset yaw applied.
+    Invisible turning of round fasteners about their own axis is left out (X.pose spin=False):
+    it moves the corners of their boxes, not a pixel of the parts."""
     boxes = part_boxes()
     yaw = math.radians(MOKA_YAW)
     cy, sy = math.cos(yaw), math.sin(yaw)
     pts = []
     for part in parts:
         lo, hi = boxes[part]
-        ops = X.pose(part, t)
+        ops = X.pose(part, t, spin=False)
         for cx in (lo[0], hi[0]):
             for cyy in (lo[1], hi[1]):
                 for cz in (lo[2], hi[2]):
@@ -219,8 +240,14 @@ def moka_objects():
     return _OBJ_CACHE["moka"]
 
 
+def jolt_name(base):
+    """This worker's own copy of a generated scene file (imports resolve from render/)."""
+    stem, ext = os.path.splitext(base)
+    return f"{stem}{WORKER}{ext}"
+
+
 def run_jolteon(text, png, strict, jolt="video_frame.jolt"):
-    jolt = os.path.join(HERE, jolt)                       # imports resolve from render/
+    jolt = os.path.join(HERE, jolt_name(jolt))
     open(jolt, "w").write(text)
     cmd = ["jolteon", "eval", jolt, "--out", png] + ([] if strict else ["--no-strict"])
     r = subprocess.run(cmd, capture_output=True, text=True)
@@ -229,6 +256,25 @@ def run_jolteon(text, png, strict, jolt="video_frame.jolt"):
 
 def failed_checks(log):
     return sorted(set(re.findall(r"^\s+- (\w+):", log, re.M)))
+
+
+def save_png(arr_or_im, path):
+    """Write to a temp name, then rename: a killed render never leaves a truncated PNG."""
+    tmp = f"{path}.{os.getpid()}.tmp.png"
+    im = arr_or_im if isinstance(arr_or_im, Image.Image) else Image.fromarray(arr_or_im)
+    im.save(tmp)
+    os.replace(tmp, path)
+
+
+def write_key(path, key):
+    tmp = f"{path}.{os.getpid()}.tmp"
+    open(tmp, "w").write(key + "\n")
+    os.replace(tmp, path)
+
+
+def done(png, key):
+    k = png + ".key"
+    return os.path.exists(png) and os.path.exists(k) and open(k).read().strip() == key
 
 
 # ----------------------------------------------------------------------------- framing
@@ -283,12 +329,17 @@ def shutter_times(t, shot, n):
     return [min(max(tt, shot["t0"]), shot["t1"] - 1e-6) for tt in times]
 
 
+def moving_parts(t, shot):
+    """Parts whose (visible) pose changes during the shutter around t."""
+    dt = SHUTTER / X.FPS
+    t0, t1 = max(t - dt / 2, shot["t0"]), min(t + dt / 2, shot["t1"] - 1e-6)
+    return [p for p in part_boxes() if X.pose(p, t0, spin=False) != X.pose(p, t1, spin=False)], t0, t1
+
+
 def motion(t, shot, res):
     """(longest screen path of a moving box corner within the shutter, in px; screen box of
     everything that moves) -- None when nothing moves."""
-    dt = SHUTTER / X.FPS
-    t0, t1 = max(t - dt / 2, shot["t0"]), min(t + dt / 2, shot["t1"] - 1e-6)
-    moving = [p for p in part_boxes() if X.pose(p, t0) != X.pose(p, t1)]
+    moving, t0, t1 = moving_parts(t, shot)
     if not moving:
         return 0.0, None
     uv = [project(part_corners(moving, tt), shot["cam"], res) for tt in np.linspace(t0, t1, 9)]
@@ -300,16 +351,6 @@ def motion(t, shot, res):
 def n_subframes(t, shot, res):
     blur, _ = motion(t, shot, res)
     return int(min(max(math.ceil(blur / BLUR_STEP), SUBFRAMES), MAX_SUBFRAMES))
-
-
-def box_mask(box, shape):
-    h, w = shape[:2]
-    x0, y0, x1, y1 = box
-    xs, ys = np.arange(w) + 0.5, np.arange(h) + 0.5
-    dx = np.maximum(np.maximum(x0 - MASK_GROW - xs, xs - x1 - MASK_GROW), 0.0)
-    dy = np.maximum(np.maximum(y0 - MASK_GROW - ys, ys - y1 - MASK_GROW), 0.0)
-    d = np.sqrt(dy[:, None] ** 2 + dx[None, :] ** 2)
-    return np.clip(1.0 - d / MASK_FEATHER, 0.0, 1.0)[:, :, None]
 
 
 def zoom_at(shot, t):
@@ -368,53 +409,121 @@ def srgb(a):
     return np.where(a <= 0.0031308, a * 12.92, 1.055 * np.power(a, 1 / 2.4) - 0.055)
 
 
+def to8(a):
+    return (srgb(a) * 255.0 + 0.5).astype(np.uint8)
+
+
+def read_lin(png, mode="RGB"):
+    return lin(np.asarray(Image.open(png).convert(mode), dtype=np.float64) / 255.0)
+
+
 def strip_comments(text):
     return "\n".join(l for l in text.splitlines() if not l.lstrip().startswith("#"))
 
 
+def text_key(texts, extra=""):
+    return hashlib.sha1(("\n".join(strip_comments(x) for x in texts) + extra).encode()).hexdigest()[:16]
+
+
 def plate_jobs(t, res, sub, spp):
-    """(scene text per sub-render, screen box for the all-subs average or None)."""
+    """Scene text per full-frame sub-render: `sub` samples spread over the shutter, seeds
+    SEED0 + k (the same in every frame)."""
     s = shot_at(t)
-    n = 1 if sub == 1 else max(sub, n_subframes(t, s, res))
-    texts = [build_scene(tt, s, res, spp, SEED0 + k).text()
-             for k, tt in enumerate(shutter_times(t, s, n))]
-    box = motion(t, s, res)[1] if n > sub else None
-    return texts, box
+    return [build_scene(tt, s, res, spp, SEED0 + k).text()
+            for k, tt in enumerate(shutter_times(t, s, sub))]
 
 
-def render_plate(texts, plates_dir, frame, box=None, base=SUBFRAMES):
-    tag = "" if box is None else f"\nmask {np.round(box, 1).tolist()} {MASK_GROW} {MASK_FEATHER} {base}"
-    key = hashlib.sha1(("\n".join(strip_comments(x) for x in texts) + tag).encode()).hexdigest()[:16]
+def render_plate(texts, plates_dir, frame):
+    key = text_key(texts)
     png = os.path.join(plates_dir, f"{key}.png")
     if os.path.exists(png):
         return png, key, "cached", 0.0, []
     t0 = time.time()
-    acc, acc_base, bad = None, None, []
-    tmp = os.path.join(plates_dir, "_sub.png")
+    acc, bad = None, []
+    tmp = os.path.join(plates_dir, f"_sub{WORKER}.png")
     for k, text in enumerate(texts):
         rc, log = run_jolteon(text, tmp, strict=False)
         if rc != 0 or not os.path.exists(tmp):
             raise SystemExit(f"jolteon failed on frame {frame} sub {k}:\n{log[-3000:]}")
         bad += [c for c in failed_checks(log) if c != "NOISE_OK"]   # 8 spp: noisy by design
-        a = lin(np.asarray(Image.open(tmp).convert("RGB"), dtype=np.float64) / 255.0)
+        a = read_lin(tmp)
         acc = a if acc is None else acc + a
-        if k == base - 1:
-            acc_base = acc.copy()
         os.remove(tmp)
-    img = acc / len(texts)
-    if box is not None:      # all subs inside the moving parts' box, the usual subs elsewhere
-        m = box_mask(box, img.shape)
-        img = m * img + (1.0 - m) * (acc_base / base)
-    Image.fromarray((srgb(img) * 255.0 + 0.5).astype(np.uint8)).save(png)
+    save_png(to8(acc / len(texts)), png)
     return png, key, "rendered", time.time() - t0, sorted(set(bad))
 
 
-def finish_frame(plate_png, box, dst):
-    im = Image.open(plate_png).convert("RGB")
-    if im.size == OUT_RES and tuple(round(v) for v in box) == (0, 0) + OUT_RES:
-        im.save(dst)                       # locked off: the plate is the frame
-    else:
-        im.resize(OUT_RES, Image.LANCZOS, box=box).save(dst)
+# ----------------------------------------------------------------------------- motion pass
+
+def mw_window(box, res):
+    x0, y0, x1, y1 = box
+    x0 = max(int(math.floor(x0)) - MW_MARGIN, 0)
+    y0 = max(int(math.floor(y0)) - MW_MARGIN, 0)
+    x1 = min(int(math.ceil(x1)) + MW_MARGIN, res[0])
+    y1 = min(int(math.ceil(y1)) + MW_MARGIN, res[1])
+    return x0, y0, max(x1, x0 + 32), max(y1, y0 + 32)
+
+
+def mw_jobs(t, res):
+    """None, or (window, [(beauty text, coverage-mask text) per sub-time]) for frame time t."""
+    s = shot_at(t)
+    n = n_subframes(t, s, res)
+    if n <= SUBFRAMES:
+        return None
+    _blur, box = motion(t, s, res)
+    win = mw_window(box, res)
+    moving, _t0, _t1 = moving_parts(t, s)
+    movers = [name for name, part, _l in moka_objects() if part in moving]
+    jobs = []
+    for k, tt in enumerate(shutter_times(t, s, n)):
+        wt = window_text(build_scene(tt, s, res, SUB_SPP, MW_SEED0 + k).text(), win, res)
+        jobs.append((wt, mask_text(wt, "mw_movers", "mw_movers = " + " + ".join(movers))))
+    return win, jobs
+
+
+def render_motion(win, jobs, mw_dir, frame):
+    """Average of the window sub-frames + union of the moving parts' coverage (cached)."""
+    key = text_key([x for pair in jobs for x in pair], f"\nwin {win}")
+    p_png, c_png = os.path.join(mw_dir, f"{key}.png"), os.path.join(mw_dir, f"{key}_cov.png")
+    if os.path.exists(p_png) and os.path.exists(c_png):
+        return p_png, c_png, key, 0.0
+    t0 = time.time()
+    acc, cov = 0.0, 0.0
+    for k, (wt, mt) in enumerate(jobs):
+        for txt, tmp, jolt in ((wt, f"_p{WORKER}.png", "video_mw.jolt"),
+                               (mt, f"_m{WORKER}.png", "video_mw_mask.jolt")):
+            rc, log = run_jolteon(txt, os.path.join(mw_dir, tmp), strict=False, jolt=jolt)
+            if rc != 0 or not os.path.exists(os.path.join(mw_dir, tmp)):
+                raise SystemExit(f"jolteon failed on motion window {win} of frame {frame} "
+                                 f"sub {k}:\n{log[-3000:]}")
+        acc = acc + read_lin(os.path.join(mw_dir, f"_p{WORKER}.png"))
+        m = np.asarray(Image.open(os.path.join(mw_dir, f"_m{WORKER}.png")).convert("L"),
+                       dtype=np.float64) / 255.0
+        cov = np.maximum(cov, m)
+    save_png(to8(acc / len(jobs)), p_png)
+    save_png((np.clip(cov, 0, 1) * 255.0 + 0.5).astype(np.uint8), c_png)
+    return p_png, c_png, key, time.time() - t0
+
+
+def mw_weight(cov):
+    """Composite weight of the motion windows: wherever a moving part passes during the
+    shutter (coverage union), grown 1 px and softened 1 px."""
+    im = Image.fromarray((np.clip(cov, 0, 1) * 255 + 0.5).astype(np.uint8))
+    im = im.filter(ImageFilter.MaxFilter(3)).filter(ImageFilter.GaussianBlur(0.7))
+    return np.clip(2.0 * np.asarray(im, dtype=np.float64) / 255.0, 0.0, 1.0)[:, :, None]
+
+
+def finish_frame(plate_png, dst, mw=None):
+    """Plate (+ motion windows composited through the coverage weight) -> frame."""
+    if mw is None:                          # locked off: the plate is the frame
+        save_png(Image.open(plate_png).convert("RGB"), dst)
+        return
+    win, p_png, c_png = mw
+    img = read_lin(plate_png)
+    x0, y0, x1, y1 = win
+    w = mw_weight(np.asarray(Image.open(c_png), dtype=np.float64) / 255.0)
+    img[y0:y1, x0:x1] = img[y0:y1, x0:x1] * (1.0 - w) + read_lin(p_png) * w
+    save_png(to8(img), dst)
 
 
 # ----------------------------------------------------------------------------- bakelite pass
@@ -484,8 +593,8 @@ def window_text(text, box, res):
     return "\n".join(out) + "\n"
 
 
-def mask_text(wtext):
-    """The window scene with every surface black and the bakelite emitting 1.0: its exact
+def mask_text(wtext, group=BK_GROUP, group_def=None):
+    """The window scene with every surface black and `group` emitting 1.0: its exact
     coverage, occlusion by the other parts included."""
     out = []
     for line in wtext.splitlines():
@@ -494,9 +603,11 @@ def mask_text(wtext):
         if line.startswith("render("):
             out += ['env("studio_soft", ev=-30, rot=0)',
                     'set | mat("bk_m0", base=(0, 0, 0), metallic=0, rough=1)',
-                    'moka | mat("bk_m1", base=(0, 0, 0), metallic=0, rough=1)',
-                    f'{BK_GROUP} | mat("bk_m2", base=(0, 0, 0), metallic=0, rough=1, '
-                    'emission=1, emission_color=(1, 1, 1))']
+                    'moka | mat("bk_m1", base=(0, 0, 0), metallic=0, rough=1)']
+            if group_def:
+                out.append(group_def)
+            out.append(f'{group} | mat("bk_m2", base=(0, 0, 0), metallic=0, rough=1, '
+                       'emission=1, emission_color=(1, 1, 1))')
             line = re.sub(r"spp=\d+", "spp=4", line)
             line = re.sub(r"bounces=\d+", "bounces=1", line)
             line = re.sub(r"(?<![\w])ev=-?[\d.]+", "ev=0", line)
@@ -513,64 +624,53 @@ def bk_weight(cov):
     return np.clip(2.0 * np.asarray(im, dtype=np.float64) / 255.0, 0.0, 1.0)[:, :, None]
 
 
-def bk_frame(i, t, src_png, dst_png, bk_dir, res=PLATE_RES):
-    """Composite the bakelite windows of frame i over src_png -> dst_png.
-    Returns (window count, rendered windows, seconds)."""
+def bk_jobs(t, res=PLATE_RES):
+    """[(window box, [window scene text per sub-time])] of frame time t."""
     s = shot_at(t)
     n = max(SUBFRAMES, n_subframes(t, s, res))
     times = shutter_times(t, s, n)
     spp = int(math.ceil(BK_SPP / n))
     texts = [build_scene(tt, s, res, spp, BK_SEED0 + k).text() for k, tt in enumerate(times)]
-    img = lin(np.asarray(Image.open(src_png).convert("RGB"), dtype=np.float64) / 255.0)
+    return [(box, [window_text(x, box, res).replace('import("../out/render/', 'import("../out/render_bk/')
+                   for x in texts]) for box in bk_windows(times, s, res)]
+
+
+def bk_frame(i, jobs, src_png, dst_png, bk_dir):
+    """Composite the bakelite windows of frame i over src_png -> dst_png.
+    Returns (window count, rendered windows, seconds)."""
+    img = read_lin(src_png)
     t0, rendered = time.time(), 0
-    boxes = bk_windows(times, s, res)
-    for box in boxes:
-        wt = [window_text(x, box, res).replace('import("../out/render/', 'import("../out/render_bk/')
-              for x in texts]
-        key = hashlib.sha1("\n".join(strip_comments(x) for x in wt).encode()).hexdigest()[:16]
+    for box, wt in jobs:
+        key = text_key(wt)
         p_png, m_png = os.path.join(bk_dir, f"{key}.png"), os.path.join(bk_dir, f"{key}_mask.png")
         if not (os.path.exists(p_png) and os.path.exists(m_png)):
             rendered += 1
             acc_p = acc_m = 0.0
             for k, x in enumerate(wt):
-                for txt, tmp, jolt in ((x, "_p.png", "video_bk.jolt"),
-                                       (mask_text(x), "_m.png", "video_bk_mask.jolt")):
+                for txt, tmp, jolt in ((x, f"_p{WORKER}.png", "video_bk.jolt"),
+                                       (mask_text(x), f"_m{WORKER}.png", "video_bk_mask.jolt")):
                     tmp = os.path.join(bk_dir, tmp)
                     rc, log = run_jolteon(txt, tmp, strict=False, jolt=jolt)
                     if rc != 0 or not os.path.exists(tmp):
                         raise SystemExit(f"jolteon failed on bakelite window {box} of frame {i} "
                                          f"sub {k}:\n{log[-3000:]}")
-                a_p = lin(np.asarray(Image.open(os.path.join(bk_dir, "_p.png")).convert("RGB"),
-                                     dtype=np.float64) / 255.0)
-                a_m = lin(np.asarray(Image.open(os.path.join(bk_dir, "_m.png")).convert("L"),
-                                     dtype=np.float64) / 255.0)
-                acc_p, acc_m = acc_p + a_p, acc_m + a_m
-            Image.fromarray((srgb(acc_p / len(wt)) * 255.0 + 0.5).astype(np.uint8)).save(p_png)
-            Image.fromarray((np.clip(acc_m / len(wt), 0, 1) * 255.0 + 0.5).astype(np.uint8)).save(m_png)
-        p = lin(np.asarray(Image.open(p_png).convert("RGB"), dtype=np.float64) / 255.0)
+                acc_p = acc_p + read_lin(os.path.join(bk_dir, f"_p{WORKER}.png"))
+                acc_m = acc_m + read_lin(os.path.join(bk_dir, f"_m{WORKER}.png"), "L")
+            save_png(to8(acc_p / len(wt)), p_png)
+            save_png((np.clip(acc_m / len(wt), 0, 1) * 255.0 + 0.5).astype(np.uint8), m_png)
+        p = read_lin(p_png)
         w = bk_weight(np.asarray(Image.open(m_png), dtype=np.float64) / 255.0)
         x0, y0, x1, y1 = box
         img[y0:y1, x0:x1] = img[y0:y1, x0:x1] * (1.0 - w) + p * w
-    Image.fromarray((srgb(img) * 255.0 + 0.5).astype(np.uint8)).save(dst_png)
-    return len(boxes), rendered, time.time() - t0
+    save_png(to8(img), dst_png)
+    return len(jobs), rendered, time.time() - t0
 
 
-def bk_pass(frames, frames_dir, kind_dir, sel=None):
-    """Bakelite pass over every rendered frame not yet composited (resumable)."""
-    bk_dir, out_dir = os.path.join(kind_dir, "bk"), os.path.join(kind_dir, "frames_bk")
-    os.makedirs(bk_dir, exist_ok=True)
-    os.makedirs(out_dir, exist_ok=True)
+def bk_prep():
     os.makedirs(BK_RENDER, exist_ok=True)
     from prep import prep_glb
     for glb, asset in _BK_GLBS:
         prep_glb(os.path.join(OUT, glb), os.path.join(BK_RENDER, glb), asset)
-    for i, t in (sel or frames):
-        src, dst = os.path.join(frames_dir, f"f{i:04d}.png"), os.path.join(out_dir, f"f{i:04d}.png")
-        if os.path.exists(dst) or not os.path.exists(src):
-            continue
-        nw, nr, dt = bk_frame(i, t, src, dst, bk_dir)
-        print(f"bk f{i:04d} t={t:.3f} windows={nw} rendered={nr} {dt:.0f}s", flush=True)
-    return out_dir
 
 
 FADE_IN, FADE_OUT = 0.4, 0.6                # s, from/to black, applied in the encode only
@@ -579,16 +679,18 @@ FADE_IN, FADE_OUT = 0.4, 0.6                # s, from/to black, applied in the e
 def encode(frames_dir, out, fades=True):
     vf = (["-vf", f"fade=t=in:st=0:d={FADE_IN},"
                   f"fade=t=out:st={X.DURATION - FADE_OUT:.3f}:d={FADE_OUT}"] if fades else [])
+    tmp = out[:-4] + f".{os.getpid()}.tmp.mp4"
     cmd = ["ffmpeg", "-y", "-loglevel", "error", "-framerate", str(X.FPS),
            "-i", os.path.join(frames_dir, "f%04d.png")] + vf + [
-           "-c:v", "libx264", "-preset", "slow", "-crf", "16", "-tune", "film",
-           "-pix_fmt", "yuv420p", "-movflags", "+faststart", out]
+           "-c:v", "libx264", "-profile:v", "high", "-preset", "slow", "-crf", "16", "-tune", "film",
+           "-pix_fmt", "yuv420p", "-movflags", "+faststart", tmp]
     subprocess.run(cmd, check=True)
+    os.replace(tmp, out)
     print("->", out)
 
 
 def contact_sheet(frames_dir, out, every=12, cols=5):
-    pngs = sorted(p for p in os.listdir(frames_dir) if p.endswith(".png"))[::every]
+    pngs = sorted(p for p in os.listdir(frames_dir) if re.fullmatch(r"f\d{4}\.png", p))[::every]
     ims = [Image.open(os.path.join(frames_dir, p)).convert("RGB") for p in pngs]
     w, h = ims[0].size
     tw, th = w // 3, h // 3
@@ -596,13 +698,33 @@ def contact_sheet(frames_dir, out, every=12, cols=5):
     sheet = Image.new("RGB", (cols * tw, rows * th), (255, 255, 255))
     for n, im in enumerate(ims):
         sheet.paste(im.resize((tw, th), Image.LANCZOS), ((n % cols) * tw, (n // cols) * th))
-    sheet.save(out)
+    save_png(sheet, out)
     print("->", out)
+
+
+# ----------------------------------------------------------------------------- checks
+
+def threads_check(res=PLATE_RES):
+    """Motion against the mechanism, from the frame times the video actually has."""
+    print("threaded parts, first/last frame of the helix phase (explode.thread_report):")
+    for name, part, first, last, a0, a1, z0, z1, lead, engaged, step, period in X.thread_report():
+        turns = (a1 - a0) / 360.0
+        ok = abs(turns - engaged / lead) < 1e-6 and abs((z1 - z0) - engaged) < 1e-6
+        vis = (f"peak {step:.1f} deg/frame ({step / period:.2f} of its {period:.0f} deg symmetry)"
+               if period else "round part: its turning cannot be seen")
+        print(f"  {part:13s} f{first[0]:04d}..f{last[0]:04d}: {a0:7.1f} -> {a1:7.1f} deg, "
+              f"{z0:5.2f} -> {z1:5.2f} mm: {turns:.3f} turns, engaged/lead = "
+              f"{engaged:.3f}/{lead} = {engaged / lead:.3f} -> {'OK' if ok else 'MISMATCH'}; {vis}")
+    fr = X.frames()
+    ns = [(i, t, n_subframes(t, shot_at(t), res)) for i, t in fr]
+    print("blur samples per frame: max", max(n for _i, _t, n in ns),
+          "| frames over", SUBFRAMES, ":", sum(1 for *_x, n in ns if n > SUBFRAMES))
 
 
 # ----------------------------------------------------------------------------- main
 
 def main():
+    global WORKER
     ap = argparse.ArgumentParser()
     ap.add_argument("--still", type=float, default=None, help="one lookdev render at time t (s)")
     ap.add_argument("--res", default="1280x720")
@@ -612,10 +734,12 @@ def main():
     ap.add_argument("--animatic", action="store_true", help="480x270 plates, 4 spp, no blur")
     ap.add_argument("--qa", action="store_true", help="strict single renders, one per second")
     ap.add_argument("--frames", default="", help="a:b frame range to render")
+    ap.add_argument("--stride", default="", help="k:n -> only frames with index %% n == k")
     ap.add_argument("--encode-only", action="store_true")
     ap.add_argument("--bakelite", action="store_true",
                     help="only the bakelite pass over the frames rendered so far, then encode")
     ap.add_argument("--framing", action="store_true", help="only check the crop windows")
+    ap.add_argument("--threads", action="store_true", help="only the thread / blur check")
     ap.add_argument("--light", action="append", default=[], help="NAME=EV lookdev override")
     ap.add_argument("--light-kw", action="append", default=[], help="NAME:key=value override")
     ap.add_argument("--light-scale", action="append", default=[], help="NAME=k: dist and size x k")
@@ -641,7 +765,12 @@ def main():
         k, v = kv.split("=")
         az, el, dist, w, h, ev, temp, tz = (float(x) for x in v.split(","))
         VIDEO_LIGHTS[k] = (az, el, dist, (w, h), ev, temp, tz)
+    if a.stride:
+        WORKER = ".w" + a.stride.split(":")[0]
 
+    if a.threads:
+        threads_check()
+        return
     if a.still is not None:
         w, h = (int(v) for v in a.res.split("x"))
         name = f"video_t{a.still:05.2f}" + (f"_{a.tag}" if a.tag else "")
@@ -674,53 +803,95 @@ def main():
     kind = "animatic" if a.animatic else "final"
     res = (480, 270) if a.animatic else PLATE_RES
     sub, spp = (1, 4) if a.animatic else (SUBFRAMES, SUB_SPP)
-    windows, warn = crop_windows(frames, res)
+    _windows, warn = crop_windows(frames, res)
     for w_ in warn[:40]:
         print("!! framing:", w_)
     if a.framing:
         print(f"framing: {len(warn)} frames violate the {MARGIN:.1%} margin")
         return
-    plates_dir = os.path.join(VIDEO, kind, "plates")
-    frames_dir = os.path.join(VIDEO, kind, "frames")
-    os.makedirs(plates_dir, exist_ok=True)
-    os.makedirs(frames_dir, exist_ok=True)
-    report = os.path.join(VIDEO, kind, "frames.csv")
+    kind_dir = os.path.join(VIDEO, kind)
+    plates_dir, frames_dir = os.path.join(kind_dir, "plates"), os.path.join(kind_dir, "frames")
+    mw_dir, bk_dir = os.path.join(kind_dir, "mw"), os.path.join(kind_dir, "bk")
+    bkf_dir = os.path.join(kind_dir, "frames_bk")
+    for d in (plates_dir, frames_dir, mw_dir, bk_dir, bkf_dir):
+        os.makedirs(d, exist_ok=True)
     sel = frames
     if a.frames:
         lo, hi = (int(v) for v in a.frames.split(":"))
-        sel = [fr for fr in frames if lo <= fr[0] < hi]
+        sel = [fr for fr in sel if lo <= fr[0] < hi]
+    if a.stride:
+        k, n = (int(v) for v in a.stride.split(":"))
+        sel = [fr for fr in sel if fr[0] % n == k]
+
+    def frame_jobs(t):
+        texts = plate_jobs(t, res, sub, spp)
+        mw = None if a.animatic else mw_jobs(t, res)
+        key = text_key(texts, "" if mw is None else text_key([x for p in mw[1] for x in p], f"{mw[0]}"))
+        return texts, mw, key
+
+    report = os.path.join(kind_dir, "frames.csv")
     if not (a.encode_only or a.bakelite):
         new = not os.path.exists(report)
         with open(report, "a", newline="") as fh:
             wr = csv.writer(fh)
             if new:
                 wr.writerow(["frame", "t", "shot", "subs", "plate", "status", "seconds",
-                             "checks_failed"])
+                             "checks_failed", "mw_subs", "mw_seconds", "frame_key"])
             for i, t in sel:
                 dst = os.path.join(frames_dir, f"f{i:04d}.png")
-                if os.path.exists(dst):
+                texts, mw, key = frame_jobs(t)
+                if done(dst, key):
                     continue
-                texts, box = plate_jobs(t, res, sub, spp)
-                png, key, status, dt, bad = render_plate(texts, plates_dir, i, box, sub)
-                finish_frame(png, windows[i], dst)
-                wr.writerow([i, f"{t:.4f}", shot_at(t)["name"], len(texts), key, status,
-                             f"{dt:.1f}", " ".join(bad)])
+                png, pkey, status, dt, bad = render_plate(texts, plates_dir, i)
+                mw_info, mdt = None, 0.0
+                if mw is not None:
+                    p_png, c_png, _mkey, mdt = render_motion(mw[0], mw[1], mw_dir, i)
+                    mw_info = (mw[0], p_png, c_png)
+                finish_frame(png, dst, mw_info)
+                write_key(dst + ".key", key)
+                wr.writerow([i, f"{t:.4f}", shot_at(t)["name"], len(texts), pkey, status,
+                             f"{dt:.1f}", " ".join(bad), 0 if mw is None else len(mw[1]),
+                             f"{mdt:.1f}", key])
                 fh.flush()
-                print(f"f{i:04d} t={t:.3f} {shot_at(t)['name']} x{len(texts)} {status} {dt:.0f}s"
+                print(f"f{i:04d} t={t:.3f} {shot_at(t)['name']} x{len(texts)}"
+                      f"{'' if mw is None else f' +mw{len(mw[1])}'} {status} {dt + mdt:.0f}s"
                       + (f" CHECKS FAILED: {bad}" if bad else ""), flush=True)
+    def bk_key(fkey, jobs):
+        return text_key([fkey] + [x for _b, wt in jobs for x in wt])
+
     src_dir = frames_dir
     if kind == "final":                    # the bakelite pass, then encode its frames
         if not a.encode_only:
-            bk_pass(frames, frames_dir, os.path.join(VIDEO, kind), sel if a.frames else None)
-        src_dir = os.path.join(VIDEO, kind, "frames_bk")
-    done = sorted(p for p in os.listdir(src_dir) if p.endswith(".png")) if os.path.isdir(src_dir) else []
-    if len(done) == len(frames):
+            bk_prep()
+            for i, t in sel:
+                src, dst = os.path.join(frames_dir, f"f{i:04d}.png"), os.path.join(bkf_dir, f"f{i:04d}.png")
+                _texts, _mw, fkey = frame_jobs(t)
+                if not done(src, fkey):
+                    continue
+                jobs = bk_jobs(t)
+                key = bk_key(fkey, jobs)
+                if done(dst, key):
+                    continue
+                nw, nr, dt = bk_frame(i, jobs, src, dst, bk_dir)
+                write_key(dst + ".key", key)
+                print(f"bk f{i:04d} t={t:.3f} windows={nw} rendered={nr} {dt:.0f}s", flush=True)
+        src_dir = bkf_dir
+
+    def current(i, t):                     # the frame exists and was made from today's scenes
+        fkey = frame_jobs(t)[2]
+        key = fkey if kind != "final" else bk_key(fkey, bk_jobs(t))
+        return done(os.path.join(src_dir, f"f{i:04d}.png"), key)
+
+    ready = [i for i, t in frames if current(i, t)]
+    if len(ready) == len(frames):
         out = (os.path.join(ROOT, "renders", "moka_desarme.mp4") if kind == "final"
                else os.path.join(VIDEO, "animatic.mp4"))
         encode(src_dir, out, fades=(kind == "final"))
         contact_sheet(src_dir, os.path.join(VIDEO, f"{kind}_sheet.png"))
     else:
-        print(f"{len(done)}/{len(frames)} frames done in {src_dir}; encode when complete")
+        missing = sorted(set(i for i, _t in frames) - set(ready))
+        print(f"{len(ready)}/{len(frames)} frames current in {src_dir} (missing or stale, e.g. "
+              f"f{missing[0]:04d}); encode when complete")
 
 
 if __name__ == "__main__":

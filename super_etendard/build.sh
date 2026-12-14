@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Super Etendard build: generator -> Sculta (strict) -> GLB gate/split -> Jolteon scenes
 #   ./build.sh            model + GLB + lookdev scenes
-#   ./build.sh --renders  also the final renders (slow: ~10-12 min each on 4 cores)
+#   ./build.sh --renders  also the final renders (slow: ~12-25 min each on 4 cores)
 set -euo pipefail
 cd "$(dirname "$0")"
 BIN=${STACK_BIN:-$HOME/src}
@@ -15,9 +15,20 @@ $SCULTA eval super_etendard.sculta --strict --scene --out out/super_etendard.glb
 grep -q "^OK" out/sculta_eval.log
 $SCULTA lint --json super_etendard.sculta > out/sculta_lint.json || true
 python3 render/glb_post.py out/super_etendard.glb out/super_etendard_split.glb super_etendard.parts.txt
+# reference matching (matching-reference-photos): level variant, 3-view overlays,
+# solved-camera photo overlays and the 16-view sweep  -> out/match/
+python3 gen_super_etendard.py --level --out out/match/level.sculta > /dev/null
+$SCULTA eval out/match/level.sculta --strict --scene --out out/match/level.glb > out/match/level_eval.log
+python3 render/glb_post.py out/match/level.glb out/match/level_split.glb out/match/level.parts.txt --no-contact > /dev/null
+(cd render && python3 make_match.py > /dev/null \
+  && for v in side top front rear; do $JOLT eval match_$v.jolt --no-strict --out ../out/match/model_$v.png > ../out/match/model_$v.log 2>&1; done \
+  && for i in $(seq -w 0 15); do $JOLT eval sweep_$i.jolt --no-strict --out ../out/match/sweep_$i.png > /dev/null 2>&1; done)
+python3 render/compare.py > /dev/null
+python3 render/photo_match.py > /dev/null
 for s in hero profile rear cockpit; do python3 render/make_shot.py $s --final; done
 if [[ "${1:-}" == "--renders" ]]; then
   for s in hero profile rear cockpit; do
     $JOLT eval render/$s.jolt --out out/final_$s.png | tee out/final_$s.log
   done
+  python3 render/before_after.py
 fi

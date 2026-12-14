@@ -13,7 +13,9 @@ python3 materials.py
 build() {  # build <name> <generator + args...>
   local name=$1; shift
   "$@" > "out/$name.sculta"
-  sculta eval "out/$name.sculta" --strict --scene --out "out/$name.glb" | tee "out/$name.eval.txt" | head -1
+  # (no `| tee | head -1`: head closing the pipe early kills tee -> SIGPIPE under pipefail)
+  sculta eval "out/$name.sculta" --strict --scene --out "out/$name.glb" > "out/$name.eval.txt"
+  head -1 "out/$name.eval.txt"
   if grep -q "WT=" "out/$name.eval.txt" && grep "WT=" "out/$name.eval.txt" | grep -vq "WT=ok"; then
     echo "!! $name: a part is not watertight"; exit 1
   fi
@@ -63,11 +65,14 @@ print(M.audit_glb("out/set_deep.glb", expect_parts=["worktop", "backdrop"]))
 EOF
 
 echo "== disassembly poses (explode.py, the video's choreography): lint at LINT_TIMES"
-# The collector's twist (0.9-3.1 s) is not linted: the thread is right-handed and the pot
-# unscrews the right way, but at 28 segments/turn the chord sag (~0.2 mm) equals the
-# design clearance, so mid-turn poses report boiler<->collector PART_INTERSECTION /
-# GRAZING_GAP from faceting alone (see README).
+# The collector's twist (4 turns, 2.0-6.8 s) is linted only at multiples of 90 deg: at 28
+# segments/turn the thread meshes realign every 90 deg, and the chord sag (~0.2 mm) equals
+# the design clearance, so in-between angles report boiler<->collector PART_INTERSECTION /
+# GRAZING_GAP from faceting alone (see README).  Separations are linted once their gap is past
+# Sculta's grazing window (5e-4 x the pair's bbox diagonal): in the first ~0.1 mm of any part
+# moving away, lint reports GRAZING_GAP for a real, invisible gap (explode.py LINT_TIMES).
 mkdir -p out/explode
+rm -f out/explode/moka_x*.sculta      # the directory mirrors the current LINT_TIMES
 python3 - <<'EOF'
 import json, subprocess
 import explode as X

@@ -89,5 +89,20 @@ def run():
     sheet("front", size, maff, daff, "FRONT")
 
 
+def sweep_sheet():
+    """tile out/match/sweep_00..15.png (8 azimuths x 2 elevations) into one sheet."""
+    files = [os.path.join(OUT, f"sweep_{i:02d}.png") for i in range(16)]
+    if not all(os.path.exists(f) for f in files):
+        return
+    ims = [Image.open(f).convert("RGB") for f in files]
+    w, h = ims[0].size
+    sh = Image.new("RGB", (w * 4, h * 4), (255, 255, 255))
+    for i, im in enumerate(ims):
+        sh.paste(im, ((i % 4) * w, (i // 4) * h))
+        ImageDraw.Draw(sh).text(((i % 4) * w + 4, (i // 4) * h + 4), str(i), fill=(0, 0, 0))
+    sh.save(os.path.join(OUT, "sweep_sheet.png"))
+
+
 if __name__ == "__main__":
     run()
+    sweep_sheet()

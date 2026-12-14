@@ -337,7 +337,7 @@ def knob(deg):
         + _lid_pose(deg),
         # M4 pan-head screw from under the lid into the knob
         f"_ks_head = cyl(3.5, 2.4, segs=48, z0={f(ztop - P.L_T - 2.4 + 0.001)}) | bevel(bottom_rim, 0.8, segs=3)",
-        f"knob_screw = _ks_head | add(cyl(1.9, 9.4, segs=32, z0={f(ztop - P.L_T - 0.1)}))\n"
+        f"knob_screw = _ks_head | add(cyl(1.9, {f(P.KS_SHANK_L)}, segs=32, z0={f(ztop - P.L_T - 0.1)}))\n"
         f"  | {mat('steel_stainless')}" + _lid_pose(deg),
     ]
 
@@ -420,7 +420,7 @@ def handle():
     zs = P.H_SCREW_Z
     back = min(x for x, z in o if abs(z - zs) < 2.5)
     seat = back + 4.2                    # counterbore depth 4.2
-    hole_end = -(P.C_A0 + (P.C_A1 - P.C_A0) * (zs - P.C_Z0) / (P.C_TOP - P.C_Z0)) + P.C_WALL - 1.6
+    hole_end = -(P.C_A0 + (P.C_A1 - P.C_A0) * (zs - P.C_Z0) / (P.C_TOP - P.C_Z0)) + P.C_WALL - P.H_SCREW_TIP
     out = [
         f"_h_body = {_loft_along_y(outer)}",
         f"_h_hole = {_loft_along_y(hole)}",

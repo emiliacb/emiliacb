@@ -32,19 +32,20 @@ PITCH = 4.0           # [3V,P] deg nose-up, rotation about the main-wheel axle
 # z relative to FRL; n = superellipse exponent.  Profile from the 3-view side
 # view; widths from the plan view and the front-view radome diameter.     r2
 FUS = [
-    (0.000, 0.012, -0.205, -0.235, -0.220, 2.0),   # radome tip (no nose boom) [P]
-    (0.040, 0.090, -0.130, -0.305, -0.220, 2.0),
-    (0.120, 0.165, -0.055, -0.385, -0.220, 2.0),
-    (0.250, 0.245, 0.025, -0.465, -0.220, 2.0),
-    (0.420, 0.310, 0.090, -0.530, -0.215, 2.0),
-    (0.600, 0.352, 0.140, -0.575, -0.210, 2.05),
-    (0.720, 0.372, 0.165, -0.595, -0.205, 2.1),    # radome / fuselage seam [3V,P]
-    (1.000, 0.400, 0.225, -0.615, -0.195, 2.15),
-    (1.300, 0.430, 0.300, -0.630, -0.180, 2.2),
-    (1.850, 0.462, 0.440, -0.645, -0.150, 2.3),    # windscreen base [3V,P]
-    (2.450, 0.488, 0.520, -0.650, -0.120, 2.4),
-    (3.300, 0.500, 0.555, -0.655, -0.100, 2.5),    # intake lip station [3V,P]
-    (4.000, 0.510, 0.580, -0.660, -0.100, 2.5),    # canopy end [3V]
+    (0.000, 0.012, -0.223, -0.247, -0.235, 2.0),   # radome tip (no nose boom) [P] r3
+    (0.040, 0.066, -0.165, -0.303, -0.234, 2.0),
+    (0.120, 0.125, -0.101, -0.363, -0.232, 2.0),
+    (0.250, 0.182, -0.038, -0.422, -0.230, 2.0),
+    (0.420, 0.234, 0.018, -0.474, -0.228, 2.0),
+    (0.560, 0.266, 0.055, -0.509, -0.227, 2.05),
+    (0.700, 0.288, 0.080, -0.530, -0.225, 2.1),    # radome / fuselage seam: 0.61 x 0.58 m [3V,P] r3
+    (1.000, 0.318, 0.130, -0.560, -0.215, 2.15),
+    (1.300, 0.350, 0.190, -0.570, -0.200, 2.2),
+    (1.600, 0.375, 0.265, -0.575, -0.185, 2.25),
+    (1.850, 0.400, 0.385, -0.580, -0.165, 2.3),    # windscreen base [3V,P]
+    (2.450, 0.450, 0.500, -0.585, -0.130, 2.4),
+    (3.300, 0.490, 0.545, -0.590, -0.100, 2.5),    # intake lip station [3V,P]
+    (4.000, 0.510, 0.580, -0.625, -0.100, 2.5),    # canopy end [3V]
     (5.100, 0.530, 0.700, -0.675, -0.100, 2.5),
     (6.850, 0.550, 0.760, -0.600, -0.100, 2.45),
     (8.600, 0.550, 0.780, -0.530, -0.080, 2.4),
@@ -53,7 +54,7 @@ FUS = [
     (13.00, 0.432, 0.640, -0.300, 0.110, 2.1),
     (13.35, 0.415, 0.585, -0.245, 0.170, 2.05),    # jet-pipe exit [3V]
 ]
-RADOME_END = 0.72     # [3V,P] black radome is short and blunt (was 1.55 m, grey) r2
+RADOME_END = 0.70     # [3V,P] black radome is short and blunt (was 1.55 m, grey) r2
 FUS_END = 13.35       # [3V] tail pipe exit plane (fin tip overhangs it ~1 m)  r2
 # dorsal spine: fairs the canopy back into the fuselage top (x, extra, half w) r2
 SPINE = [(3.990, 0.0, 0.40), (4.035, 0.265, 0.40), (4.50, 0.215, 0.37), (5.10, 0.165, 0.34),
@@ -67,7 +68,7 @@ CK_X0, CK_X1 = 1.91, 4.03   # [3V] cockpit opening (open-top cut)
 CK_TUB_X0, CK_TUB_X1 = 1.99, 3.71   # [A] tub front / aft bulkhead
 CANOPY_GLASS_X1 = 3.74  # [A] glass ends; opaque canopy aft fairing to CK_X1
 # canopy outer height above the sill at x (top at FRL+0.93, [3V])         r2
-CANOPY = [(1.912, 0.105), (2.04, 0.23), (2.29, 0.37), (2.54, 0.455), (2.89, 0.495),
+CANOPY = [(1.912, 0.085), (2.04, 0.20), (2.29, 0.37), (2.54, 0.455), (2.89, 0.495),
           (3.29, 0.505), (3.64, 0.500), (3.89, 0.49), (4.03, 0.485)]
 WS_BOW_X = 2.35       # [P] windscreen / canopy arch
 CANOPY_GLASS_T = 0.008  # [A] stretched acrylic
@@ -75,8 +76,8 @@ CANOPY_GLASS_T = 0.008  # [A] stretched acrylic
 # ---- intakes (D-type, side) ---------------------------------------------  r2
 INT_X0 = 3.32         # [3V,P] lip station, under the rear canopy (was 4.0)
 INT_X1 = 7.60         # [3V] trunk fairing blends into the fuselage over the wing root
-INT_Z0, INT_Z1 = -0.50, 0.345   # [3V,P] lip bottom/top (FRL): 0.85 m tall (was 0.56)
-INT_DEPTH = 0.26      # [3V,A] lip stand-off (plan view 0.18, front view 0.45: compromise)
+INT_Z0, INT_Z1 = -0.40, 0.46    # [3V,P] lip bottom/top (FRL): 0.86 m tall (was 0.56) r3: raised per photo match
+INT_DEPTH = 0.33      # [3V,P,A] lip stand-off (plan 0.18-0.30, front view 0.45, inlet area ~0.27 m2 per side) r3
 SPLITTER_GAP = 0.05   # [A] boundary-layer gap
 SPLITTER_LEN = 0.16   # [P] plate runs only a little ahead of the lip
 DUCT_X1 = 4.75        # [A] visible depth of the duct (blind end)

@@ -9,6 +9,7 @@ usage: make_shot.py SHOT [--final] [--res WxH] [--spp N] [--engine pt|fast]
 shots: hero, profile, rear, cockpit, look (quick lookdev)
 """
 import json
+import math
 import os
 import sys
 
@@ -34,11 +35,13 @@ if "--engine" in sys.argv:
     engine = sys.argv[sys.argv.index("--engine") + 1]
 
 # ---------------------------------------------------------------- paint shader
-G = srgb2lin(LIB["se_paint_grey"]["color"])
-W = srgb2lin(LIB["se_paint_white"]["color"])
+# Argentine Navy 3-A-209 (refs/user/user_photo_3.png, user_photo_5.png) is dark
+# grey ALL OVER, undersides included: no white belly (the previous build's grey /
+# white demarcation was wrong).  The shader only adds panel lines and a slow
+# mottle of faded paint, both in the LEVEL body frame: the GLB is pitched nose-up
+# by P.PITCH about the main axle, so body x / z are rotated world coordinates.
 RG = LIB["se_paint_grey"]["rough"]
-RW = LIB["se_paint_white"]["rough"]
-ZLINE = P.FRL - 0.27      # fuselage demarcation height [A]
+_CA, _SA = math.cos(math.radians(P.PITCH)), math.sin(math.radians(P.PITCH))
 
 
 def rgb(c):
@@ -46,24 +49,22 @@ def rgb(c):
 
 
 def paint_shader(kind):
-    """kind: 'fus' (position+normal demarcation, frame lines along x),
-    'wing' (normal-only demarcation, rib lines along y), 'fin' (no white, lines along z).
-    Jolteon shaders are limited to 64 instructions (constants count)."""
+    """kind: 'fus' (frame lines along body x), 'wing' (rib lines along y),
+    'fin' (lines along body z).  Jolteon shaders are limited to 64 instructions."""
     s = []
     if kind == "fus":
-        s.append(f"w=max(min(1,max(0,({ZLINE:.3f}-z(pos))*28)),min(1,max(0,(0-z(normal)-0.6)*5)))")
-        s.append("l=max(0,(abs(fract(x(pos)*1.55+0.31)-0.5)-0.4972)*357)")
+        s.append(f"q=x(pos)*{_CA:.5f}-z(pos)*{_SA:.5f}")
+        s.append("l=max(0,(abs(fract(q*1.55+0.31)-0.5)-0.4972)*357)")
     elif kind == "wing":
-        s.append("w=min(1,max(0,(0-z(normal)-0.15)*6))")
         s.append("l=max(0,(abs(fract(y(pos)*1.18+0.13)-0.5)-0.4966)*294)")
     else:
-        s.append("w=0")
-        s.append("l=max(0,(abs(fract(z(pos)*1.4+0.2)-0.5)-0.4968)*312)")
+        s.append(f"q=z(pos)*{_CA:.5f}+x(pos)*{_SA:.5f}")
+        s.append("l=max(0,(abs(fract(q*1.4+0.2)-0.5)-0.4968)*312)")
+    s.append("m=noise(pos*0.55+noise(pos*1.7)*0.6)")
     # modulate the incoming base (material grey + decals) instead of replacing it:
     # Jolteon evaluates shader= AFTER the decal compositor, so `base=rgb(..)` wipes decals.
-    k = tuple(wc / gc for wc, gc in zip(W, G))
-    s.append(f"base=mix(base,base*{rgb(k)},w)*(1-0.42*l)")
-    s.append(f"rough={RG:.3f}+{RW - RG:.3f}*w+0.12*l")
+    s.append("base=base*(1-0.42*l)*(0.93+0.10*m)")
+    s.append(f"rough={RG:.3f}+0.12*l-0.05*m")
     return "; ".join(s)
 
 
@@ -72,7 +73,7 @@ by_mat = {}
 for node, m in NODES.items():
     by_mat.setdefault(m, []).append(node)
 
-FIN_PARTS = {"fin", "rudder"}
+FIN_PARTS = {"fin", "rudder", "fin_tip_fairing"}
 FUS_PARTS = {"fuselage__se_paint_grey", "canopy_aft_fairing", "canopy_bow", "canopy_rear_frame",
              "canopy_sill_R", "canopy_sill_L", "probe_fairing"}
 hidden_from_vis = {"se_glass", "se_cockpit_grey", "se_panel_black", "se_cushion", "se_handle_yellow",
@@ -113,47 +114,72 @@ import gen_super_etendard as GEN  # noqa: E402  (same functions that built the m
 
 
 def decal(name, target, png, at, size, normal, up=(0, 0, 1)):
+    """at/normal/up in the LEVEL body frame (z absolute, FRL = P.FRL); posed here
+    with the same pitch the generator applied to every part."""
+    at, normal, up = P.to_world(*at), P.dir_world(normal), P.dir_world(up)
     o(f'{target} | decal("{name}", map="../decals/{png}", preset="silkscreen", rough=0.42, '
       f'at=({at[0]:.4f}, {at[1]:.4f}, {at[2]:.4f}), size=({size[0]}, {size[1]}, {size[2]}), '
-      f'normal=({normal[0]}, {normal[1]}, {normal[2]}), up=({up[0]}, {up[1]}, {up[2]}))')
+      f'normal=({normal[0]:.5f}, {normal[1]:.5f}, {normal[2]:.5f}), up=({up[0]:.5f}, {up[1]:.5f}, {up[2]:.5f}))')
+
+
+def side_y(x, zrel):
+    """outer skin |y| at body station x, height zrel above FRL (fuselage + intake trunk)."""
+    z = P.FRL + zrel
+    y = GEN.fus_halfwidth(x, z)
+    t = (x - P.INT_X0) / (P.INT_X1 - P.INT_X0)
+    if 0.0 <= t <= 1.0:
+        z0 = P.INT_Z0 + 0.12 * t ** 1.3
+        z1 = P.INT_Z1 - 0.18 * t ** 1.3
+        if z0 < zrel < z1:
+            y = max(y, GEN.fus_halfwidth(x, P.FRL + (z0 + z1) / 2)
+                    + (P.INT_DEPTH + P.SPLITTER_GAP) * GEN.intake_fade(t) - 0.04)
+    return y
 
 
 FUS = "fuselage__se_paint_grey"
+# placements measured on refs/user/user_photo_5.png (42.6 px/m along the fuselage)
 for sgn, tag in ((-1, "p"), (1, "s")):
-    z = P.FRL + 0.06
-    y = GEN.fus_halfwidth(10.5, z)
-    decal(f"armada_{tag}", FUS, "armada.png", (10.5, sgn * y, z), (1.55, 0.29, 0.30), (0, sgn, 0))
-    z = P.FRL - 0.02
-    y = GEN.fus_halfwidth(2.75, z)
-    decal(f"serial_{tag}", FUS, "serial.png", (2.75, sgn * y, z), (0.62, 0.13, 0.25), (0, sgn, 0))
-    # roundel on the intake fairing side
-    x = 5.45
-    t = (x - P.INT_X0) / (P.INT_X1 - P.INT_X0)
-    zm = P.FRL + (P.INT_Z0 + 0.12 * t ** 1.3 + P.INT_Z1 - 0.18 * t ** 1.3) / 2
-    yo = GEN.fus_halfwidth(x, zm) + (P.INT_DEPTH + P.SPLITTER_GAP) * (1 - t) ** 1.6 - 0.04
-    decal(f"roundel_int_{tag}", FUS, "roundel.png", (x, sgn * yo, zm), (0.30, 0.30, 0.40), (0, sgn, 0))
-    # upper wing roundel
-    yw = 2.55
+    x, zr = 1.30, -0.13                     # "09" just aft of the black radome
+    decal(f"modex_{tag}", FUS, "modex.png", (x, sgn * side_y(x, zr), P.FRL + zr), (0.46, 0.37, 0.40), (0, sgn, 0))
+    x, zr = 2.62, 0.06                      # ejection-warning triangle under the windscreen
+    decal(f"eject_{tag}", FUS, "eject.png", (x, sgn * side_y(x, zr), P.FRL + zr), (0.17, 0.17, 0.30), (0, sgn, 0))
+    x, zr = 7.00, 0.20                      # serial above the wing root (photo 5.6 .. 7.7 m; moved 0.35 m aft, off the trunk-fairing blend)
+    decal(f"serial_{tag}", FUS, "serial.png", (x, sgn * side_y(x, zr), P.FRL + zr), (2.0, 0.42, 0.50), (0, sgn, 0))
+    x, zr = 9.90, -0.02                     # ARMADA under the tailplane, 9.0 .. 10.8 m
+    decal(f"armada_{tag}", FUS, "armada.png", (x, sgn * side_y(x, zr), P.FRL + zr), (1.80, 0.34, 0.40), (0, sgn, 0))
+    # red intake lip: projected aft onto the lip face and the first few cm of skin
+    zc_i = P.FRL + (P.INT_Z0 + P.INT_Z1) / 2
+    yi = GEN.fus_halfwidth(P.INT_X0, zc_i)
+    decal(f"lip_{tag}", FUS, "lip.png", (P.INT_X0 + 0.01, sgn * (yi + 0.22), zc_i),
+          (0.56, P.INT_Z1 - P.INT_Z0 + 0.06, 0.075), (-1, 0, 0))
+    # fin tip: celeste / white / celeste bands over the top 0.8 m (fin, rudder, tip fairing)
+    zc = P.FRL + P.FIN_TIP_Z - 0.36
+    for tgt in ("fin", "rudder", "fin_tip_fairing"):
+        decal(f"finflash_{tgt}_{tag}", tgt, "finflash.png", (13.20, sgn * 0.05, zc), (2.7, 0.86, 0.14), (0, sgn, 0))
+    decal(f"finserial_{tag}", "fin", "finserial.png", (12.45, sgn * 0.05, P.FRL + 1.78), (0.46, 0.14, 0.14), (0, sgn, 0))
+    # white anchor under each wing (seen under the starboard wing; port assumed symmetric)
+    yw = 2.35
     le, c = GEN.w_le(yw), GEN.w_c(yw)
-    decal(f"roundel_wing_{tag}", f"wing_in_{'L' if sgn < 0 else 'R'}", "roundel.png",
-          (le + 0.42 * c, sgn * yw, GEN.w_z(yw) + 0.03), (0.86, 0.86, 0.16), (0, 0, 1), up=(-1, 0, 0))
-    # fin flash and ejection warning triangle
-    zf = P.FRL + 1.72
-    decal(f"finflash_{tag}", "fin", "finflash.png", (12.72, sgn * 0.04, zf), (0.78, 0.48, 0.12), (0, sgn, 0))
-    z = P.FRL + 0.18
-    decal(f"eject_{tag}", FUS, "eject.png", (4.95, sgn * GEN.fus_halfwidth(4.95, z), z), (0.13, 0.13, 0.12), (0, sgn, 0))
+    zl = GEN.w_z(yw) - 0.45 * GEN.w_tc(yw) * c
+    decal(f"anchor_{tag}", f"wing_in_{'L' if sgn < 0 else 'R'}", "anchor.png",
+          (le + 0.45 * c, sgn * yw, zl), (0.95, 0.95, 0.10), (0, 0, -1), up=(-1, 0, 0))
 
 # ---------------------------------------------------------------- shots
 CX = 7.15   # aircraft centre (x)
 SHOTS = {
     # pos, target, vertical fov
-    "hero":    dict(pos=(-6.2, -13.6, 4.1), target=(6.6, 0.6, 1.45), fov=32.5),
+    "hero":    dict(pos=(-7.4, -12.4, 2.55), target=(6.6, 0.6, 2.15), fov=30.0),
     "profile": dict(pos=(CX, -27.0, 1.75), target=(CX, 0.0, 1.85), fov=21.5),
-    "rear":    dict(pos=(19.8, -10.6, 6.1), target=(7.0, 0.2, 1.5), fov=34),
-    "cockpit": dict(pos=(1.6, -3.4, 3.15), target=(4.1, 0.0, 1.75), fov=36),
+    "rear":    dict(pos=(23.5, -11.5, 3.6), target=(7.9, 0.3, 1.75), fov=28),
+    "cockpit": dict(pos=(0.2, -3.5, 3.55), target=(2.9, 0.0, 2.15), fov=36),
+    "detail":  dict(pos=(6.6, -5.0, 2.6), target=(6.6, 0.0, 2.0), fov=30),   # lookdev only
     "look":    dict(pos=(-6.2, -13.6, 4.1), target=(6.4, 0.6, 1.45), fov=31),
 }
 c = SHOTS[shot]
+if shot == "rear":
+    # seen from behind, the retracted probe fairing ahead of the windscreen is hidden by
+    # the canopy: it is genuinely occluded, not missing
+    o("probe_fairing | hero(false)")
 if shot == "cockpit":
     # close-up: the airframe is cut by the frame on purpose; judge CLIP/VIS on
     # the cockpit parts only
@@ -162,7 +188,6 @@ if shot == "cockpit":
     o("ck_hero | hero(true)")
 # cyclorama: its wall is built at +Y; turn it so the wall sits behind the subject
 # as seen from this camera (rot() pivots about the world origin, so rotate first).
-import math  # noqa: E402
 yaw = math.degrees(math.atan2(c["target"][1] - c["pos"][1], c["target"][0] - c["pos"][0])) - 90
 o(f"set = studio_cyclorama(size=120, color=({floor[0]:.4f}, {floor[1]:.4f}, {floor[2]:.4f}), "
   f"rough={LIB['se_floor']['rough']}) | move(0, 14.0, 0) | rot(0, 0, {yaw:.2f}) | move({c['target'][0]}, {c['target'][1]}, 0) | hero(false)")
@@ -170,12 +195,12 @@ o(f"set = studio_cyclorama(size=120, color=({floor[0]:.4f}, {floor[1]:.4f}, {flo
 o('rig = env("studio_soft", ev=-1.4, rot=30)'
   ' + area_light("key", size=(10, 6), ev=5.4, temp=5600, spread=55, feather=1.0, pos=(-11.0, -6.5, 10.0), target=(6.5, 0, 1.2))'
   ' + area_light("fill", size=(8, 4), ev=3.3, temp=6800, spread=50, feather=1.0, pos=(16.0, -17.0, 3.0), target=(6.0, 0, 1.4))'
-  ' + area_light("rim", size=(8, 3), ev=4.8, temp=5000, spread=50, feather=1.0, pos=(22.0, 9.0, 7.5), target=(7.0, 0, 1.8))'
+  ' + area_light("rim", size=(8, 3), ev=5.3, temp=5000, spread=50, feather=1.0, pos=(22.0, 9.0, 7.5), target=(7.0, 0, 1.8))'
   ' + area_light("top", size=(14, 7), ev=3.8, temp=6200, spread=60, feather=1.0, pos=(7.0, 0.0, 15.0), target=(7.0, 0, 0))')
 o(f'incident("m_side", pos=(4.0, -0.95, 1.6), normal=(0, -1, 0))')
 o(f'camera(fov={c["fov"]}, pos=({c["pos"][0]}, {c["pos"][1]}, {c["pos"][2]}), '
   f'target=({c["target"][0]}, {c["target"][1]}, {c["target"][2]}))')
-ev = {"hero": -0.8, "profile": -0.8, "rear": -0.8, "cockpit": -0.6, "look": -0.8}[shot]
+ev = {"hero": -0.2, "profile": -0.2, "rear": -0.2, "cockpit": -0.1, "look": -0.2, "detail": -0.2}[shot]
 o(f'render(engine="{engine}", res=({res[0]}, {res[1]}), spp={spp}, tone="agx", denoise="atrous", '
   f'ev={ev}, bloom=0.01, seed=7, dark_field=true)')   # dark backdrop: see README (same image, noise metric only)
 

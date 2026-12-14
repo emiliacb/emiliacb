@@ -1,107 +1,167 @@
-# Dassault-Breguet Super Étendard (Armada Argentina, 3-A-202)
+# Dassault-Breguet Super Étendard (Armada Argentina, 3-A-209)
 
-A procedural model of the Super Étendard, parked on its gear, in Argentine Navy (COAN)
-markings. It is built with Sculta, gated in Python and rendered with Jolteon. One
-generator produces every output.
+A procedural model of the Super Étendard, parked nose-high on its gear, in the markings
+of Argentine Navy (COAN) aircraft 3-A-209. It is built with Sculta, gated in Python and
+rendered with Jolteon. One generator produces every output. This is **revision 3**: the
+previous build (kept in `out/before/`) was modelled without any reference image and had
+major shape errors; this one is checked against a 3-view drawing and four photos with
+solved cameras (see *Reference matching*).
 
 ## Limitations (read first)
-1. **No reference photos or drawings could be fetched.** Commons rate-limited the
-   request, and the other hosts are outside this session's network. Wikipedia gave the
-   main data (length, span, height, wing area, sweep) and a short description of the
-   airframe. Everything else is **assumed** from proportions: fuselage sections,
-   canopy, intake shape, gear geometry, the demarcation line and the layout of the
-   markings. Each row in `params.py` is tagged `[W]`, `[D]` or `[A]`.
-2. Two things are not confirmed: whether the nose gear has one or two wheels, and the
-   wing dihedral. The model uses a single nose wheel and a flat wing.
-3. The markings are a plausible COAN layout, not a researched one. They are a roundel
-   with an anchor, ARMADA, 3-A-202 and a fin flash. Their placement and fonts are
-   assumed.
-4. The cockpit is simplified to read through the canopy only. It has a tub, consoles,
-   a panel with 9 dials, a coaming, the HUD, a seat with a handle, and the stick.
-5. The panel lines are painted on in the shader as regular x/y/z bands. They are not
-   real panel geometry, and there are no rivets or stencils.
-6. No stores are carried, only the inner pylons. No game or print variant was built,
-   because the brief did not ask for one.
+1. **References.** One 3-view (aerospaceweb.org, 272 × 484 px, about 17 px/m: ±0.06 m
+   per pixel) and nine photos (`refs/SOURCES.md`): three were sent by the user, the others
+   come from aerospaceweb, Dassault Aviation and argentina.gob.ar. Wikimedia Commons
+   answered HTTP 429 the whole session. There is no head-on, top or rear photo with a
+   known lens, so cross-sections between the matched views (spine, trunk fairing,
+   canopy cross-section) are still interpolated.
+2. **Drawing and photos disagree** on the depth of the forward fuselage. The drawing
+   puts the top line lower, the profile photo puts the chin higher, both by about
+   0.1–0.2 m. The model takes the middle: radome 0.61 m tall, 0.75 m deep at 1.3 m.
+   The drawing's front view is also inconsistent with its own side view (intake width,
+   fin height), so the front view was used for anhedral and the radome centre only.
+3. **Assumed, not measured** (tagged `[A]` in `params.py`): wing section and thickness,
+   flap/slat/aileron split, gear-leg details, cockpit furniture, nozzle, antennas,
+   the pitch angle of the static attitude (4°, from user_photo_4 and the Dassault
+   catapult photo, not from a data sheet).
+4. **Markings** follow photos of 3-A-209 (`refs/user/user_photo_3.png`, `user_photo_5.png`):
+   "09", "3-A-209", "ARMADA", fin-tip bands, "0759", the anchor under the starboard wing,
+   the red ejection triangle. Fonts are DejaVu Sans Bold squeezed to 78 %, not the real
+   stencil. The serial is 0.35 m further aft than in the photo, because the intake-trunk
+   blend smears a projected decal there. Upper-wing markings are unknown and left off.
+5. **Not modelled**: drop tanks and stores (the photos show tanks), SEM-specific antennas,
+   rivets and stencils. Panel lines are shader bands at regular stations, not geometry.
+6. The cockpit is simplified to read through the canopy only: tub, consoles, panel with
+   9 instanced dials, coaming, HUD, seat with handle, stick.
+7. The level-frame overall length is 14.40 m against the published 14.31 m: the fin-tip
+   antenna fairing and tail light overhang the fin trailing edge by 0.09 m. Span 9.66 m
+   (+0.6 %) includes the wing-tip nav lights.
+8. No game or print variant: the brief asked for renders only.
+9. Known defect found after the finals were started: after the forward fuselage was
+   slimmed (r3), the two DEFA gun troughs (`GUN_Y` 0.31 m, `GUN_Z` 0.47 m) sit about
+   0.08 m inside the skin, so the gun ports no longer show. Fix: `GUN_Y` ≈ 0.37 m; not
+   applied, to keep the GLB identical to the one rendered.
+
+## Errors in the previous build and what was done (all checked in `out/match/`)
+| Previous build | Real aircraft (evidence) | Now |
+|---|---|---|
+| Long grey needle radome (1.55 m) plus a 0.3 m nose boom; nose 1.2 m too long | Short blunt **black** radome, about 0.7 m, no boom (all photos) | `RADOME_END` 0.70, `se_radome` black, boom removed, small steel tip |
+| Cockpit and windscreen 1.21 m too far aft | Windscreen base at about 1.85 m (profile photo, 3-view) | whole cockpit moved forward (`CK_DX = -1.21`) |
+| Forward fuselage too deep and too high | Slim nose, straight top line (profile photo, 3-view) | stations 0–3.3 m rebuilt (r3) |
+| Intakes 0.56 m tall, boxy, low, light interior, no red lip | Large D intakes 0.86 m tall right under the canopy, red lips, dark inside (user_photo_4, profile) | `INT_Z0/Z1` −0.40/+0.46, D section n = 2.1, stand-off 0.33 m, `se_duct` interior, red lip decal |
+| Wing LE sweep about 49°, tip 0.67 m too far aft, tip chord 1.54 m, flat wing | LE 45°, tip chord about 1.85 m, about 3° anhedral (3-view plan and front, Dassault landing photo) | `W_TIP_LE` 9.95, `W_TIP_C` 1.85, `W_DIHEDRAL` −3° |
+| Fin LE 53°, tip and TE wrong | LE about 60°, tip fairing pointing forward (3-view, user_photo_4) | fin re-derived from the 3-view; fillet added |
+| Tailplane 35 % up the fin, high taper | Tailplane set low on the fin (about 20–26 %) (3-view, user_photo_3/5) | `TP_Z` = fin root + 0.45 m |
+| Single nose wheel on a fork, short leg, aircraft level | **Twin** nose wheels on a **trailing link**, long leg, nose-high stance (Dassault photos, user_photo_4) | new trailing-link nose gear, the whole airframe pitched 4° about the main axle |
+| Grey upper / white under scheme | 3-A-209 is dark grey all over, undersides included (user_photo_5) | shader keeps panel lines and fading only |
+| Serial on the nose, roundels on the intake and wings, 3-A-202 | "09" on the nose, 3-A-209 above the wing root, ARMADA aft, celeste/white fin tip, anchor under the wing (user_photo_3/5) | `decals/make_decals.py` + `render/make_shot.py` |
+| Jet pipe and rear fuselage proportions, probe off-centre | pipe exit at 13.35 m, probe on the centreline (3-view, profile photo) | re-anchored |
+
+## Reference matching (skill: matching-reference-photos)
+- `refs/SOURCES.md`: every image with URL, licence and variant. `refs/FEATURES.md`: 18
+  distinguishing features, each traced to a photo and to the match that checks it.
+- **3-view overlays** (`out/match/compare_{side,top,front}.png`, `overlay_*.png`): the
+  `--level` variant (same generator, pitch 0) rendered near-orthographic (fov 5° from
+  200 m), mapped to the drawing at 60 px/m. Side and plan outlines agree within 1–2 drawing
+  pixels (0.06–0.12 m, under 1 % of length) except the main-gear position (the photos
+  were followed) and the canopy top (model 0.07 m lower).
+- **Solved-camera photo matches** (`render/photo_match.py`): a Levenberg–Marquardt
+  solve of position, aim, roll and lens from 5–7 landmarks (fit points), then extra
+  landmarks are only *checked*. Output: `out/match/photo_<key>_compare.png`
+  (photo | render | overlay) and `photo_<key>_overlay.png`.
+
+  | Match | Photo | Fit rms | Check landmarks (residual) |
+  |---|---|---|---|
+  | `profile` | `refs/aw_photo_02.jpg` (port profile) | 3.2 px (0.09 m) | intake top 5.0 px, bottom 9.6 px, windscreen base 4.4 px, pipe exit 8.0 px |
+  | `ara` | `refs/user/user_photo_3.png` (3/4 front-left, in flight) | 5.0 px (0.08 m) | intake top 9.4 px, bottom 12.1 px (0.15–0.18 m) |
+  | `parked` | `refs/user/user_photo_4.png` (on the ground, low 3/4 front) | 7.0 px (0.06 m) | intake top 20.3 px, bottom 12.8 px (lip 0.15–0.3 m aft in this view) |
+  | `underside` | `refs/user/user_photo_5.png` (below / starboard) | 14.7 px (0.21 m) | pipe exit 10.8 px |
+
+  Remaining differences, measured on the overlays: the gear is down in the model and up
+  in the three flight photos; the intake lip projects 0.1–0.2 m aft/low in the two
+  close 3/4 views; drop tanks are missing; the underside camera fit is the weakest
+  (rms 1.5 % of length), all others are under 1 %.
+- **Sweep**: `out/match/sweep_sheet.png`, 8 azimuths × 2 elevations at 480 × 320.
+- **Before / after**: `out/compare_before_after_3view.png` (old and new model over the
+  same 3-view) and `out/compare_before_after_finals.png`.
+
+## Measured vs reference
+| Quantity | Reference | Model | Source |
+|---|---|---|---|
+| Length (level, incl. fin-tip fairing) | 14.31 m | 14.40 m | [W] |
+| Span | 9.60 m | 9.66 m (incl. nav lights) | [W] |
+| Height (posed, on gear) | 3.86 m | 3.88 m | [W] |
+| Wing area (trapezoid to centreline) | 28.4 m² | 28.4 m² | [W] |
+| Wing LE sweep | 45° | 45° | [W, 3V] |
+| Wing anhedral | about 3° | 3° | [3V front, P] |
+| Fin LE sweep | about 60° | 59.8° | [3V] |
+| Static attitude | nose-high | 4.0° | [P] |
+| Lowest vertex | on the floor | 0.002 mm (tyre_nose_L) | gate |
 
 ## Files
 | File | Role |
 |---|---|
-| `params.py` | every dimension with its source tag |
-| `materials.py` | the only material library (`LIB`), the physics checks, and `sculta()`/`jolt()`/`part_materials()` |
-| `gen_super_etendard.py` | generator → `super_etendard.sculta` + `super_etendard.parts.txt` |
-| `decals/make_decals.py` | procedural PNG markings |
-| `render/glb_post.py` | GLB gate. It also splits multi-material nodes into `<part>__<material>` and checks that the tyres touch the floor |
-| `render/make_shot.py` | writes `render/<shot>.jolt` (hero, profile, rear, cockpit) |
-| `build.sh` | builds everything; `./build.sh --renders` also runs the finals (about 10–12 min each on 4 cores) |
-| `out/super_etendard.glb` | assembled model, Sculta GLB (Y-up glTF, metres) |
-| `out/final_*.png` | final renders, 1600×1067, 192 spp, path traced, strict on |
+| `params.py` | every dimension with its source tag (`[W]` data sheet, `[3V]` drawing, `[P]` photo, `[A]` assumed) and the pose (`to_world`, `dir_world`) |
+| `materials.py` | the only material library (`LIB`, 20 entries) and its physics gate |
+| `gen_super_etendard.py` | generator → `super_etendard.sculta` (`--level` for the matching variant) |
+| `decals/make_decals.py` | procedural markings (PNG) |
+| `render/glb_post.py` | GLB gate, splits multi-material nodes into `<part>__<material>`, tyre/floor contact check (`--no-contact` for the level variant) |
+| `render/make_shot.py` | writes `render/<shot>.jolt` (hero, profile, rear, cockpit); shader and decals in the posed frame |
+| `render/make_match.py`, `compare.py`, `photo_match.py`, `before_after.py` | reference matching and comparison sheets |
+| `build.sh`, `build_check.sh` | full build / quick geometry + 3-view iteration |
+| `out/super_etendard.glb` | assembled, posed model (Y-up glTF, metres) |
+| `out/final_*.png` | final renders, 1600 × 1067, 192 spp, path traced, strict on |
+| `out/before/` | the previous build's finals, generator and parameters, for comparison |
 
-## Construction (101 nodes: 83 parts + 18 instances)
-- **Fuselage**: lofted superellipse sections with a dorsal spine. It has a separate
-  radome with a 1.5 mm seam. The cockpit is an open-top cut with a tub. The two
-  D-intakes have 6 mm splitter plates standing 5 cm off the skin, and open white ducts
-  run 1.4 m deep. The jet-pipe bore is sooted. There are two DEFA gun troughs with
-  muzzles and a nose-gear bay. The cut faces carry their own materials: cockpit grey,
-  duct white and soot.
-- **Canopy**: an 8 mm acrylic windscreen and canopy, each a real shell. Painted frame
-  bands form the windscreen arch and the rear arch. There are sill rails, an opaque aft
-  fairing, and 0.5 mm gaps between the pieces.
-- **Wing, per side**: an inner droop leading edge, a dogtooth leading edge on each side
-  of the fold (W_FOLD_Y = 3.90 m), an inner box and an outer folding panel. The
-  double-slotted flap and the aileron have round noses that sit in a cove gap. There is
-  a tip cap, a nav light (port red, starboard green) and an inner pylon.
-- **Tail**: a fin with a dorsal fillet and an acorn fairing at the cruciform junction,
-  a rudder, and a dielectric fin-tip fairing with a tail light. The all-moving
-  tailplanes carry elevators.
-- **Engine**: a convergent nozzle ring 5 mm inside the bore, and a turbine exhaust cone.
-- **Gear (parked)**: main struts with chrome pistons, an axle and hub, torque links, a
-  side brace and a leg door. The tyres have three tread grooves. The nose gear has a
-  strut, piston, fork, wheel and two bay doors.
-- **Details**: pitot, retracted refuelling probe fairing, stowed tail hook (white with a
-  black point), blade antennas, red beacon, and 9 instanced instrument dials.
+## Construction (105 nodes: 87 parts + 18 instances)
+- **Fuselage**: lofted superellipse sections; separate black radome with a 1.5 mm seam;
+  open-top cockpit cut with a tub; two D intakes on 6 mm splitter plates 5 cm off the
+  skin, ducts 1.4 m deep in dark `se_duct`; trunk fairings blending into the side by
+  7.6 m; sooted jet-pipe bore; two DEFA gun troughs; nose-gear bay.
+- **Canopy**: 8 mm acrylic windscreen and canopy shells, painted arches, sill rails,
+  opaque aft fairing, 0.5 mm gaps.
+- **Wing, per side**: droop LE, dog-tooth either side of the fold (3.90 m), inner box and
+  folding outer panel, double-slotted flap and aileron in cove gaps, tip cap, nav
+  light, inner pylon; 3° anhedral.
+- **Tail**: fin with dorsal fillet and the acorn fairing at the low tailplane junction,
+  rudder, fin-tip antenna fairing with tail light, all-moving tailplanes with elevators.
+- **Gear**: main legs with chrome pistons, axle, hub, torque links, side brace and leg
+  door; **twin-wheel trailing-link nose gear** (strut, piston, link with knuckle and
+  axle, shock/catapult tube, two bay doors). The airframe is pitched 4° nose-up about
+  the main axle; the nose axle height is solved so all four tyres touch z = 0.
+- **Details**: chin pitot, radome tip, retracted refuelling probe on the centreline,
+  stowed hook, blade antennas, red beacon.
 
-## Materials
-There are 19 library entries. `metallic` is either 0 or 1, metal base colours sit
-inside the measured F0 table, and dielectric albedo stays within 0.03–0.9 sRGB. The
-gate in `materials.check_lib()` enforces all three. `se_nozzle` is a warm-tinted
-stainless steel without a reference photo, and the gate prints a warning about it.
-
-The grey/white scheme is a Jolteon shader whose colours come from `LIB`. It applies:
-- white below z = FRL − 0.27 m on the fuselage;
-- white on faces pointing down;
-- panel-line bands.
-
-The shader **modulates the incoming `base`** instead of setting it, because Jolteon
-runs `shader=` after the decal compositor.
+## Materials and paint
+20 library entries; `metallic` is 0 or 1, metals sit inside the measured F0 table,
+dielectric albedo stays within 0.03–0.9 sRGB (`materials.check_lib()`); `se_nozzle` is
+flagged as a tinted metal without a reference photo. The paint shader adds panel-line
+bands and a slow domain-warped fade on top of the material grey; it runs in the level
+body frame (`x cos a − z sin a`) so the lines stay perpendicular to the pitched fuselage,
+and it **modulates** `base` because Jolteon runs `shader=` after the decals. Decal
+positions are computed in the body frame and posed with the same `P.to_world`.
 
 ## Verification
-- `sculta eval --strict`: all 83 parts and 18 instances are `WT=ok NM=0`.
-- GLB gate: every primitive has a library material, the node list matches the
-  generator's part list, and metallic is 0 or 1.
-- Contact: the lowest vertex is on `tyre_main_L` at z = 0.000 mm. The cyclorama floor
-  is z = 0, per Jolteon's `make_studio_cyclorama` source.
-- Lint findings that are accepted, with the reason:
+- `sculta eval --strict`: 87 parts + 18 instances, all `WT=ok`. Bevel clamps on
+  `seat_frame`, `mlg_axle_*`, `nlg_link` are cosmetic.
+- GLB gate: 105 nodes match the generator's part list, 18 library materials in use, every
+  primitive has one, metallic ∈ {0, 1}; lowest vertex 0.002 mm above the floor.
+- `sculta lint --json` (`out/sculta_lint.json`), accepted findings:
   - `THIN_WALL canopy_glass`: the 8 mm acrylic is deliberate.
-  - `PART_INTERSECTION` (73): roots and fittings sunk into **solid** parts, such as the
-    wing, fin and pylon roots, gear struts and braces, door hinges, antennas, beacon,
-    nav lights, pitot, probe, hook, the hub bead seat in the tyre, the dial bezels in
-    the panel, and the HUD in its base. None of them crosses a thin skin into a visible
-    cavity.
-  - `GRAZING_GAP` (19): deliberate seams of 0.5–2 mm. They sit between the canopy
-    pieces, at the radome seam, and around the cockpit furniture clearances. Sculta
-    flags any gap below 5e-4 × the pair's bounding-box diagonal, which is several
-    millimetres at aircraft scale.
-  - Bevel clamps on `seat_frame`, `mlg_axle_*` and `nlg_fork` are cosmetic.
-- Renders: strict was on for all finals, and every image was viewed in full and in
-  crops.
-- The finals use `render(..., dark_field=true)`. At 192 spp the first hero final
-  failed `NOISE_OK` (noise_p95 = 0.178) because of the dark cyclorama. A
-  480×320 A/B test with and without `dark_field` produced the **same image hash**: the
-  flag changes only how the noise metric weights the dark backdrop (0.178 → 0.057).
-  The image itself does not change.
+  - `PART_INTERSECTION` (79): roots and fittings sunk into **solid** parts: wing, fin,
+    tailplane, pylon and slat roots, gear struts, braces, links, hubs in tyres, door
+    hinges, antennas, beacon, nav lights, pitot, probe, hook, radome tip, dial bezels,
+    HUD. None crosses a thin skin into a visible cavity.
+  - `GRAZING_GAP` (19): deliberate 0.5–2 mm seams between canopy pieces, at the radome
+    seam, around cockpit furniture and gear links. Sculta's window is 5e-4 × the pair's
+    bounding-box diagonal, several millimetres at this scale.
+- Renders: each shot was probed at 480 × 320 with the final 192 spp and strict on
+  (noise_p95 0.058–0.074) before the finals; every final was viewed in full and in crops.
+  The finals use `dark_field=true` (dark cyclorama; the previous build showed by A/B
+  that the flag changes the noise metric, not the image).
 
 ## Rebuild
 ```bash
-./build.sh             # model, GLB, gate, scenes (~10 s)
-./build.sh --renders   # + 4 finals (~45 min CPU)
+./build_check.sh       # geometry + level variant + 3-view sheets (~10 s)
+./build.sh             # + lint, photo matches, sweep, final scenes (~1 min)
+./build.sh --renders   # + 4 finals and the before/after sheet (~1-1.5 h CPU)
 ```

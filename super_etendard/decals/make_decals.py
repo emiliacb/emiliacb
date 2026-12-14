@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
 """Markings for the Argentine Navy (COAN) Super Etendard, drawn procedurally.
 
-All markings are ASSUMED layouts (no reference photos could be fetched):
-roundel = celeste / white / celeste with a dark anchor (naval aviation),
-"ARMADA" on the rear fuselage, serial 3-A-202, fin flash, ejection triangle.
+Layout and colours follow the photos of 3-A-209 (refs/user/user_photo_3.png,
+user_photo_5.png): white "09" behind the radome, white "3-A-209" above the wing
+root, white "ARMADA" on the rear fuselage, celeste/white/celeste bands on the
+fin tip, small "0759" on the fin, white anchor under the starboard wing, red
+ejection-warning triangle. Fonts and exact sizes are approximations.
 Colours are sRGB; Jolteon decals sample the PNG as straight-alpha sRGB.
 """
 import math
@@ -25,29 +27,10 @@ def save(img, name, size):
     img.save(os.path.join(HERE, name))
 
 
-def roundel():
-    n = 512 * SS
-    im = Image.new("RGBA", (n, n), (0, 0, 0, 0))
-    d = ImageDraw.Draw(im)
-    c = n / 2
-    for r, col in ((0.495, CELESTE), (0.335, WHITE), (0.170, CELESTE)):
-        d.ellipse([c - r * n, c - r * n, c + r * n, c + r * n], fill=col)
-    # anchor (simple naval anchor silhouette) across the white ring
-    w = 0.028 * n
-    d.rectangle([c - w / 2, c - 0.29 * n, c + w / 2, c + 0.25 * n], fill=NAVY)         # shank
-    d.rectangle([c - 0.12 * n, c - 0.22 * n, c + 0.12 * n, c - 0.22 * n + w], fill=NAVY)  # stock
-    rr = 0.045 * n
-    d.ellipse([c - rr, c - 0.335 * n, c + rr, c - 0.335 * n + 2 * rr], outline=NAVY, width=int(w * 0.8))
-    d.arc([c - 0.24 * n, c - 0.02 * n, c + 0.24 * n, c + 0.27 * n], 20, 160, fill=NAVY, width=int(w))
-    for s in (-1, 1):   # flukes
-        x = c + s * 0.225 * n
-        y = c + 0.165 * n
-        d.polygon([(x, y - 0.06 * n), (x - s * 0.04 * n, y + 0.01 * n), (x + s * 0.035 * n, y - 0.01 * n)], fill=NAVY)
-    save(im, "roundel.png", (512, 512))
-
-
-def text(name, s, size, col=BLACK, pad=0.06):
-    w, h = size
+def text(name, s, size, col=BLACK, pad=0.06, squeeze=0.78):
+    """text drawn wide then squeezed horizontally: the photos show a condensed face."""
+    w0, h = size
+    w = int(w0 / squeeze)
     im = Image.new("RGBA", (w * SS, h * SS), (0, 0, 0, 0))
     d = ImageDraw.Draw(im)
     fs = int(h * SS * 0.86)
@@ -62,7 +45,7 @@ def text(name, s, size, col=BLACK, pad=0.06):
     x = (w * SS - (bb[2] - bb[0])) / 2 - bb[0]
     y = (h * SS - (bb[3] - bb[1])) / 2 - bb[1]
     d.text((x, y), s, font=font, fill=col)
-    save(im, name, size)
+    save(im, name, (w0, h))
 
 
 def fin_flash():
@@ -72,6 +55,30 @@ def fin_flash():
     for i, col in enumerate((CELESTE, WHITE, CELESTE)):
         d.rectangle([0, i * h / 3, w, (i + 1) * h / 3], fill=col)
     im.save(os.path.join(HERE, "finflash.png"))
+
+
+def anchor():
+    """white naval anchor (no roundel), as painted under the wing of 3-A-209."""
+    n = 512 * SS
+    im = Image.new("RGBA", (n, n), (0, 0, 0, 0))
+    d = ImageDraw.Draw(im)
+    c = n / 2
+    w = 0.05 * n
+    d.rectangle([c - w / 2, c - 0.36 * n, c + w / 2, c + 0.34 * n], fill=WHITE)            # shank
+    d.rectangle([c - 0.20 * n, c - 0.26 * n, c + 0.20 * n, c - 0.26 * n + w], fill=WHITE)  # stock
+    rr = 0.07 * n
+    d.ellipse([c - rr, c - 0.48 * n, c + rr, c - 0.48 * n + 2 * rr], outline=WHITE, width=int(w * 0.8))
+    d.arc([c - 0.38 * n, c - 0.10 * n, c + 0.38 * n, c + 0.38 * n], 15, 165, fill=WHITE, width=int(w))
+    for s in (-1, 1):   # flukes
+        x = c + s * 0.36 * n
+        y = c + 0.20 * n
+        d.polygon([(x, y - 0.10 * n), (x - s * 0.07 * n, y + 0.02 * n), (x + s * 0.06 * n, y - 0.02 * n)], fill=WHITE)
+    save(im, "anchor.png", (512, 512))
+
+
+def lip():
+    """solid red for the painted intake lips (red edge in user_photo_4 and aw_photo_02)."""
+    Image.new("RGBA", (64, 64), (176, 28, 30, 255)).save(os.path.join(HERE, "lip.png"))
 
 
 def triangle():
@@ -86,9 +93,12 @@ def triangle():
 
 
 if __name__ == "__main__":
-    roundel()
-    text("armada.png", "ARMADA", (1024, 192))
-    text("serial.png", "3-A-202", (768, 160))
+    anchor()
+    text("armada.png", "ARMADA", (1024, 192), col=WHITE)
+    text("serial.png", "3-A-209", (768, 160), col=WHITE)
+    text("modex.png", "09", (320, 256), col=WHITE)
+    text("finserial.png", "0759", (512, 160), col=WHITE)
     fin_flash()
     triangle()
+    lip()
     print("decals written to", HERE)

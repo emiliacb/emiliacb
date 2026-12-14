@@ -26,9 +26,10 @@ NECK_R = 30.8       # neck cylinder = male thread root radius                 [a
 NECK_TOP = 78.0     # neck end face; the funnel flange seats on it            [assumed]
 NECK_BORE = 27.6    # neck bore radius (funnel basket passes through)         [assumed]
 THREAD_P = 2.5      # thread pitch                                            [assumed]
+THREAD_STARTS = 1   # single-start (lead = pitch x starts)
 THREAD_H = 1.2      # thread depth (crest - root)                             [assumed]
 THREAD_Z0 = 67.0    # male thread start
-THREAD_TURNS = 4    # male thread length = 10 mm
+THREAD_TURNS = 4    # male thread length = 10 mm (all of it engaged: explode.py)
 # safety valve on the facet whose outward normal points at VALVE_AZ degrees
 VALVE_AZ = -90.0    # facet facing -Y                                         [assumed]
 VALVE_Z = 40.0      # height of the valve axis on the facet                   [assumed]
@@ -40,6 +41,9 @@ VALVE_CAP_R = 3.4
 VALVE_CAP_T = 2.6
 VALVE_PIN_R = 0.9
 VALVE_PIN_OUT = 1.0
+# the valve's thread is not modelled (shank 4.8 / hole 5.2 = the minor diameters); its pitch
+# only drives the teardown: M6 x 1, the thread a 10 mm hex and those diameters imply [assumed]
+VALVE_THREAD_P = 1.0
 
 # ---------------------------------------------------------------- funnel (embudo)
 F_T = 0.8           # sheet thickness
@@ -114,6 +118,7 @@ KN_A0 = 8.6         # knob apothem at the base (octagonal knob)               [a
 KN_A1 = 9.6         # at the top
 KN_H = 13.0
 KN_CH = 2.2         # top chamfer
+KS_SHANK_L = 9.4    # knob screw: M4 shank from under the lid, 7.5 mm of it threaded in the knob
 LID_OPEN_DEG = 0.0  # pose; render shots override with --lid
 
 # ---------------------------------------------------------------- handle (phenolic)
@@ -121,6 +126,10 @@ H_W = 12.0          # handle width (Y)
 H_CH = 2.1          # edge chamfer -> faceted octagonal section
 H_SCREW_Z = 133.3   # screw axis height (radial screw into the tongue, mid top arm)
 H_SCREW_R = 1.9     # M4 shank (r 2.0 -> 1.9 to keep a clearance in the hole)
+H_SCREW_TIP = 1.6   # screw tip stops this far short of the collector's inner wall
+# M4 coarse pitch of the knob screw and the handle screw (threads not modelled; drives
+# the teardown only)                                                            [assumed]
+SCREW_P = 0.7
 
 # ---------------------------------------------------------------- glass cup (pocillo)
 P_R0 = 24.0         # outer radius at the base                               [assumed]
