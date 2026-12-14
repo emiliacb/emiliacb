@@ -1,136 +1,175 @@
 """Super Etendard - every dimension in one place (metres).
 
-Station frame used by the generator:
-  x  = distance aft of the pitot tip (nose points to -X, tail to +X)
+Body frame used by the generator (the aircraft is built LEVEL in this frame and
+then pitched nose-up by PITCH about the main-wheel axle, see `to_world`):
+  x  = distance aft of the radome tip (nose points to -X, tail to +X)
   y  = +Y is the aircraft's STARBOARD (right) side, -Y is PORT (left)
-  z  = height above the ground; the aircraft rests on its tyres at z = 0.
+  z  = height; FRL is the fuselage reference line in the level frame.
 
-Every row carries a source:  [W] = en/fr Wikipedia infobox,
-[D] = published description (dogtooth, fold halfway along dogtooth, cruciform
-tail with the tailplane mid-mounted on the fin, D-intakes with short splitter
-plates, retractable nose probe), [A] = assumed from proportions.
+Source tags:
+  [W]  en/fr Wikipedia, aerospaceweb.org data sheet (length, span, height, area)
+  [3V] measured on the aerospaceweb.org 3-view (refs/aw_schem_3view.gif):
+       side view 17.0 px/m, plan/front view 17.7 px/m (scale set by length/span)
+  [P]  measured or read on a photo in refs/ (see refs/SOURCES.md)
+  [A]  assumed (no source; proportion or standard practice)
+Revision 2 (this file): the first model was built from numbers only and its nose,
+cockpit, intakes, fin, tailplane, wing planform, attitude and nose gear did not
+match the aircraft. Every row changed in revision 2 says so (`r2`).
 """
+import math
 
 # ---- overall ------------------------------------------------------------
-LENGTH = 14.31        # [W] pitot tip to rearmost point
+LENGTH = 14.31        # [W] radome tip to fin-tip trailing edge (rearmost point, [3V])
 SPAN = 9.60           # [W]
-HEIGHT = 3.86         # [W] ground to fin tip
-WING_AREA = 28.4      # [W] (generator reproduces ~28.5 m2 trapezoid)
-SWEEP_QC = 45.0       # [W] quarter-chord sweep, deg
+HEIGHT = 3.86         # [W] ground to top of fin, in the static attitude
+WING_AREA = 28.4      # [W]
 
-FRL = 1.30            # [A] fuselage reference line height above ground
+# static attitude: the 3-view's ground line runs 4.1 deg nose-up through both
+# tyres (long nose leg); photos on deck show the same nose-high stance.     r2
+PITCH = 4.0           # [3V,P] deg nose-up, rotation about the main-wheel axle
 
 # ---- fuselage stations: (x, half_width, z_top, z_bottom, z_maxwidth, n) --
-# z values are relative to FRL; n = superellipse exponent.            [A]
+# z relative to FRL; n = superellipse exponent.  Profile from the 3-view side
+# view; widths from the plan view and the front-view radome diameter.     r2
 FUS = [
-    (0.30, 0.016, -0.014, -0.046, -0.030, 2.0),
-    (0.45, 0.085,  0.045, -0.115, -0.035, 2.0),
-    (0.70, 0.165,  0.115, -0.195, -0.040, 2.0),
-    (1.10, 0.255,  0.195, -0.290, -0.045, 2.0),
-    (1.50, 0.320,  0.255, -0.350, -0.050, 2.05),
-    (1.85, 0.362,  0.300, -0.400, -0.052, 2.1),
-    (2.40, 0.410,  0.355, -0.462, -0.060, 2.2),
-    (3.00, 0.450,  0.405, -0.520, -0.070, 2.25),
-    (3.60, 0.482,  0.430, -0.560, -0.080, 2.3),
-    (4.20, 0.520,  0.445, -0.590, -0.095, 2.35),
-    (5.00, 0.565,  0.455, -0.618, -0.100, 2.4),
-    (6.00, 0.598,  0.460, -0.630, -0.100, 2.4),
-    (7.20, 0.600,  0.458, -0.622, -0.100, 2.4),
-    (8.50, 0.582,  0.442, -0.598, -0.100, 2.35),
-    (9.80, 0.552,  0.420, -0.560, -0.100, 2.3),
-    (11.00, 0.512, 0.398, -0.518, -0.090, 2.25),
-    (12.20, 0.470, 0.378, -0.470, -0.070, 2.2),
-    (13.20, 0.432, 0.352, -0.430, -0.050, 2.1),
-    (13.90, 0.402, 0.330, -0.402, -0.040, 2.05),
+    (0.000, 0.012, -0.205, -0.235, -0.220, 2.0),   # radome tip (no nose boom) [P]
+    (0.040, 0.090, -0.130, -0.305, -0.220, 2.0),
+    (0.120, 0.165, -0.055, -0.385, -0.220, 2.0),
+    (0.250, 0.245, 0.025, -0.465, -0.220, 2.0),
+    (0.420, 0.310, 0.090, -0.530, -0.215, 2.0),
+    (0.600, 0.352, 0.140, -0.575, -0.210, 2.05),
+    (0.720, 0.372, 0.165, -0.595, -0.205, 2.1),    # radome / fuselage seam [3V,P]
+    (1.000, 0.400, 0.225, -0.615, -0.195, 2.15),
+    (1.300, 0.430, 0.300, -0.630, -0.180, 2.2),
+    (1.850, 0.462, 0.440, -0.645, -0.150, 2.3),    # windscreen base [3V,P]
+    (2.450, 0.488, 0.520, -0.650, -0.120, 2.4),
+    (3.300, 0.500, 0.555, -0.655, -0.100, 2.5),    # intake lip station [3V,P]
+    (4.000, 0.510, 0.580, -0.660, -0.100, 2.5),    # canopy end [3V]
+    (5.100, 0.530, 0.700, -0.675, -0.100, 2.5),
+    (6.850, 0.550, 0.760, -0.600, -0.100, 2.45),
+    (8.600, 0.550, 0.780, -0.530, -0.080, 2.4),
+    (10.40, 0.520, 0.760, -0.470, -0.050, 2.3),
+    (12.10, 0.470, 0.700, -0.400, 0.020, 2.2),
+    (13.00, 0.432, 0.640, -0.300, 0.110, 2.1),
+    (13.35, 0.415, 0.585, -0.245, 0.170, 2.05),    # jet-pipe exit [3V]
 ]
-# lookdev against the known silhouette: the first pass read as too slender
-# ("pencil" profile); deepen the section toward mid-fuselage.            [A]
-DEPTH_K = [(0.30, 1.0), (1.85, 1.06), (3.0, 1.13), (5.0, 1.18), (8.5, 1.16), (11.0, 1.10), (13.9, 1.0)]
+RADOME_END = 0.72     # [3V,P] black radome is short and blunt (was 1.55 m, grey) r2
+FUS_END = 13.35       # [3V] tail pipe exit plane (fin tip overhangs it ~1 m)  r2
+# dorsal spine: fairs the canopy back into the fuselage top (x, extra, half w) r2
+SPINE = [(3.990, 0.0, 0.40), (4.035, 0.265, 0.40), (4.50, 0.215, 0.37), (5.10, 0.165, 0.34),
+         (6.00, 0.090, 0.31), (6.85, 0.035, 0.29), (7.60, 0.0, 0.27)]
 
-
-def _depth_k(x):
-    for (x0, k0), (x1, k1) in zip(DEPTH_K, DEPTH_K[1:]):
-        if x0 <= x <= x1:
-            return k0 + (k1 - k0) * (x - x0) / (x1 - x0)
-    return 1.0
-
-
-FUS = [(x, w, zw + (zt - zw) * _depth_k(x), zw - (zw - zb) * _depth_k(x), zw, n)
-       for (x, w, zt, zb, zw, n) in FUS]
-RADOME_END = 1.85     # [A] radome / fuselage seam
-FUS_END = 13.90       # [A] tail pipe exit plane
-# dorsal spine behind the canopy: (x, extra height, half width)          [A]
-SPINE = [(5.20, 0.0, 0.40), (5.245, 0.32, 0.40), (5.60, 0.31, 0.34), (6.2, 0.27, 0.30), (7.5, 0.19, 0.28),
-         (9.0, 0.13, 0.25), (10.5, 0.09, 0.22), (12.0, 0.06, 0.20), (13.2, 0.03, 0.18),
-         (13.9, 0.0, 0.16)]
-
-# ---- cockpit and canopy -------------------------------------------------
-SILL_Z = 0.32         # [A] canopy sill above FRL
-CK_X0, CK_X1 = 3.12, 5.24   # [A] cockpit opening (open-top cut)
-CK_TUB_X1 = 4.92      # [A] aft cockpit bulkhead
-CANOPY_GLASS_X1 = 4.95  # [A] glass ends; opaque canopy aft fairing to CK_X1
-WS_X0 = 3.06          # [A] windscreen base front
-# canopy outer height above the sill at x                               [A]
-CANOPY = [(3.122, 0.15), (3.25, 0.30), (3.50, 0.46), (3.75, 0.56), (4.10, 0.61),
-          (4.50, 0.615), (4.85, 0.60), (5.10, 0.57), (5.24, 0.555)]
-WS_BOW_X = 3.56       # [A] windscreen / canopy arch
+# ---- cockpit and canopy (whole cockpit moved 1.21 m forward)              r2
+CK_DX = -1.21         # [3V] shift of the cockpit vs revision 1 (windscreen 3.06 -> 1.85)
+SILL_Z = 0.36         # [3V,A] canopy sill above FRL
+WS_X0 = 1.85          # [3V,P] windscreen base front
+CK_X0, CK_X1 = 1.91, 4.03   # [3V] cockpit opening (open-top cut)
+CK_TUB_X0, CK_TUB_X1 = 1.99, 3.71   # [A] tub front / aft bulkhead
+CANOPY_GLASS_X1 = 3.74  # [A] glass ends; opaque canopy aft fairing to CK_X1
+# canopy outer height above the sill at x (top at FRL+0.93, [3V])         r2
+CANOPY = [(1.912, 0.105), (2.04, 0.23), (2.29, 0.37), (2.54, 0.455), (2.89, 0.495),
+          (3.29, 0.505), (3.64, 0.500), (3.89, 0.49), (4.03, 0.485)]
+WS_BOW_X = 2.35       # [P] windscreen / canopy arch
 CANOPY_GLASS_T = 0.008  # [A] stretched acrylic
 
-# ---- intakes (D-type, side) ---------------------------------------------
-INT_X0 = 4.30         # [A] lip station
-INT_X1 = 7.40         # [A] fairing blends into fuselage
-INT_Z0, INT_Z1 = -0.36, 0.20   # [A] bottom/top of the intake lip (FRL)
-INT_DEPTH = 0.36      # [A] how far the lip stands off the fuselage side
+# ---- intakes (D-type, side) ---------------------------------------------  r2
+INT_X0 = 3.32         # [3V,P] lip station, under the rear canopy (was 4.0)
+INT_X1 = 7.60         # [3V] trunk fairing blends into the fuselage over the wing root
+INT_Z0, INT_Z1 = -0.50, 0.345   # [3V,P] lip bottom/top (FRL): 0.85 m tall (was 0.56)
+INT_DEPTH = 0.26      # [3V,A] lip stand-off (plan view 0.18, front view 0.45: compromise)
 SPLITTER_GAP = 0.05   # [A] boundary-layer gap
-SPLITTER_LEN = 0.34   # [D,A] "short splitter plates forward"
+SPLITTER_LEN = 0.16   # [P] plate runs only a little ahead of the lip
+DUCT_X1 = 4.75        # [A] visible depth of the duct (blind end)
 
-# ---- wing -----------------------------------------------------------------
-WING_Z = -0.14        # [A] mid wing (FRL)
-W_ROOT_LE = 5.40      # [A] LE at the centreline
-W_ROOT_C = 4.40       # [A] centreline chord   (area check -> 28.5 m2)
-W_TIP_C = 1.54        # [A]
+# ---- wing -----------------------------------------------------------------  r2
+WING_Z = -0.10        # [3V] root chord plane (FRL): mid-low wing
+W_ROOT_LE = 5.15      # [3V] LE at the centreline (plan view: 5.88 at the fuselage side)
+W_ROOT_C = 4.07       # [3V,W] centreline chord (trapezoid area 28.4 m2)
+W_TIP_C = 1.85        # [3V] streamwise tip chord (was 1.54)
 W_SEMI = SPAN / 2
-W_FOLD_Y = 3.90       # [D] fold halfway along the dogtooth; folded span 7.8 m
-W_DT_Y = 3.00         # [A] dogtooth start
-W_DT_EXT = 0.13       # [A] dogtooth chord extension
+W_LE_SWEEP = 45.0     # [W,3V] leading-edge sweep (3-view 43.8 deg; was 49 deg)
+W_TIP_LE = W_ROOT_LE + W_SEMI * math.tan(math.radians(W_LE_SWEEP))
+W_FOLD_Y = 3.90       # [W] fold; folded span 7.8 m
+W_DT_Y = 3.10         # [3V] dogtooth (3-view notch at 3.16 m)
+W_DT_EXT = 0.12       # [A] dogtooth chord extension
 W_TC_ROOT, W_TC_TIP = 0.060, 0.050  # [A]
-W_DIHEDRAL = 0.0      # [A] wing looks flat in front views; not confirmed
+W_DIHEDRAL = -3.0     # [3V,P] anhedral (front view 3.4 deg; photos droop)   r2
 SLAT_F = 0.13         # [A] LE droop flap chord fraction
-FLAP_F = 0.715        # [D,A] double-slotted flap hinge fraction
+FLAP_F = 0.715        # [A] double-slotted flap hinge fraction
 FLAP_Y = (0.62, 2.55) # [A]
-AIL_Y = (2.60, 3.86)  # [A]
+AIL_Y = (2.62, 3.86)  # [A]
 W_GAP = 0.008         # [A] control-surface gap
 
-# ---- fin and tailplane ----------------------------------------------------
-FIN_ROOT_Z = 0.36     # [A] (FRL) fin root on the spine
-FIN_TIP_Z = HEIGHT - FRL - 0.06   # tip fairing adds the last 6 cm
-FIN_ROOT_LE, FIN_ROOT_C = 10.35, 3.15   # [A]
-FIN_TIP_LE, FIN_TIP_C = 13.12, 1.08     # [A]
-FIN_FILLET = [(0.20, 9.10), (0.46, 10.05)]   # [A] dorsal fillet LE (z, x)
+# ---- fin and tailplane ----------------------------------------------------  r2
+FIN_ROOT_Z = 0.78     # [3V] fuselage top line under the fin (FRL)
+FIN_ROOT_LE = 10.00   # [3V] main LE at FIN_ROOT_Z (fillet runs further forward)
+FIN_ROOT_TE = 13.30   # [3V] TE meets the fuselage just ahead of the jet pipe
+FIN_TIP_Z = FIN_ROOT_Z + 1.95   # [3V] 1.95 m above the fuselage top
+FIN_TIP_C = 0.96      # [3V,P] (tip LE 13.35, tip TE 14.31)
+FIN_TIP_LE = LENGTH - FIN_TIP_C
+FIN_FILLET = [(0.55, 8.40), (0.70, 9.20), (0.80, 9.75), (0.92, 10.20)]   # [3V,A] (z, x)
 FIN_TC = 0.055        # [A]
 RUDDER_F = 0.70       # [A]
-TP_Z = 1.10           # [D,A] tailplane mid-mounted on the fin (FRL)
-TP_ROOT_LE, TP_ROOT_C = 11.32, 1.78     # [A]
-TP_SEMI = 2.05        # [A]
-TP_TIP_C = 0.70       # [A]
-TP_LE_SWEEP = 45.0    # [A]
+TP_Z = FIN_ROOT_Z + 0.45   # [3V,P] tailplane ~23 % up the fin (3-view 26 %, photos 16-20 %; was 35 %)
+TP_ROOT_LE, TP_ROOT_C = 11.30, 1.45     # [3V]
+TP_SEMI = 1.92        # [3V] tailplane span 3.84 m
+TP_TIP_C = 0.95       # [3V] (tip TE ~14.2, almost the rearmost point)
+TP_LE_SWEEP = 45.0    # [3V]
 TP_TC = 0.050         # [A]
-ELEV_F = 0.74         # [D] all-moving tailplane that still has elevators
+ELEV_F = 0.74         # [A]
 
 # ---- engine exhaust -------------------------------------------------------
-NOZZLE_R = 0.315      # [A] Atar 8K-50 convergent nozzle exit radius
-NOZZLE_Z = -0.04      # [A]
+NOZZLE_R = 0.330      # [3V] Atar 8K-50 convergent nozzle exit radius        r2
+NOZZLE_Z = 0.170      # [3V] (FRL)
 
 # ---- landing gear (parked, oleos at static compression) -------------------
-MAIN_X = 8.65         # [A]
-MAIN_Y = 1.72         # [A] half track (track 3.44 m)
-MAIN_R, MAIN_W = 0.325, 0.19   # [A] main tyre radius/width
-NOSE_X = 3.05         # [A]
-NOSE_R, NOSE_W = 0.235, 0.15   # [A] single nose wheel (not confirmed)
+MAIN_X = 8.35         # [P,A] main axle (photo 7.6-8.1, 3-view 8.85)
+MAIN_Y = 1.75         # [3V] half track (track 3.50 m)
+MAIN_R, MAIN_W = 0.330, 0.19   # [A] main tyre radius/width
+NOSE_X = 2.85         # [P] nose axle
+NOSE_R, NOSE_W = 0.205, 0.125  # [P,A] TWIN nose wheels on a trailing link     r2
+NOSE_TRACK = 0.30     # [P,A] nose wheel centre-to-centre
 
-# ---- small items ----------------------------------------------------------
-PITOT_X1 = 0.32
-PROBE = (2.05, 2.95)  # [D,A] retracted in-flight refuelling probe fairing
-HOOK_X = (11.0, 13.35)  # [A] stowed tail hook
+# ---- small items ----------------------------------------------------------  r2
+PROBE = (1.34, 1.86)  # [P] retracted refuelling probe hump ahead of the windscreen
+HOOK_X = (10.70, 12.95)  # [A] stowed tail hook
 PYLON_Y = 2.05        # [A] inner wing pylons
-GUN_X = 5.05          # [A] 2 x DEFA 552 muzzles under the intakes
+GUN_X = 3.95          # [P,A] 2 x DEFA 552 troughs below / behind the intakes
+
+# ---- derived: level-frame heights and the world transform ------------------
+# FRL is chosen so that the fin tip reaches HEIGHT after the nose-up pitch.
+_A = math.radians(PITCH)
+_TIP_X = FIN_TIP_LE + 0.5 * FIN_TIP_C
+_TIP_TOP = FIN_TIP_Z + 0.055      # tip fairing radius above the fin tip
+FRL = (HEIGHT - MAIN_R + (_TIP_X - MAIN_X) * math.sin(_A)) / math.cos(_A) + MAIN_R - _TIP_TOP
+
+
+def to_world(x, y, z):
+    """level body frame -> world (nose-up PITCH about the main axle)."""
+    ca, sa = math.cos(_A), math.sin(_A)
+    dx, dz = x - MAIN_X, z - MAIN_R
+    return (MAIN_X + dx * ca + dz * sa, y, MAIN_R - dx * sa + dz * ca)
+
+
+def to_body(x, y, z):
+    ca, sa = math.cos(_A), math.sin(_A)
+    dx, dz = x - MAIN_X, z - MAIN_R
+    return (MAIN_X + dx * ca - dz * sa, y, MAIN_R + dx * sa + dz * ca)
+
+
+def dir_world(v):
+    ca, sa = math.cos(_A), math.sin(_A)
+    return (v[0] * ca + v[2] * sa, v[1], -v[0] * sa + v[2] * ca)
+
+
+# body-frame axle heights so that every tyre touches z=0 after the pitch
+MAIN_ZC = MAIN_R
+
+
+def _nose_axle():
+    # find body z such that world z of the axle = NOSE_R with body x = NOSE_X
+    ca, sa = math.cos(_A), math.sin(_A)
+    return MAIN_R + (NOSE_R - MAIN_R + (NOSE_X - MAIN_X) * sa) / ca
+
+
+NOSE_ZC = _nose_axle()

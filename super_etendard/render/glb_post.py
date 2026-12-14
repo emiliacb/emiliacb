@@ -140,7 +140,7 @@ def main():
     for m in sorted(per_mat):
         print(f"  {m:18s} {len(per_mat[m]):3d} parts")
     print(f"contact: lowest z = {zmin * 1000:.3f} mm on {who} (set top z = 0)")
-    if abs(zmin) > 0.0005:
+    if abs(zmin) > 0.0005 and "--no-contact" not in sys.argv:
         raise SystemExit("contact check FAILED: tyres not on the floor within 0.5 mm")
     write_glb(dst, g, binb)
     json.dump({n["name"]: mats[g["meshes"][n["mesh"]]["primitives"][0]["material"]]

@@ -7,7 +7,7 @@ slotted wing (droop LE, box, double-slotted flap, aileron, fold joint,
 dogtooth), cruciform tail with acorn fairing and rudder/elevators, open jet
 pipe, parked undercarriage, tail hook, antennas and lights.
 
-Usage: gen_super_etendard.py [--out FILE]
+Usage: gen_super_etendard.py [--out FILE] [--level]
 """
 import math
 import sys
@@ -20,6 +20,9 @@ from materials import sculta as M
 OUT = "super_etendard.sculta"
 if "--out" in sys.argv:
     OUT = sys.argv[sys.argv.index("--out") + 1]
+if "--level" in sys.argv:   # reference-matching variant: body frame, no static pitch
+    P.PITCH = 0.0
+    P._A = 0.0
 
 L = []          # emitted lines
 PARTS = []      # (name, material(s)) for the README / audit
@@ -50,8 +53,14 @@ def ccw(poly):
     return poly if a > 0 else poly[::-1]
 
 
+def pose():
+    """level body frame -> static attitude: nose-up PITCH about the main axle."""
+    return (f"move({f(-P.MAIN_X)}, 0, {f(-P.MAIN_R)}) | rot(0, {f(P.PITCH)}, 0)"
+            f" | move({f(P.MAIN_X)}, 0, {f(P.MAIN_R)})")
+
+
 def part(name, expr, mats):
-    emit(f"{name} = {expr}")
+    emit(f"{name} = {expr}\n  | {pose()}")
     PARTS.append((name, mats))
 
 
@@ -92,6 +101,10 @@ SS = pchip(SX, [s[2] for s in P.SPINE])
 CX = [c[0] for c in P.CANOPY]
 CH = pchip(CX, [c[1] for c in P.CANOPY])
 Z0 = P.FRL
+GUN_Z, GUN_Y = 0.52, 0.38                     # gun trough axis below FRL / off centre [A]
+NGB_X0, NGB_X1 = P.NOSE_X - 0.62, P.NOSE_X + 0.30   # nose-gear bay [A]
+NGB_W, NGB_TOP = 0.38, -0.38                  # bay width, ceiling (FRL)  [A]
+DX = P.CK_DX                                  # cockpit furniture shift vs revision 1
 
 
 def spine(x):
@@ -167,10 +180,20 @@ def hdr():
 
 
 # ------------------------------------------------------------------ fuselage
+def intake_fade(t):
+    """intake stand-off along the trunk: the duct fairing keeps most of its width
+    back to the wing root (plan view of the 3-view), then blends into the side."""
+    t = min(max(t, 0.0), 1.0)
+    if t < 0.55:
+        return 1.0 - 0.40 * t
+    u = (t - 0.55) / 0.45
+    return (1.0 - 0.40 * 0.55) * (1 - u * u * (3 - 2 * u))
+
+
 def fuselage():
     keys = FX + SX
     nose = [(x, fus_section(x)) for x in
-            sorted(set(stations(0.30, 0.70, 0.04) + stations(0.70, P.RADOME_END, 0.09)))]
+            sorted(set(stations(0.0, 0.25, 0.02) + stations(0.25, P.RADOME_END, 0.05)))]
     part("radome", f"{xloft(nose)}\n  | {M('se_radome')}", ["se_radome"])
 
     body = [(x, fus_section(x)) for x in stations(P.RADOME_END + 0.0015, P.FUS_END, 0.11, keys)]
@@ -185,7 +208,7 @@ def fuselage():
         zc = (z0 + z1) / 2 + Z0
         B = (z1 - z0) / 2 - shrink
         ymid = fus_halfwidth(x, zc)
-        d = (P.INT_DEPTH + P.SPLITTER_GAP) * (1 - t) ** 1.6 - 0.04
+        d = (P.INT_DEPTH + P.SPLITTER_GAP) * intake_fade(t) - 0.04
         y_out = ymid + d - shrink
         if inner_gap is None:
             y_in = min(fus_halfwidth(x, z0 + Z0), fus_halfwidth(x, z1 + Z0)) - 0.05
@@ -208,7 +231,7 @@ def fuselage():
         emit(f"_intake_{tag} = {xloft(secs)}")
         # duct: opening between the splitter plane and the lip, turning inboard
         dsecs = []
-        xd1 = 5.70     # blind end ahead of the wing-root box
+        xd1 = P.DUCT_X1     # blind end ahead of the wing-root box
         for x in stations(P.INT_X0 - 0.10, xd1, 0.10):
             xe = max(x, P.INT_X0)
             s = intake_sec(xe, side, P.SPLITTER_GAP + 0.003, 0.022)
@@ -238,15 +261,15 @@ def fuselage():
     sill = Z0 + P.SILL_Z
     emit(f"_ck_open = box({f(P.CK_X1 - P.CK_X0)}, 1.4, 1.0, at=({f((P.CK_X0 + P.CK_X1) / 2)}, 0, {f(sill + 0.5)})) | {M('se_cockpit_grey')}")
     tz0 = Z0 - 0.30
-    emit(f"_ck_tub = box({f(P.CK_TUB_X1 - 3.20)}, 0.68, {f(sill + 0.1 - tz0)}, at=({f((P.CK_TUB_X1 + 3.20) / 2)}, 0, {f((sill + 0.1 + tz0) / 2)})) | {M('se_cockpit_grey')}")
+    emit(f"_ck_tub = box({f(P.CK_TUB_X1 - P.CK_TUB_X0)}, 0.68, {f(sill + 0.1 - tz0)}, at=({f((P.CK_TUB_X1 + P.CK_TUB_X0) / 2)}, 0, {f((sill + 0.1 + tz0) / 2)})) | {M('se_cockpit_grey')}")
     # ---- jet pipe bore ---------------------------------------------------------
     nz = Z0 + P.NOZZLE_Z
     emit(f"_bore = cyl({f(P.NOZZLE_R + 0.004)}, 1.2, segs=96, axis=x, at=({f(P.FUS_END - 0.45)}, 0, {f(nz)})) | {M('se_soot')}")
     # ---- gun troughs (2 x DEFA 552 under the intakes) ---------------------------
-    gz = Z0 - 0.47
-    emit(f"_guns = cyl(0.042, 0.9, segs=24, axis=x, at=[({f(P.GUN_X - 0.25)}, 0.40, {f(gz)}), ({f(P.GUN_X - 0.25)}, -0.40, {f(gz)})]) | {M('se_soot')}")
+    gz = Z0 - GUN_Z
+    emit(f"_guns = cyl(0.042, 0.9, segs=24, axis=x, at=[({f(P.GUN_X - 0.25)}, {f(GUN_Y)}, {f(gz)}), ({f(P.GUN_X - 0.25)}, {f(-GUN_Y)}, {f(gz)})]) | {M('se_soot')}")
     # ---- nose-gear bay -----------------------------------------------------------
-    emit(f"_ngbay = box(0.80, 0.26, 0.30, at=({f(P.NOSE_X + 0.20)}, 0, {f(Z0 - 0.52 + 0.02)})) | {M('se_paint_white')}")
+    emit(f"_ngbay = box({f(NGB_X1 - NGB_X0)}, {f(NGB_W)}, 0.40, at=({f((NGB_X0 + NGB_X1) / 2)}, 0, {f(Z0 + NGB_TOP - 0.20)})) | {M('se_paint_white')}")
 
     expr = (f"_body | add(_intake_R) | add(_intake_L) | add(_split_R) | add(_split_L)\n"
             f"  | {M('se_paint_grey')}\n"
@@ -315,29 +338,30 @@ def canopy():
 
     # ---- cockpit contents ----------------------------------------------------
     fz = Z0 - 0.30   # tub floor
-    part("ck_panel", f"box(0.05, 0.56, 0.296, at=(3.36, 0, {f(Z0 + 0.149)})) | {M('se_panel_black')}",
+    part("ck_panel", f"box(0.05, 0.56, 0.296, at=({f(3.36 + DX)}, 0, {f(Z0 + 0.149)})) | {M('se_panel_black')}",
          ["se_panel_black"])
     # instrument dials: bezels on the aft face of the panel, glass faces
     dials = [(-0.18, 0.22), (-0.06, 0.22), (0.06, 0.22), (0.18, 0.22), (-0.12, 0.10), (0.0, 0.10), (0.12, 0.10),
              (-0.21, 0.06), (0.21, 0.06)]
-    xb = 3.385
+    xb = 3.385 + DX
     # instanced (inst copies take the prototype's material - modeling-with-sculta)
-    emit(f"_bezel = cyl(0.042, 0.02, segs=32, axis=x, at=({f(xb + 0.009)}, 0, {f(Z0)})) | {M('se_cockpit_grey')}")
-    emit(f"_dial = cyl(0.034, 0.004, segs=32, axis=x, at=({f(xb + 0.0205)}, 0, {f(Z0)})) | {M('se_lens_clear')}")
+    emit(f"_bezel = cyl(0.042, 0.02, segs=32, axis=x, at=({f(xb + 0.009)}, 0, {f(Z0)})) | {M('se_cockpit_grey')} | {pose()}")
+    emit(f"_dial = cyl(0.034, 0.004, segs=32, axis=x, at=({f(xb + 0.0205)}, 0, {f(Z0)})) | {M('se_lens_clear')} | {pose()}")
+    offs = [P.dir_world((0, dy, dz)) for dy, dz in dials]
     for proto, nm, mt in (("_bezel", "ck_dial_bezels", "se_cockpit_grey"), ("_dial", "ck_dial_faces", "se_lens_clear")):
-        emit(f"{nm} = inst({proto}, at=[{', '.join(f'(0, {f(dy)}, {f(dz)})' for dy, dz in dials)}])")
+        emit(f"{nm} = inst({proto}, at=[{', '.join(f'({f(a)}, {f(b)}, {f(c)})' for a, b, c in offs)}])")
         # Sculta names instance nodes <proto>_<i>; record those for the GLB gate
         PARTS.extend((f"{proto[1:]}_{i}", [mt]) for i in range(len(dials)))
-    part("ck_coaming", f"box(0.20, 0.58, 0.05, at=(3.33, 0, {f(Z0 + 0.325)}))"
+    part("ck_coaming", f"box(0.20, 0.58, 0.05, at=({f(3.33 + DX)}, 0, {f(Z0 + 0.325)}))"
          f" | bevel(all, 0.012) | {M('se_panel_black')}", ["se_panel_black"])
-    part("ck_hud", f"box(0.006, 0.13, 0.11, at=(3.30, 0, {f(Z0 + 0.41)}), rot=(0, -18, 0)) | {M('se_glass')}",
+    part("ck_hud", f"box(0.006, 0.13, 0.11, at=({f(3.30 + DX)}, 0, {f(Z0 + 0.41)}), rot=(0, -18, 0)) | {M('se_glass')}",
          ["se_glass"])
-    part("ck_hud_base", f"box(0.10, 0.15, 0.05, at=(3.30, 0, {f(Z0 + 0.375)})) | {M('se_panel_black')}",
+    part("ck_hud_base", f"box(0.10, 0.15, 0.05, at=({f(3.30 + DX)}, 0, {f(Z0 + 0.375)})) | {M('se_panel_black')}",
          ["se_panel_black"])
     for tag, sy in (("R", 1), ("L", -1)):
-        part(f"ck_console_{tag}", f"box(1.05, 0.10, 0.30, at=(4.10, {f(sy * 0.285)}, {f(fz + 0.152)})) | bevel(all, 0.008)"
+        part(f"ck_console_{tag}", f"box(1.05, 0.10, 0.30, at=({f(4.10 + DX)}, {f(sy * 0.285)}, {f(fz + 0.152)})) | bevel(all, 0.008)"
              f" | {M('se_panel_black')}", ["se_panel_black"])
-    sx = 4.55
+    sx = 4.55 + DX
     part("seat_frame", f"union([box(0.10, 0.44, 0.92, at=({f(sx + 0.24)}, 0, {f(fz + 0.48)})),"
          f" box(0.42, 0.46, 0.20, at=({f(sx)}, 0, {f(fz + 0.125)})),"
          f" box(0.26, 0.40, 0.22, at=({f(sx + 0.20)}, 0, {f(fz + 0.98)}))])"
@@ -349,7 +373,7 @@ def canopy():
     hx, hz = sx + 0.06, fz + 1.05
     part("seat_handle", f"tube({pts3([(hx + 0.02, -0.10, hz - 0.02), (hx - 0.02, -0.09, hz + 0.05), (hx - 0.03, 0, hz + 0.07), (hx - 0.02, 0.09, hz + 0.05), (hx + 0.02, 0.10, hz - 0.02)])}, r=0.011)"
          f" | {M('se_handle_yellow')}", ["se_handle_yellow"])
-    part("ck_stick", f"union([cyl(0.014, 0.42, at=(3.95, 0, {f(fz + 0.212)})), cyl(0.022, 0.12, at=(3.95, 0, {f(fz + 0.46)}))])"
+    part("ck_stick", f"union([cyl(0.014, 0.42, at=({f(3.95 + DX)}, 0, {f(fz + 0.212)})), cyl(0.022, 0.12, at=({f(3.95 + DX)}, 0, {f(fz + 0.46)}))])"
          f" | {M('se_panel_black')}", ["se_panel_black"])
 
 
@@ -395,7 +419,7 @@ def span_loft(sections, side):
 
 # --------------------------------------------------------------------- wing
 def w_le(y):
-    return P.W_ROOT_LE + y * (10.915 - P.W_ROOT_LE) / P.W_SEMI
+    return P.W_ROOT_LE + y * (P.W_TIP_LE - P.W_ROOT_LE) / P.W_SEMI
 
 
 def w_c(y):
@@ -493,9 +517,9 @@ def wing(side, tag):
 
 # ------------------------------------------------------------------ tail
 def fin():
-    zr = Z0 + 0.30     # root stays above the jet-pipe bore
+    zr = Z0 + P.FIN_FILLET[0][0]    # root buried in the spine, above the jet-pipe bore
     zt = Z0 + P.FIN_TIP_Z
-    le_pts = [(Z0 + 0.05, 8.95), (Z0 + 0.30, 9.32), (Z0 + 0.46, 10.05), (Z0 + 0.64, 10.712)]
+    le_pts = [(Z0 + zz, xx) for zz, xx in P.FIN_FILLET]
     slope = (P.FIN_TIP_LE - P.FIN_ROOT_LE) / (P.FIN_TIP_Z - P.FIN_ROOT_Z)
 
     def le(z):
@@ -508,7 +532,7 @@ def fin():
             return le_pts[0][1]
         return main
 
-    te0 = P.FIN_ROOT_LE + P.FIN_ROOT_C
+    te0 = P.FIN_ROOT_TE
     te1 = P.FIN_TIP_LE + P.FIN_TIP_C
 
     def te(z):
@@ -525,7 +549,7 @@ def fin():
     zr0, zr1 = Z0 + P.TP_Z + 0.14, zt - 0.10
     rf = P.RUDDER_F
     rte = rf - 0.006 / 1.6 - naca_half(rf, P.FIN_TC) - 0.004
-    zs = sorted(set([zr, Z0 + 0.46, Z0 + 0.64, zr0 - 0.006, zr0 - 0.004,
+    zs = sorted(set([zz for zz, _ in le_pts] + [Z0 + P.FIN_ROOT_Z + 0.25, zr0 - 0.006, zr0 - 0.004,
                      zr1 + 0.004, zr1 + 0.006, zt]))
     secs = []
     for z in zs:
@@ -533,7 +557,7 @@ def fin():
         secs.append((z, sec(z, None, fr_to)))
     loft = "loft([" + ", ".join(f"({f(z)}, {pts2(p)})" for z, p in secs) + "])"
     # acorn fairing at the tailplane junction (body of revolution along x)
-    ax0, ax1, ar = 11.02, 13.78, 0.105
+    ax0, ax1, ar = P.TP_ROOT_LE - 0.30, te(Z0 + P.TP_Z) + 0.22, 0.105
     prof = []
     for i in range(21):
         u = i / 20
@@ -591,31 +615,34 @@ def engine():
     part("nozzle", f"revolve({pts2(outer)}, segs=96) | {M('se_nozzle')} | cut(revolve({pts2(bore)}, segs=96))"
          f" | rot(0, 90, 0) | move(0, 0, {f(nz)})", ["se_nozzle"])
     # turbine exhaust cone + flame-holder ring (soot)
-    cone = [(0, 13.05), (0.20, 13.05), (0.20, 13.20), (0.12, 13.50), (0.04, 13.66), (0, 13.68)]
+    e = P.FUS_END - 13.90      # revision-1 cone stations, re-anchored on the pipe exit
+    cone = [(0, 13.05 + e), (0.20, 13.05 + e), (0.20, 13.20 + e), (0.12, 13.50 + e), (0.04, 13.66 + e), (0, 13.68 + e)]
     part("exhaust_cone", f"revolve({pts2(cone)}, segs=64) | rot(0, 90, 0) | move(0, 0, {f(nz)}) | {M('se_soot')}",
          ["se_soot"])
 
 
 # ------------------------------------------------------------------ undercarriage
-def wheel(name, x, y, R, W, hub_mat):
+def wheel(name, x, y, R, W, hub_mat, zc=None):
     """tyre with three tread grooves + hub. Revolved about z then laid on the y axis."""
+    zc = R if zc is None else zc
     ri = R * 0.58
     hw = W / 2
     k = 0.03 * R
-    prof = [(ri, -hw + 0.01), (R - 0.35 * W, -hw), (R - k * 2, -hw + 0.012),
-            (R - 0.002, -hw + 0.035), (R, -hw + 0.05)]
+    q = W / 0.19      # shoulder / groove offsets scale with the tyre width
+    prof = [(ri, -hw + 0.01), (R - 0.35 * W, -hw), (R - k * 2, -hw + 0.012 * q),
+            (R - 0.002, -hw + 0.035 * q), (R, -hw + 0.05 * q)]
     # tread with three circumferential grooves
-    th = hw - 0.05
-    gw = 0.0035
+    th = hw - 0.05 * q
+    gw = 0.0035 * q
     for g in (-th / 2.2, 0.0, th / 2.2):
-        prof += [(R, g - gw - 0.001), (R - 0.006, g - gw), (R - 0.006, g + gw), (R, g + gw + 0.001)]
-    prof += [(R, hw - 0.05), (R - 0.002, hw - 0.035), (R - k * 2, hw - 0.012), (R - 0.35 * W, hw), (ri, hw - 0.01)]
+        prof += [(R, g - gw - 0.001 * q), (R - 0.006, g - gw), (R - 0.006, g + gw), (R, g + gw + 0.001 * q)]
+    prof += [(R, hw - 0.05 * q), (R - 0.002, hw - 0.035 * q), (R - k * 2, hw - 0.012 * q), (R - 0.35 * W, hw), (ri, hw - 0.01)]
     emit(f"_tyre_{name} = revolve({pts2([(0, -hw + 0.01)] + prof + [(0, hw - 0.01)])}, segs=96)"
          f" | {M('se_tyre')} | cut(cyl({f(ri - 0.0005)}, {f(W + 0.1)}, segs=96))")
-    part(f"tyre_{name}", f"_tyre_{name} | rot(90, 0, 0) | move({f(x)}, {f(y)}, {f(R)})", ["se_tyre"])
+    part(f"tyre_{name}", f"_tyre_{name} | rot(90, 0, 0) | move({f(x)}, {f(y)}, {f(zc)})", ["se_tyre"])
     hub = [(0, -hw + 0.005), (ri * 0.35, -hw + 0.005), (ri * 0.55, -hw + 0.03), (ri + 0.001, -hw + 0.02),
            (ri + 0.001, hw - 0.02), (ri * 0.55, hw - 0.03), (ri * 0.35, hw - 0.005), (0, hw - 0.005)]
-    part(f"hub_{name}", f"revolve({pts2(hub)}, segs=64) | rot(90, 0, 0) | move({f(x)}, {f(y)}, {f(R)})"
+    part(f"hub_{name}", f"revolve({pts2(hub)}, segs=64) | rot(90, 0, 0) | move({f(x)}, {f(y)}, {f(zc)})"
          f" | {M(hub_mat)}", [hub_mat])
 
 
@@ -644,32 +671,41 @@ def undercarriage():
              f" | {M(wht)}", [wht])
         # side brace to the fuselage belly
         xb = x + 0.05
-        part(f"mlg_brace_{tag}", f"tube({pts3([(x, yl, ztop - 0.18), (xb, side * 0.36, Z0 - 0.50)])}, r=0.026) | {M(wht)}", [wht])
+        part(f"mlg_brace_{tag}", f"tube({pts3([(x, yl, ztop - 0.18), (xb, side * 0.36, Z0 - 0.45)])}, r=0.026) | {M(wht)}", [wht])
         # leg door (outboard of the strut, clear of the tyre)
         dy = yl + side * 0.085
         poly = [(x - 0.30, zp + 0.12), (x + 0.28, zp + 0.12), (x + 0.26, ztop - 0.02), (x - 0.26, ztop - 0.02)]
         ex = f"extrude2d({pts2(ccw([(px, -pz) for px, pz in poly]) if side > 0 else ccw([(px, pz) for px, pz in poly]))}, {f(abs(dy) - 0.004)}, {f(abs(dy) + 0.004)})"
         part(f"mlg_door_{tag}", f"{ex} | {'rot(-90, 0, 0)' if side > 0 else 'rot(90, 0, 0)'} | {M('se_paint_white')}",
              ["se_paint_white"])
-    # ---- nose gear -------------------------------------------------------------
-    x, R, W = P.NOSE_X, P.NOSE_R, P.NOSE_W
-    wheel("nose", x, 0.0, R, W, wht)
-    zb = Z0 - 0.52 + 0.02 + 0.15 + 0.02   # 2 cm into the bay ceiling
-    zp = R + 0.26
-    xl = x + 0.04
-    part("nlg_strut", f"union([cyl(0.052, {f(zb - zp)}, segs=32, at=({f(xl)}, 0, {f((zb + zp) / 2)})),"
-         f" cyl(0.064, 0.04, segs=32, at=({f(xl)}, 0, {f(zp + 0.02)}))]) | {M(wht)}", [wht])
-    part("nlg_piston", f"cyl(0.038, 0.10, segs=32, at=({f(xl)}, 0, {f(zp - 0.05)})) | {M('se_chrome')}", ["se_chrome"])
-    fy = W / 2 + 0.025
-    part("nlg_fork", f"union([box(0.10, {f(2 * fy + 0.03)}, 0.04, at=({f(xl)}, 0, {f(zp - 0.12)})),"
-         f" box(0.06, 0.022, {f(zp - 0.12 - R + 0.02)}, at=({f(x)}, {f(fy)}, {f((zp - 0.12 + R) / 2 - 0.01)})),"
-         f" box(0.06, 0.022, {f(zp - 0.12 - R + 0.02)}, at=({f(x)}, {f(-fy)}, {f((zp - 0.12 + R) / 2 - 0.01)})),"
-         f" cyl(0.022, {f(2 * fy + 0.03)}, segs=24, axis=y, at=({f(x)}, 0, {f(R)}))]) | bevel(sharp, 0.006) | {M(wht)}", [wht])
+    # ---- nose gear: twin wheels on a trailing link (photos refs/da_DA00018383_Si.jpg,
+    # refs/da_DA00019997_Si.jpg); long leg because the aircraft sits nose-high ---------
+    x, R, W, zc = P.NOSE_X, P.NOSE_R, P.NOSE_W, P.NOSE_ZC
+    hy = P.NOSE_TRACK / 2
+    wheel("nose_R", x, hy, R, W, wht, zc=zc)
+    wheel("nose_L", x, -hy, R, W, wht, zc=zc)
+    ceil = Z0 + NGB_TOP + 0.02      # 2 cm into the bay ceiling
+    xs = x - 0.26                    # leg axis, ahead of the axle
+    zk = zc + 0.11                   # trailing-link pivot (knuckle)
+    zp = zk + 0.34                   # bottom of the outer cylinder
+    part("nlg_strut", f"union([cyl(0.058, {f(ceil - zp)}, segs=32, at=({f(xs)}, 0, {f((ceil + zp) / 2)})),"
+         f" cyl(0.070, 0.05, segs=32, at=({f(xs)}, 0, {f(zp + 0.025)})),"
+         f" cyl(0.042, 0.34, segs=24, axis=y, at=({f(xs)}, 0, {f(zp + 0.16)}))]) | {M(wht)}", [wht])
+    part("nlg_piston", f"cyl(0.042, {f(zp - zk + 0.02)}, segs=32, at=({f(xs)}, 0, {f((zp + zk) / 2)})) | {M('se_chrome')}",
+         ["se_chrome"])
+    # knuckle + trailing arm to the axle, and the axle carrying both wheels
+    ax_in = hy - W / 2 + 0.006
+    part("nlg_link", f"union([box(0.12, 0.10, 0.09, at=({f(xs)}, 0, {f(zk)})),"
+         f" tube({pts3([(xs, 0, zk), (x, 0, zc)])}, r=0.034),"
+         f" cyl(0.030, {f(2 * ax_in + 0.04)}, segs=24, axis=y, at=({f(x)}, 0, {f(zc)}))]) | bevel(sharp, 0.006)"
+         f" | {M(wht)}", [wht])
+    # shock-strut / catapult cross tube from the leg to the arm (behind the leg)
+    part("nlg_shock", f"tube({pts3([(xs + 0.05, 0, zp + 0.06), (x - 0.06, 0, zc + 0.05)])}, r=0.024) | {M(wht)}", [wht])
     # nose-gear doors, hanging open on each side of the bay
-    zd0, zd1 = Z0 - 0.52 - 0.30, Z0 - 0.52 + 0.02
+    zd0, zd1 = Z0 + NGB_TOP - 0.62, Z0 + NGB_TOP - 0.10
     for side in (1, -1):
-        dy = side * 0.145
-        poly = [(x - 0.18, zd0), (x + 0.58, zd0 + 0.06), (x + 0.58, zd1), (x - 0.18, zd1)]
+        dy = side * (NGB_W / 2 + 0.012)
+        poly = [(NGB_X0 + 0.04, zd0 + 0.06), (NGB_X1 - 0.04, zd0), (NGB_X1 - 0.04, zd1), (NGB_X0 + 0.04, zd1)]
         if side > 0:
             ex = f"extrude2d({pts2(ccw([(px, -pz) for px, pz in poly]))}, {f(dy - 0.004)}, {f(dy + 0.004)}) | rot(-90, 0, 0)"
         else:
@@ -679,24 +715,26 @@ def undercarriage():
 
 # ------------------------------------------------------------------ details
 def details(fin_le, fin_te):
-    # pitot
-    part("pitot", f"union([cyl(0.011, 0.30, segs=24, axis=x, at=(0.16, 0, {f(Z0 - 0.030)})),"
-         f" cyl(0.006, 0.05, segs=24, axis=x, at=(0.0, 0, {f(Z0 - 0.030)}))])"
-         f" | {M('se_steel')}", ["se_steel"])
-    # retracted refuelling probe: fairing on the nose top, starboard of centre
+    # radome tip: lightning-protection cap (the Super Etendard has no nose boom) [P]
+    part("radome_tip", f"sphere(0.016, segs=24) | move(0.008, 0, {f(Z0 - 0.22)}) | {M('se_steel')}", ["se_steel"])
+    # chin pitot, ahead of the nose-gear bay [P: refs/da_DA00019997_Si.jpg]
+    zc_ = Z0 + FZB(1.15) + 0.01
+    part("pitot", f"union([tube({pts3([(1.20, 0.10, zc_ + 0.02), (1.17, 0.10, zc_ - 0.10), (1.02, 0.10, zc_ - 0.12)])}, r=0.009),"
+         f" cyl(0.006, 0.05, segs=24, axis=x, at=(0.995, 0.10, {f(zc_ - 0.12)}))]) | {M('se_steel')}", ["se_steel"])
+    # retracted refuelling probe: fairing on the nose top ahead of the windscreen
     x0, x1 = P.PROBE
-    yo = 0.14
-    prof = [(0.045 * math.sin(math.pi * min(i / 16 / 0.25, 1) / 2) ** 0.7 * (1 - max(0, (i / 16 - 0.8) / 0.2) ** 2) ** 0.5 + 0.0005,
+    yo = 0.0
+    prof = [(0.060 * math.sin(math.pi * min(i / 16 / 0.25, 1) / 2) ** 0.7 * (1 - max(0, (i / 16 - 0.8) / 0.2) ** 2) ** 0.5 + 0.0005,
              x0 + (x1 - x0) * i / 16) for i in range(17)]
     zt = min(fus_top_z(x0 + 0.1, yo), fus_top_z(x1, yo)) - 0.012
     part("probe_fairing", f"revolve({pts2([(0, x0)] + prof + [(0, x1)])}, segs=32) | rot(0, 90, 0)"
          f" | move(0, {f(yo)}, {f(zt + 0.005)}) | {M('se_paint_grey')}", ["se_paint_grey"])
-    part("probe_tip", f"cyl(0.016, 0.07, segs=24, axis=x, at=({f(x0 - 0.0)}, {f(yo)}, {f(zt + 0.005)}))"
-         f" | {M('se_steel')}", ["se_steel"])
+    part("probe_tip", f"sphere(0.05, segs=32) | scale(1.15, 1, 0.9) | move({f(x0 + 0.03)}, {f(yo)}, {f(zt + 0.012)})"
+         f" | {M('se_paint_black')}", ["se_paint_black"])
     # gun muzzles inside their troughs
-    gz = Z0 - 0.47
+    gz = Z0 - GUN_Z
     for tag, sy in (("R", 1), ("L", -1)):
-        part(f"gun_muzzle_{tag}", f"pipe(0.022, 0.014, 0.18) | rot(0, 90, 0) | move({f(P.GUN_X - 0.15)}, {f(sy * 0.40)}, {f(gz)})"
+        part(f"gun_muzzle_{tag}", f"pipe(0.022, 0.014, 0.18) | rot(0, 90, 0) | move({f(P.GUN_X - 0.15)}, {f(sy * GUN_Y)}, {f(gz)})"
              f" | {M('se_soot')}", ["se_soot"])
     # stowed tail hook (white with a black point)
     hx0, hx1 = P.HOOK_X
@@ -713,14 +751,14 @@ def details(fin_le, fin_te):
         pz = [(px, zbase + pz_) for px, pz_ in poly]
         pp = ccw([(px, -pzz) for px, pzz in pz])
         return f"extrude2d({pts2(pp)}, {f(ybase - 0.006)}, {f(ybase + 0.006)}) | rot(-90, 0, 0)"
-    x_sp = 7.2
+    x_sp = 6.3
     z_sp = fus_point(x_sp, math.pi / 2)[1] - 0.01
-    x_bl = 10.2
+    x_bl = 9.6
     z_bl = fus_point(x_bl, -math.pi / 2)[1] + 0.01
     part("antenna_top", f"{blade('a', x_sp, 0, z_sp, 0.16, 0.30)} | {M('se_paint_black')}", ["se_paint_black"])
     part("antenna_belly", f"{blade('b', x_bl, 0, z_bl, 0.13, 0.26, up=False)} | {M('se_paint_black')}", ["se_paint_black"])
     # anti-collision beacon on the spine and tail light under the fin fairing
-    xb = 6.4
+    xb = 5.4
     zbk = fus_point(xb, math.pi / 2)[1]
     part("beacon", f"sphere(0.06, segs=24) | scale(1.6, 1, 0.7) | move({f(xb)}, 0, {f(zbk)}) | {M('se_lens_red')}",
          ["se_lens_red"])
