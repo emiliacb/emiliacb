@@ -33,7 +33,7 @@ import sys
 import time
 
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageFilter
 
 from make_hero import CFG, image_axes
 from scene import OUT, ROOT, Scene, f, sph, t3

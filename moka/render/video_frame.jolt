@@ -28,12 +28,12 @@ g_moka_steel_stainless | mat("lk_steel_stainless", from="moka.steel_stainless", 
 g_moka_nickel_plated = valve_body
 g_moka_nickel_plated | mat("lk_nickel_plated", from="moka.nickel_plated", base=(0.66, 0.61, 0.53), metallic=1, rough=0.2, bevel_mm=0.15)
 
-# --- disassembly pose t=5.78472 s (explode.py)
-valve_body | move(0, 0.038576, -0.04) | rot(0, 0, 90) | rot(0, 9.124132, 0) | rot(337.08108, 0, 0) | rot(0, -9.124132, 0) | rot(0, 0, -90) | move(0, -0.038576, 0.04) | move(0, -0.024037, 0.00386)
-valve_pin | move(0, 0.038576, -0.04) | rot(0, 0, 90) | rot(0, 9.124132, 0) | rot(337.08108, 0, 0) | rot(0, -9.124132, 0) | rot(0, 0, -90) | move(0, -0.038576, 0.04) | move(0, -0.027948, 0.004489)
-funnel | move(0, 0, 0.081982)
-gasket | move(0, 0, -0.010733) | move(0, 0, 0.1346)
-filter_plate | move(0, 0, -0.001381) | move(0, 0, 0.1346)
+# --- disassembly pose t=5.79861 s (explode.py)
+valve_body | move(0, 0.038576, -0.04) | rot(0, 0, 90) | rot(0, 9.124132, 0) | rot(339.79516, 0, 0) | rot(0, -9.124132, 0) | rot(0, 0, -90) | move(0, -0.038576, 0.04) | move(0, -0.02423, 0.003892)
+valve_pin | move(0, 0.038576, -0.04) | rot(0, 0, 90) | rot(0, 9.124132, 0) | rot(339.79516, 0, 0) | rot(0, -9.124132, 0) | rot(0, 0, -90) | move(0, -0.038576, 0.04) | move(0, -0.028377, 0.004558)
+funnel | move(0, 0, 0.082)
+gasket | move(0, 0, -0.011259) | move(0, 0, 0.1346)
+filter_plate | move(0, 0, -0.001585) | move(0, 0, 0.1346)
 x_collector = collector__alu_cast_satin + collector__alu_cast_raw + collector__alu_machined
 x_collector | move(0, 0, 0.1346)
 hinge_pin | move(0, 0, 0.1346)
@@ -59,4 +59,4 @@ area_light("bg", size=(0.5, 0.5), ev=1.2, temp=3800, pos=(-0.0948, 0.24894, 0.39
 
 # --- camera (locked off)
 camera(fov=15, pos=(0.76323, -1.32195, 0.43515), target=(0, 0, 0.166))
-render(engine="pt", res=(1280, 720), spp=8, bounces=8, tone="agx", denoise="atrous", bloom=0.02, ev=-4.2, dark_field=true, seed=42, strict=true)
+render(engine="pt", res=(1280, 720), spp=8, bounces=8, tone="agx", denoise="atrous", bloom=0.02, ev=-4.2, dark_field=true, seed=44, strict=true)
