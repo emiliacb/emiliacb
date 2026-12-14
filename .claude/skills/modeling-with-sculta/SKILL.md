@@ -29,7 +29,7 @@ Core rule: **eval output is not proof.** It omits instances and materials. Verif
 | Part turns default grey | `mat("name")` with no args creates a new grey | Always pass full args — generate them from one function (see building-pbr-material-libraries) |
 | Inner faces of a hollow part come out in the outer paint | A trailing `\| mat()` repaints every face, including those the cutter made | `part \| mat(paint) \| cut(_cutter_with_primer_mat)` — **mat before cut** keeps two materials |
 | GLB lacks normal/roughness maps | glTF export carries PBR **factors** only | Do texture-level detail in the renderer |
-| GRAZING_GAP | Coplanar contact | Sink one part 0.001 mm |
+| GRAZING_GAP (`min_dist` < ~0.08 mm) | Near-touching faces: rounding in emitted coordinates, fasteners off the skin's facet grid | Emit coordinates with 6 decimals; snap roll angles to multiples of 360/segs; sink 0.001 mm or open to a deliberate ≥0.2 mm clearance |
 | PART_INTERSECTION | Fittings sunk to hide seams | Fine on solids; on thin skins they poke through (see modeling-hollow-cutaway-kits) |
 | THIN_WALL | Intentional skins | Accept if thickness is deliberate; record why |
 | FLOATING_SHELL (with WT=ok, genus 1) | A cut broke through and left a loose shell | Never accept: fix the cutter profile |
