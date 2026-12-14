@@ -12,3 +12,4 @@ renders/*.log
 # video frames and animatics (rebuild with ./build.sh --video)
 out/video/*/
 out/explode/
+render/video_*.w[0-9]*.jolt
