@@ -73,7 +73,7 @@ A comparison is only valid when the model and the object in the photo **coincide
 1. **Gizmo on both images.** Choose 2–3 anchor points on the object that are easy to find in the photo: a nose tip, a wing root, a wheel axle. At each anchor, compute the object's three body axes in 3D: forward, side, up, each 1 m or another known length.
    - Project the anchors and axes with the solved camera, using the same pinhole model as the renderer (vertical fov, aspect, `shift`).
    - Draw them on the **photo and on the render** in the same colours.
-   - On the render, the gizmo must sit exactly on the model's anchor: that proves the projection matches the renderer. Check it in numbers: render with a depth pass, reproject each anchor through the rendered depth and require ≤ 1 px.
+   - On the render, the gizmo must sit exactly on the model's anchor: that proves the projection matches the renderer. Check it in numbers against the renderer itself: put a small named sphere at each anchor (2–4 px across on screen), render with `--exr`, take each sphere's centroid from its Cryptomatte ID, and require ≤ 1 px between that centroid and your projection. Don't check by reprojecting through the rendered depth with your own pinhole: that tests your code against itself.
    - On the photo, it must sit on the real anchor, and its axes must run along the real object's lines (centreline, a straight edge, a wheel axis).
 2. **Measured angles.** Pick 2 or more straight edges that exist on the object and are visible in the photo: a wing leading edge, a fin leading edge, the fuselage centreline, a door sill.
    - Measure the edge to sub-pixel: sample ~20 intensity profiles across it, take each gradient peak, and fit a line robustly (median or RANSAC). End points clicked by hand are too coarse for 1°.
@@ -82,7 +82,7 @@ A comparison is only valid when the model and the object in the photo **coincide
    - Report, per edge, the photo angle, the model angle and the difference in degrees, printed on the image.
 3. **Gate:**
    - every edge within **1°**;
-   - landmark and anchor residuals within **0.5 % of the object's largest extent on screen** in that photo (the diagonal of its projected bounding box), in px;
+   - landmark and anchor residuals within the tolerance, in px of the photo: **0.5 % of the object's largest extent on screen** (the diagonal of its projected bounding box), or 3 × your marking precision if that is larger. Measure the marking precision: mark every landmark three times on fresh 8× crops, without looking at the earlier marks, and take the standard deviation. If 3 × that precision is more than 1 % of the diagonal, the photo is too small to gate: use it for features and paint only, and say so in `SOURCES.md`;
    - the gizmo visibly on its anchors in both images.
 
    Work one photo at a time: take it through the gate and its crops before starting the next.
@@ -164,7 +164,7 @@ Photos of the exact variant beat drawings: three-views are often redrawn, low-re
 - Every feature in `FEATURES.md` has been compared photo | render from at least two angles, and every row of `DIFFS.md` is closed or listed as remaining.
 - Every view of the sweep has a photo next to it, or the gap is written down.
 - The user has seen the matches and `DIFFS.md`, and their feedback is addressed.
-- At least 3 photos of the exact variant passed the alignment gate (gizmo on its anchors in both images, edges within 1°, residuals within 0.5 % of the on-screen extent), and only gate-passing photos were compared. This qualifies the camera, not the model.
+- At least 3 photos of the exact variant passed the alignment gate (gizmo on its anchors in both images, edges within 1°, residuals within the tolerance of 4a), and only gate-passing photos were compared. This qualifies the camera, not the model.
 - The README shows the matches photo | render, the feature crops, and the remaining differences, listed honestly.
 
 ## Common Mistakes
