@@ -44,7 +44,9 @@ Run from the output directory (relative paths): `(cd out && hullyeah eval game.h
 | `assert self_intersections == 0` fails | Fasteners seated in skins (by design) | `assert within_intersections == 0` |
 | `density=` per material gives 1000 kg/m³ for aluminium | Keyword match is `alum`, not `alu` | Use `mass=` |
 | Engine imports 4 overlapping copies | LODs export as root nodes `*_LODn`, not LOD groups; hierarchy and instancing lost | Split LODs per file or regroup on import; strip instanced screws before |
-| `.tscn` has no mass/CoM | Static body only | Hand the physics numbers over separately |
+| `.tscn` has no mass/CoM; GLB has no physics | Mass/inertia go only to `.usda`, MJCF `.xml`, `.urdf` | Export one of those, or a JSON sidecar |
+| Godot shows hulls as visible meshes | Godot ignores `UCX_`; it wants a `-convcolonly` suffix | Rename on export or use an import script |
+| `voxel_remesh(res=…)` coarser than asked | `res` silently capped at 160 | Don't rely on it for envelopes; build the solid in the generator |
 | Self-intersections at LOD2+ | Decimation | Render-only issue; note it |
 
 ## Report in the README
