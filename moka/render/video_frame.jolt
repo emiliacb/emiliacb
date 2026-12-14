@@ -28,11 +28,11 @@ g_moka_steel_stainless | mat("lk_steel_stainless", from="moka.steel_stainless", 
 g_moka_nickel_plated = valve_body
 g_moka_nickel_plated | mat("lk_nickel_plated", from="moka.nickel_plated", base=(0.66, 0.61, 0.53), metallic=1, rough=0.2, bevel_mm=0.15)
 
-# --- disassembly pose t=9.16667 s (explode.py)
-valve_body | move(0, 0.038576, -0.04) | rot(0, 0, 90) | rot(0, 9.124132, 0) | rot(798.460358, 0, 0) | rot(0, -9.124132, 0) | rot(0, 0, -90) | move(0, -0.038576, 0.04) | move(0, -0.00219, 0.000352)
-valve_pin | move(0, 0.038576, -0.04) | rot(0, 0, 90) | rot(0, 9.124132, 0) | rot(798.460358, 0, 0) | rot(0, -9.124132, 0) | rot(0, 0, -90) | move(0, -0.038576, 0.04) | move(0, -0.00219, 0.000352)
-funnel | move(0, 0, 0.064669)
-gasket | move(0, 0, 0.1346)
+# --- disassembly pose t=9.45833 s (explode.py)
+valve_body | move(0, 0.038576, -0.04) | rot(0, 0, 90) | rot(0, 9.124132, 0) | rot(962.2711, 0, 0) | rot(0, -9.124132, 0) | rot(0, 0, -90) | move(0, -0.038576, 0.04) | move(0, -0.002639, 0.000424)
+valve_pin | move(0, 0.038576, -0.04) | rot(0, 0, 90) | rot(0, 9.124132, 0) | rot(962.2711, 0, 0) | rot(0, -9.124132, 0) | rot(0, 0, -90) | move(0, -0.038576, 0.04) | move(0, -0.002639, 0.000424)
+funnel | move(0, 0, 0.077963)
+gasket | move(0, 0, -0.003476) | move(0, 0, 0.1346)
 filter_plate | move(0, 0, 0.1346)
 x_collector = collector__alu_cast_satin + collector__alu_cast_raw + collector__alu_machined
 x_collector | move(0, 0, 0.1346)

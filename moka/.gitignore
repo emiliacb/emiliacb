@@ -9,3 +9,6 @@ out/*.eval.txt
 render/*_ld*.jolt
 render/*_mq*.jolt
 renders/*.log
+# video frames and animatics (rebuild with ./build.sh --video)
+out/video/*/
+out/explode/
