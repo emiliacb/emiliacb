@@ -17,7 +17,7 @@ Needs `sculta 0.4.6`, `jolteon` (both in `~/.cargo/bin`), `python3` with `numpy`
 | Path | What |
 |---|---|
 | `params.py` | every dimension (mm), each tagged `[S]` source or `[A]` assumed |
-| `materials.py` | the single material library (11 entries) + emitters for Sculta and Jolteon + the gates (`python3 materials.py --check [glb ...]`) |
+| `materials.py` | the single material library (13 entries: 10 product materials, the `section_cut` marker, 2 set materials) + emitters for Sculta and Jolteon + the gates (`python3 materials.py --check [glb ...]`) |
 | `scl.py` | small helpers for emitting Sculta-Pipe (number formatting, octagonal revolve, Catmull-Rom paths) |
 | `gen_moka.py` | pot generator. `--lid DEG` open pose, `--cutaway` section variant |
 | `gen_cup.py` | cup generator. `--coffee` adds espresso + crema |
@@ -63,14 +63,16 @@ nothing was measured from a physical sample.
 
 Check numbers (from `sculta eval`): pot bbox x -58 ... 92.4 (spout to handle tip), z 0 ... 162.5;
 cup 62 mm tall, 63.8 mm rim diameter, coffee about 69 ml at 51 mm.
+Triangles (GLB audit): pot 17.6k (15 nodes), cup 26.4k, cup + coffee + crema 31.8k, cutaway 10.8k; pot GLB 0.5 MB.
 
 ## Materials
 
 One table (`materials.py: LIB`) feeds Sculta (`mat(name, color=, metallic=, roughness=)`, full arguments,
-never a bare name) and Jolteon (`jolt()` overrides, linear `base=`).  Rules enforced by
+never a bare name) and Jolteon (`jolt()` overrides, linear `base=`); the walnut board and the black acrylic slab of the
+shots are library entries too (their grain colours are scaled from the entry).  Rules enforced by
 `materials.py --check`: metallic exactly 0 or 1; metals from measured linear F0 (aluminium
 0.913/0.922/0.925, stainless 0.58, brass 0.91/0.78/0.42), dielectric sRGB albedo 0.03-0.90, glass IOR
-1.52, kwargs must exist in `jolteon spec`, every GLB primitive must carry a library material
+1.52, kwargs must exist in `jolteon spec` (one exception, `spec=`: implemented in jolteon-dsl but missing from the spec text, see `UNLISTED_BUT_IMPLEMENTED`), every GLB primitive must carry a library material
 (the gate caught a stray `default` material from a cutter without one).
 
 Jolteon `mat()` replaces every material of a part, so the two-material boiler and collector are rebuilt

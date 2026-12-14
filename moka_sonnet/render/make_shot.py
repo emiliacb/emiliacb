@@ -85,28 +85,34 @@ def cup_block(glb, alias, at=(0.0, 0.0), yaw=0.0, z=0.0, hidden=()):
 
 
 def board_block(center=(0.04, 0.0), size=(0.90, 0.62)):
-    """Walnut-like serving board: Jolteon box + procedural surface shader (<= 64 shader ops)."""
+    """Walnut-like serving board: Jolteon box + procedural surface shader (<= 64 shader ops).
+    Material entry `walnut_board` comes from the library; the two grain colours are scaled from its base."""
+    base = M.v2lin(M.LIB["walnut_board"]["color"])
+    lo = ",".join(M._n(c * k) for c, k in zip(base, (0.725, 0.714, 0.6875)))
+    hi = ",".join(M._n(c * k) for c, k in zip(base, (1.875, 2.0, 1.875)))
     sh = (
         "px=x(pos);py=y(pos);"
         "n1=noise(rgb(px*2.0,py*40,0.37));"
         "n2=noise(rgb(px*5,py*120,1.7));"
         "r=fract(py*14+2.2*n1+0.5*sin(px*5));"
         "t=min(1,max(0,0.42*abs(r*2-1)+0.34*n1+0.16*n2));"
-        "base=mix(rgb(0.058,0.025,0.011),rgb(0.150,0.070,0.030),t);"
+        f"base=mix(rgb({lo}),rgb({hi}),t);"
         "rough=0.58+0.08*n2"
     )
     c = center
     return [
-        f'board = box({n(size[0])}, {n(size[1])}, {n(BOARD_T)}, z0=0) | move({n(c[0])}, {n(c[1])}, 0)'
-        f' | mat("lk_board", base=(0.08,0.035,0.016), metallic=0, rough=0.6, spec=0.3, bevel_mm=2.2, shader="{sh}") | hero(false)'
+        f'board = box({n(size[0])}, {n(size[1])}, {n(BOARD_T)}, z0=0) | move({n(c[0])}, {n(c[1])}, 0)',
+        M.jolt("board", "walnut_board", shader=sh),
+        "board = board | hero(false)",
     ]
 
 
 def slab_block(center=(0.0, 0.0), size=(0.70, 0.46)):
-    """Black acrylic slab for the dark-field cup shot (set dressing, not part of the asset)."""
+    """Black acrylic slab for the dark-field cup shot (set dressing; material `acrylic_black` from the library)."""
     return [
-        f'board = box({n(size[0])}, {n(size[1])}, {n(BOARD_T)}, z0=0) | move({n(center[0])}, {n(center[1])}, 0)'
-        f' | mat("lk_slab", base=(0.010, 0.010, 0.011), metallic=0, rough=0.16, bevel_mm=1.2) | hero(false)'
+        f'board = box({n(size[0])}, {n(size[1])}, {n(BOARD_T)}, z0=0) | move({n(center[0])}, {n(center[1])}, 0)',
+        M.jolt("board", "acrylic_black"),
+        "board = board | hero(false)",
     ]
 
 
@@ -135,37 +141,37 @@ SHOTS = {
         cup=dict(glb="cup_filled.glb", at=(0.088, -0.098), yaw=-24, hidden=("coffee",)),
         board=True, cam=dict(target=(0.040, -0.02, 0.074), dist=0.62, az=-27, el=10, lens=70),
         env=dict(plan=[(3.0, 10, 16, COOL), (14.0, -10, 16, WHITE), (0.0, 0, 0, None), (8.0, -8, 12, WARM)]),
-        env_rot=0, res=(2048, 1280)),
+        env_rot=0, res=(1920, 1200), spp=896),
     # catalogue shot, pot alone, slightly low, lid closed
     "pot": dict(
         pot=dict(glb="moka.glb", at=(0.0, 0.0), hidden=HID),
         cup=None, board=True, cam=dict(target=(0.015, 0.0, 0.088), dist=0.85, az=-34, el=7, lens=85),
         env=dict(plan=[(3.0, 10, 16, COOL), (14.0, -10, 16, WHITE), (0.0, 0, 0, None), (9.0, -8, 12, WARM)]),
-        env_rot=0, res=(1600, 2000)),
+        env_rot=0, res=(1280, 1600), spp=896),
     # lid open, looking into the collector
     "open": dict(
         pot=dict(glb="moka_open.glb", at=(0.0, 0.0), hidden=HID),
         cup=None, board=True, cam=dict(target=(0.015, 0.0, 0.122), dist=0.50, az=-34, el=44, lens=70),
         env=dict(key=4.0, plan=[(3.0, 10, 16, COOL), (14.0, -10, 16, WHITE), (0.0, 0, 0, None), (8.0, -8, 12, WARM)]),
-        env_rot=0, ev=-0.2, res=(2048, 1280)),
+        env_rot=0, ev=-0.2, res=(1440, 900), spp=896),
     # glass cup with coffee, dark-field on black acrylic, shallow depth of field
     "cup": dict(
         pot=None, cup=dict(glb="cup_filled.glb", at=(0.0, 0.0), yaw=-32, hidden=("coffee",)),
         board="black", dark_field=True, env="cup",
         cam=dict(target=(0.010, 0.0, 0.032), dist=0.34, az=-14, el=12, lens=100, fstop=5.6),
-        env_rot=0, res=(2048, 1280)),
+        env_rot=0, res=(1440, 900), spp=512),
     # hinge / handle / valve detail
     "detail": dict(
         pot=dict(glb="moka.glb", at=(0.0, 0.0), hidden=HID),
         cup=None, board=True, cam=dict(target=(0.050, 0.0, 0.122), dist=0.40, az=48, el=20, lens=100, fstop=6.3),
         crop=True,
         env=dict(plan=[(3.0, 10, 16, COOL), (14.0, -10, 16, WHITE), (0.0, 0, 0, None), (8.0, -12, 10, WARM)]),
-        env_rot=0, res=(2048, 1280)),
+        env_rot=0, res=(1440, 900), spp=896),
     # cutaway (y>0 half removed): funnel, filter plate, gasket, riser, wall thickness
     "cut": dict(
         pot=dict(glb="moka_cut.glb", at=(0.0, 0.0), hidden=()),
         cup=None, board=True, cam=dict(target=(0.010, 0.0, 0.085), dist=0.80, az=172, el=10, lens=85),
-        env_rot=0, res=(2048, 1280)),
+        env_rot=0, res=(1440, 900), spp=640),
 }
 
 

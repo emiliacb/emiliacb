@@ -136,7 +136,11 @@ python3 render/make_hero.py --res 720x480 --spp 32 --no-strict --tag ld
   y en las caras de la perilla/mango de baquelita.
 - El flanco del pico se ve naranja en el hero: es el reflejo de la crema del pocillo (verificado
   renderizando sin el pocillo), físicamente correcto pero puede leerse como cobre.
-- En el plano abierto la cara inferior de la tapa (aluminio en bruto, rugosidad 0.55) queda casi
-  blanca: está de frente a las luces del rig y difunde mucho; se ve más "plato" que fundición.
+- En el plano abierto las paredes interiores del colector y la columna (aluminio en bruto,
+  rugosidad 0.55) quedan muy claras: las ilumina el key de frente y se leen más porcelana que
+  fundición. La cara inferior de la tapa tenía el mismo problema por `rim_r`; con `rim_r` 1.6
+  stops más bajo en ese plano ya se lee como aluminio satinado, aunque todavía clara.
+- La espuma del colector (`crema_upper`) tiene un moteado procedural algo grueso: de cerca
+  recuerda a corcho más que a crema.
 - Sin vapor, sin gotas, sin manchas de café dentro del colector (cafetera nueva).
 - `out/` y `renders/*.log` son intermedios (ver `.gitignore`); nada fue commiteado.

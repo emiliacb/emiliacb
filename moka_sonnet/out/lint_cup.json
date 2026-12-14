@@ -1,1 +1,0 @@
-{"boolean_approximate":false,"clean":true,"contacts":[{"a":"coffee","b":"crema","kind":"FlushContact","min_distance":0.0}],"findings":[],"warnings":["line 10 ('cup'): bevel: width=0.8 clamped to 0.2903 to fit edge geometry"]}

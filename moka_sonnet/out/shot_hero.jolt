@@ -26,4 +26,4 @@ crema = crema | mat("lk_crema", base=(0.214041, 0.078288, 0.019607), metallic=0,
 cup = cup | mat("lk_cup", base=(0.92222, 0.988663, 0.944068), metallic=0, rough=0.015, trans=1, ior=1.52)
 coffee = coffee | hero(false)
 cam = camera(lens=70, pos=(-0.237198, -0.564031, 0.201662), target=(0.04, -0.02, 0.094))
-render(engine="pt", res=(960, 600), spp=64, tone="agx", denoise="atrous", seed=7, ev=0, strict=false)
+render(engine="pt", res=(1920, 1200), spp=896, tone="agx", denoise="atrous", seed=7, ev=0, strict=true)

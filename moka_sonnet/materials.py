@@ -91,6 +91,14 @@ LIB = {
     "coffee_liquid": dielectric(
         "brewed espresso, dark brown, glossy liquid surface",
         (0.085, 0.045, 0.030), 0.04, ior=1.34),
+    # ---- set dressing (shots only; never in a GLB).  The board's grain colours are derived from this
+    #      entry in render/make_shot.py (base x 0.72 .. 1.9), so the colour still lives in one place.
+    "walnut_board": dielectric(
+        "oiled walnut serving board, satin, procedural grain in the shot shader",
+        (0.31344, 0.20591, 0.13328), 0.60, pt=dict(spec=0.3, bevel_mm=2.2)),
+    "acrylic_black": dielectric(
+        "gloss black cast acrylic slab for dark-field shots", (0.09981, 0.09981, 0.10606), 0.16,
+        pt=dict(bevel_mm=1.2)),
     # cutaway marker only (verification renders): flat cut faces, never part of the product
     "section_cut": dielectric(
         "cutaway section face marker (technical-drawing orange), matte", (0.80, 0.33, 0.06), 0.65),
@@ -102,6 +110,9 @@ LIB = {
 # kwargs that jolteon spec lists for mat(...) -- misspellings are silently ignored by Jolteon,
 # so jolt() refuses anything not in the spec.
 _SPEC_KW = None
+# Implemented by jolteon-dsl (crates/jolteon-dsl/src/lib.rs, `f32_kw("spec")`) but missing from `jolteon spec`;
+# verified by a render with and without it.  Everything else must be listed by the spec.
+UNLISTED_BUT_IMPLEMENTED = {"spec"}
 
 
 def spec_kwargs():
@@ -110,7 +121,7 @@ def spec_kwargs():
         out = subprocess.run(["jolteon", "spec"], capture_output=True, text=True).stdout
         m = re.search(r'mat\("preset_or_name",(.*?)\)\n', out, re.S)
         names = set(re.findall(r"([a-z_]+)=", m.group(1)))
-        _SPEC_KW = names | {"from"}
+        _SPEC_KW = names | {"from"} | UNLISTED_BUT_IMPLEMENTED
     return _SPEC_KW
 
 

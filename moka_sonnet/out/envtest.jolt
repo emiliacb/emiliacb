@@ -1,5 +1,0 @@
-ball = sphere(0.1, z0=0.3) | move(-0.12, 0, 0) | mat("chrome", base=(0.9,0.9,0.9), metallic=1, rough=0.02)
-ball2 = sphere(0.1, z0=0.3) | move(0.12, 0, 0) | mat("grey", base=(0.18,0.18,0.18), metallic=0, rough=0.5)
-rig = env("studio.hdr", ev=0, rot=0)
-cam = camera(fov=45, pos=(0,-1.0,0.4), target=(0,0,0.4))
-render(engine="pt", res=(960,480), spp=24, tone="agx", denoise="atrous", strict=false)
