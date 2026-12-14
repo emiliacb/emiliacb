@@ -60,4 +60,4 @@ area_light("bg", size=(0.5, 0.5), ev=1.2, temp=3800, pos=(-0.0948, 0.24894, 0.39
 
 # --- camera (locked off)
 camera(fov=15, pos=(0.76323, -1.32195, 0.43515), target=(0, 0, 0.166))
-render(engine="pt", res=(1440, 810), spp=8, bounces=8, tone="agx", denoise="atrous", bloom=0.02, ev=-4.2, dark_field=true, seed=52, strict=true)
+render(engine="pt", res=(1440, 810), spp=8, bounces=8, tone="agx", denoise="atrous", bloom=0.02, ev=-4.2, dark_field=true, seed=54, strict=true)

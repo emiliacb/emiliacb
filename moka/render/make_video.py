@@ -72,6 +72,8 @@ SET_CTX = {"stone_honed": {"shader": "w=noise(pos*9+noise(pos*29)*1.7); "
 # the key grazes the worktop: its spread cone draws a hard-edged pool that the wide
 # frame shows; a fully feathered edge keeps the same light on the pot
 VIDEO_LIGHT_KW = {"key": {"feather": 1.0}}
+# lights only the video has: (az rel. to the hero camera, el, dist, size, ev, temp, target z)
+VIDEO_LIGHTS = {}
 LIGHT_EV, LIGHT_KW = {}, {}                 # lookdev overrides (--light, --light-kw)
 
 # part AABBs in model mm (from `sculta eval out/moka.sculta`), for framing checks
@@ -136,6 +138,9 @@ def build_scene(t, cam, res, spp, seed, bounces=8):
         kw = dict(VIDEO_LIGHT_KW.get(name, {}), **LIGHT_KW.get(name, {}))
         sc.area(name, light_c, az=REF_AZ + l_az, el=el, dist=dist, size=size, ev=_ev(name, l_ev),
                 temp=temp, **kw)
+    for name, (l_az, el, dist, size, l_ev, temp, tz) in VIDEO_LIGHTS.items():
+        sc.area(name, (0.0, 0.0, tz), az=REF_AZ + l_az, el=el, dist=dist, size=size,
+                ev=_ev(name, l_ev), temp=temp, **LIGHT_KW.get(name, {}))
     cd = c["card"]
     card = (fwd[0] * cd["fwd"], fwd[1] * cd["fwd"], 0.002)
     sc.add(f'area_light("card", size={cd["size"]}, ev={_ev("card", cd["ev"])}, temp={cd["temp"]}, '
@@ -170,8 +175,8 @@ def moka_objects():
     return _OBJ_CACHE["moka"]
 
 
-def run_jolteon(text, png, strict):
-    jolt = os.path.join(HERE, "video_frame.jolt")          # imports resolve from render/
+def run_jolteon(text, png, strict, jolt="video_frame.jolt"):
+    jolt = os.path.join(HERE, jolt)                       # imports resolve from render/
     open(jolt, "w").write(text)
     cmd = ["jolteon", "eval", jolt, "--out", png] + ([] if strict else ["--no-strict"])
     r = subprocess.run(cmd, capture_output=True, text=True)
@@ -371,6 +376,8 @@ def main():
     ap.add_argument("--framing", action="store_true", help="only check the crop windows")
     ap.add_argument("--light", action="append", default=[], help="NAME=EV lookdev override")
     ap.add_argument("--light-kw", action="append", default=[], help="NAME:key=value override")
+    ap.add_argument("--add-light", action="append", default=[],
+                    help="lookdev: NAME=az,el,dist,w,h,ev,temp,target_z (az rel. to hero camera)")
     a = ap.parse_args()
     for kv in a.light:
         k, v = kv.split("=")
@@ -379,6 +386,10 @@ def main():
         k, rest = kv.split(":", 1)
         kk, v = rest.split("=")
         LIGHT_KW.setdefault(k, {})[kk] = float(v)
+    for kv in a.add_light:
+        k, v = kv.split("=")
+        az, el, dist, w, h, ev, temp, tz = (float(x) for x in v.split(","))
+        VIDEO_LIGHTS[k] = (az, el, dist, (w, h), ev, temp, tz)
 
     if a.still is not None:
         w, h = (int(v) for v in a.res.split("x"))
@@ -387,7 +398,7 @@ def main():
         os.makedirs(os.path.dirname(png), exist_ok=True)
         text = build_scene(a.still, shot_at(a.still)["cam"], (w, h), a.spp, a.seed).text()
         t0 = time.time()
-        rc, log = run_jolteon(text, png, strict=False)
+        rc, log = run_jolteon(text, png, strict=False, jolt=f"video_ld_{a.tag or 'still'}.jolt")
         open(png[:-4] + ".log", "w").write(log)
         print(log.splitlines()[0] if log else "", f"({time.time() - t0:.0f} s)")
         print(next((l for l in log.splitlines() if l.startswith("photo:")), ""))
