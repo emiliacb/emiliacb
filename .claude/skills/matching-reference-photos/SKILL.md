@@ -6,7 +6,7 @@ description: Use when the 3D model is a specific real thing (a named aircraft, v
 # Matching Reference Photos
 
 ## Overview
-A replica is only as right as the photos it was checked against. Numbers from a data sheet catch size errors but miss shape: a nose that is too pointed, intakes in the wrong place, a fuselage with the wrong taper. Those only show when the model is **rendered from the same angle as a real photo and compared side by side**. Do this loop before lookdev, and again before finals.
+A replica is only as right as your **understanding of the real shape**. An outline overlay only proves that the camera is placed right. A model can match every outline and still have the wrong intakes, nose or canopy, because those sit inside the silhouette. The work is to **look at the photo and the render side by side, say in words what is different, work out which 3D shape causes it, fix that, and look again**. Do this loop before lookdev, and again before finals.
 
 **REQUIRED:** building-aaa-3d-assets (pipeline), rendering-with-jolteon (cameras), verifying-renders-before-delivery.
 
@@ -48,31 +48,44 @@ For each key photo (at least the side, the top or a three-view, and two 3/4 view
 2. **Solve the camera, don't iterate by hand.** Mark **6 or more landmarks** on the photo, spread in depth: tips, wheel centres, a canopy frame, a corner. Project the same 3D points from the GLB and fit `pos/target` by least squares (Gauss–Newton or Levenberg–Marquardt in numpy). Hold 1–2 landmarks out as a check. Use the same aspect and crop as the photo.
    - Report the fit as RMS residual in px and in % of the object's length.
    - Jolteon's camera has no roll: render wider, then rotate and crop in post to match a tilted photo.
-3. Compare **side by side and as an overlay**. Open the result and crop the differences:
+3. Check the camera with an outline overlay. If the landmarks used to place it line up, the camera is right, and **every remaining difference is a model error**. Fix the model, not the camera: don't move the camera per feature to hide a mismatch. That is all the overlay is for: a matching outline says nothing about what is inside it.
    ```bash
    python3 -c "from PIL import Image; a=Image.open('refs/side.jpg').convert('RGB'); b=Image.open('match/side.png').convert('RGB').resize(a.size); Image.blend(a,b,0.5).save('match/side_overlay.png')"
    ```
-4. Once the landmarks used to place the camera line up, **every remaining difference is a geometry error**. Fix the model, not the camera: don't move the camera per feature to hide a mismatch.
-5. Write each mismatch as a measurement, for example "nose tip 3 % of length ahead of the photo" or "intake lip 40 px lower", then fix it and re-render the same match.
 
-## 4b. Match each feature, not only the outline
-Silhouette overlays miss everything **inside** the outline: intakes, canopy frames, nose shape seen from the front, fairings, wheel wells. For each feature in `FEATURES.md`:
-- crop the feature from **at least two photos at different angles**;
-- render the model with each photo's solved camera, crop the same region at full resolution, and put photo | render side by side;
-- compare the shape, the depth and how light falls inside: an opening reads as a dark cavity with a lip, not as a flat panel.
+## 4b. Understand each difference (the actual work)
+For each matched photo, and for each feature in `FEATURES.md` (from **at least two photos at different angles**), put photo | render side by side. Crop the feature at full resolution from both, from the same solved camera. **Open the crops and look.** Then fill one row of `refs/DIFFS.md` per difference:
+
+| Feature, photo | What the photo shows | What the render shows | 3D cause | Fix | Re-checked |
+|---|---|---|---|---|---|
+
+- **What the photo shows**, in words. Describe the shape, not the outline:
+  - where it starts and ends;
+  - the section: round, D, flat-sided, a scoop;
+  - how far it stands off the body, and how deep the opening goes;
+  - which edges are sharp and which are blended;
+  - where the light falls.
+- **Read the shading as shape:**
+  - a highlight line shows the curvature;
+  - a dark band shows a cavity or an overhang;
+  - a shadow cast on the body shows how far a part stands off;
+  - a panel line shows an edge.
+- **3D cause:** the geometry that would produce what the photo shows. For example: "the intake is a separate duct standing off the fuselage with a splitter gap, its lip is a rounded half-ring, the inside goes dark within 0.3 m". A cause is never "the outline is off".
+- **Fix** the generator, re-render the **same** crops, and look again. A row is closed only when the crops look alike, and you say so in the "Re-checked" column.
+- When a photo is ambiguous, use another angle of the same feature. If no photo settles it, write it down and ask the user.
 
 ## 4c. Show the user before finals
-Send the sweep sheet, the photo matches and the feature crops to the user, list the differences you still see, and **wait for feedback** before final renders. The user sees errors that the numbers hide.
+Send the sweep sheet, the photo matches, the feature crops and `DIFFS.md` to the user, with the differences you still see, and **wait for feedback** before final renders. The user sees errors that the numbers hide.
 
 ## When references disagree
 Photos of the exact variant beat drawings: three-views are often redrawn, low-resolution and inconsistent between their own views. Where they disagree, measure both, choose one and write the choice and the size of the difference in the README.
 
 ## 5. Done when
-- Every feature in `FEATURES.md` passes a side-by-side crop from at least two angles.
+- Every feature in `FEATURES.md` has been compared photo | render from at least two angles, and every row of `DIFFS.md` is closed or listed as remaining.
 - Every view of the sweep has a photo next to it, or the gap is written down.
-- The user has seen the matches and their feedback is addressed.
-- The overlays show no silhouette difference larger than ~2 % of the object's length: measure it as landmark RMS (fit and held-out) and by looking at the outline overlay, per photo.
-- The README shows each match as photo | render | overlay, with the remaining differences listed honestly.
+- The user has seen the matches and `DIFFS.md`, and their feedback is addressed.
+- Camera fit: the landmark RMS, fit and held-out, is under ~2 % of the length. This only qualifies the camera, not the model.
+- The README shows the matches photo | render, the feature crops, and the remaining differences, listed honestly.
 
 ## Common Mistakes
 - Checking only data-sheet numbers (length, span, angles): right size, wrong shape.
@@ -81,6 +94,8 @@ Photos of the exact variant beat drawings: three-views are often redrawn, low-re
 - Matching a sister model or a different version than the one asked for.
 - Invented paint or markings, or a light underside when the photos show it dark.
 - Moving the camera until each part lines up on its own: the overlay then proves nothing.
-- Trusting a matching outline: the intakes, canopy or nose inside it can still be wrong.
+- Comparing only silhouettes or outline overlays: they check the camera, not the shape.
+- Listing a difference as a number ("40 px lower") without saying what the real shape is and what geometry makes it.
+- Fixing a difference and not re-rendering the same crop to look again.
 - A sweep of tiny thumbnails with no photos next to them.
 - Comparing at a different lens: perspective changes proportions as much as a geometry error does.
