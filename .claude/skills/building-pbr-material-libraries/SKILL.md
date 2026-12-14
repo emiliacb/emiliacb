@@ -46,7 +46,7 @@ def part_materials(glb):       # node -> material; raise if a material isn't in 
 3. The render script reads materials only through `part_materials` → `jolt`. No literal `base=` in `.jolt` files.
 4. `jolt()` rejects any kwarg that is in neither `jolteon spec` nor the extra list in rendering-with-jolteon (`spec` is incomplete). Jolteon silently ignores misspellings.
 5. Tinted metals carry a `ref` (photo) field; warn until it's filled.
-6. For a part with two materials, either split its primitives into objects named `<part>__<material>` when emitting, or keep the GLB materials and don't override them in Jolteon.
+6. For a part with two materials, either emit each material region from the generator as its own Sculta part named `<part>__<material>` (simplest; no GLB post-processing), or keep the GLB materials and don't override them in Jolteon. A paint scheme that varies over one surface (two-tone, belly colour) is a shader mask, not a split — see rendering-with-jolteon.
 
 ## Common Mistakes
 - Instanced fasteners exporting material-less (material lives on the `inst()` prototype — see modeling-with-sculta).

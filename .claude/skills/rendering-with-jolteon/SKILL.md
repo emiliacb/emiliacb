@@ -30,7 +30,9 @@ Core rule: **`strict=PASS` checks exposure, clipping, noise and visibility — n
 | No wildcard selection | — | Generate groups from GLB node names: `g_steel = n1 + n2 + ...` |
 | `from=` error / wrong look | Your material has the same name as a GLB material → ambiguous | New name: `mat("steel_lk", from="steel", ...)` |
 | A kwarg has no effect | **Misspelled kwargs are silently ignored** | Check names against `jolteon spec`; diff render with/without |
-| Shader error | 64-instruction limit; no comparisons; no swizzles (`pos.x`) or tuple literals | `x(pos)`, `rgb(r,g,b)`; threshold with `min(1,max(0,(a-b)*k))`; assign `base`, `rough`, `metallic`, `coat` |
+| Shader error | 64-op limit (`MAX_OPS`); **every constant, read and operator counts**; no comparisons; no swizzles (`pos.x`) or tuple literals | `x(pos)`, `rgb(r,g,b)`; threshold with `min(1,max(0,(a-b)*k))`; assign `base`, `rough`, `metallic`, `coat`. Over the limit: drop terms one at a time until it compiles, then split the effect (decals for markings, separate parts for zones) |
+| Decals vanish on a part with `shader=` | The shader runs **after** decals are composited into `base`; `base = rgb(...)` overwrites them | Modulate the incoming value (`base = base * k`, `base = base + ...`), never assign a constant colour on a decaled part |
+| Zoned paint (grey top / white belly, two-tone) | — | `shader=` mask from the normal or position (`min(1,max(0,z(normal)*k))`) blended into the incoming `base`; check the boundary in a close-up |
 | Procedural stone/wood looks like contour lines | Thresholded raw `noise()` | Domain-warp (`noise(pos*k + noise(pos*k2)*w)`) and modulate width with a second noise; check a close-up |
 | Metal looks violet/magenta | Thin-film `irid` on metal | Remove `irid` unless the part is genuinely heat-tinted and you've seen it render. It's **not** a "missing material" |
 | Colours too light/saturated | `base=` is **linear**; Sculta `color=` is sRGB | Convert sRGB→linear for `base` |
@@ -51,6 +53,7 @@ Core rule: **`strict=PASS` checks exposure, clipping, noise and visibility — n
 | Coloured liquid (coffee, wine) looks like painted plastic | Liquid colour is **absorption**, not `base` | Jolteon reads `KHR_materials_volume` (`attenuationColor`, `attenuationDistance`) from the GLB. Sculta doesn't write it: patch the GLB after export (or tint with `trans_color` in a shader) |
 | `rot`/`move` lands a group in the wrong place | They act about the world origin | Rotate at the origin, then move; `place()` rests the bbox minimum. Pass `x=`, `y=` explicitly |
 | `incident()` meter reads 0 lux | The meter point is inside a solid | Put it just above the surface (+1 mm along the normal) |
+| Cyclorama edges in frame; contact check needs the floor height | `studio_cyclorama(size=S)`: floor at **z=0**, curve and wall towards **+Y**, open sides at x=±S/2 | Camera looking along +Y (or `rot` the set to face it); make `S` ≥ 3× the hero length; rest the hero at z=0 |
 | `frame(...)` leaves subject small | Fits a bounding sphere | Compute camera from per-part bboxes, or set `pos/target/fov` by hand |
 | Import not found | Relative paths resolve from the **script's directory** | Paths relative to the `.jolt`, or absolute |
 | `eval --help` renders a default scene; `800x400` read as a file | CLI quirks | Resolution lives in `render(res=(w,h))` |

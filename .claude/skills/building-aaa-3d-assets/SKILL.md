@@ -30,6 +30,7 @@ AAA = **one source of truth per concern**, every output generated from it, every
 5. Budget CPU time before planning iterations. With `pt` on about 4 cores:
    - lookdev at 720×480 and 32 spp takes about 25 s;
    - a final at 1600×1067 and 192 spp takes 10–12 min.
+   These times assume the CPU is yours. Another render on the machine (`pgrep -a jolteon`) can double them: run finals one at a time.
    Do lookdev at low resolution and render finals once.
 
 ## Deliverables decide the variants
@@ -55,16 +56,16 @@ Build only the variants the brief needs — all from one generator, with stable 
 | Build | `build.sh` (`--renders` for slow finals) | everything above |
 
 ## Order of work
-1. **References**: photos, drawings, data sheets. Build a dimension table, and give each row a source or the word "assumed". Ask one line if the object is ambiguous (model, size, variant). If images can't be fetched, don't stall: fill the table from known data and proportions, mark those rows assumed, and list them in the README as the first limitation.
+1. **References**: photos, drawings, data sheets. Build a dimension table, and give each row a source or the word "assumed". Ask one line if the object is ambiguous (model, size, variant). If images can't be fetched, don't stall: fill the table from known data and proportions, mark those rows assumed, and list them in the README as the first limitation. Without images, check the silhouette against the numbers you do have: overall length/span/height ratios, sweep and dihedral angles, wheelbase, position of the widest section. Measure them on the GLB and put measured vs. reference in the README.
 2. **Materials library** first; **generator** at assembled pose, every part named, built as manufactured.
 3. **Previews**: Sculta preview + a Jolteon look; silhouette against the references.
 4. Variants the brief needs (table above).
 5. **Lookdev** on the shot's set. The rest pose comes from the mesh, not from a guessed z:
    - put the **hero's** lowest points on the set's **top surface**, not on the set's own base;
-   - assert it numerically from the GLBs, with the hero's minimum z within 0.5 mm of the top's z.
+   - assert it numerically from the GLBs, with the hero's minimum z within 0.5 mm of the top's z. GLBs are Y-up: "z" here is the GLB's Y, with each node's full transform applied. A built-in Jolteon set has no GLB: `studio_cyclorama`'s floor is z=0.
 
    For lighting metal and glass, see rendering-with-jolteon.
-6. **Finals** with strict on; view each image in full and in crops against the brief.
+6. **Finals** with strict on. First render each final shot once at lookdev resolution with the **final spp** and strict on (≈2–3 min; low spp always fails NOISE_OK): a strict FAIL at full size costs the whole render and writes no PNG. Then view each final in full and in crops against the brief.
 7. **README**, then commit the sources, generators, small GLBs and final PNGs, unless the user said not to commit. Gitignore heavy intermediates.
 
 ## Definition of done

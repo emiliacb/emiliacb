@@ -45,17 +45,20 @@ Core rule: **eval output is not proof.** It omits instances and materials. Verif
 | Axis confusion | `rot(0,90,0)` maps the revolve axis +Z to +X; `rot(-phi,0,0)` maps +Z to (0, sin phi, cos phi) | Test with a 1-part probe |
 | `box(at=...)` off by half | `box` is centred on `at` | Offset by half-size |
 | Instances absent from eval WT/NM list | `inst()` copies aren't listed | Count nodes in the GLB |
+| Node count ≠ part count; instance names not found in the GLB | `inst()` nodes are named `<prototype>_<i>`, not by the variable they were assigned to | Match instances by prototype prefix |
+| Height/contact measured on the wrong axis; instance positions look wrong | GLB is glTF **Y-up**, metres; the `.sculta` model is Z-up. Deduplicated instances carry rotation and scale on the node | Measure up on Y in the GLB, and apply each node's full matrix (T·R·S), not just `translation` |
 | Instances export with no material | `inst()` takes the **prototype's** material | Put `mat()` on the prototype; `inst(...) \| mat()` is an error |
 | Part turns default grey | `mat("name")` with no args creates a new grey | Always pass full args — generate them from one function (see building-pbr-material-libraries) |
 | Inner faces of a hollow part come out in the outer paint | A trailing `\| mat()` repaints every face, including those the cutter made | `part \| mat(paint) \| cut(_cutter_with_primer_mat)` — **mat before cut** keeps two materials |
 | GLB lacks normal/roughness maps | glTF export carries PBR **factors** only | Do texture-level detail in the renderer |
-| GRAZING_GAP (`min_dist` < ~0.08 mm) | Near-touching faces: rounding in emitted coordinates, fasteners off the skin's facet grid | Emit coordinates with 6 decimals; snap roll angles to multiples of 360/segs; either **overlap** 0.001 mm into the mating part or open to a deliberate ≥0.2 mm clearance |
+| GRAZING_GAP | Faces closer than the window **5e-4 × the pair's bbox diagonal** (≈0.08 mm for a 16 cm pair, ≈5 mm for a 10 m pair); rounding in emitted coordinates; fasteners off the skin's facet grid | Emit coordinates with 6 decimals; snap roll angles to multiples of 360/segs; **overlap** 0.001 mm into the mating part. For large assets with real clearances (hinge gaps, control-surface slots), set `--contact-tolerance L` (model units) below the smallest intended gap and keep every intended gap above it |
 | `sheet()` part is offset by half its thickness | `t=` is centred on the surface | Offset the surface by `t/2` |
 | Bevel or inset on an `extrude2d` part is smaller than asked | It is clamped silently to fit | Check the size in the preview; keep bevels below half the thinnest wall |
 | Offset polygon has spikes ("swallowtails") at sharp corners | Mitred offsets self-intersect at acute angles | Round the corners first, or limit the miter |
 | PART_INTERSECTION | Fittings sunk to hide seams | Fine on solids; on thin skins they poke through (see modeling-realistic-construction) |
 | THIN_WALL | Intentional skins (filter plates, sheet metal, backdrops) | No allowlist exists: accept if thickness is deliberate, and list each accepted part and its thickness in the README |
 | FLOATING_SHELL (with WT=ok, genus 1) | A cut broke through and left a loose shell | Never accept: fix the cutter profile |
+| FLOATING_SHELL on a part that is meant to be several pieces (left + right, a pair of pylons) | One part holds disjoint solids | Emit one named part per piece (`pylon_l`, `pylon_r`) |
 
 ## Structure that scales
 - **One parametric generator** (Python emitting `.sculta`) with flags (`--exploded`, `--game`), not one hand-written file per part. Variants then share dimensions and names.

@@ -28,19 +28,19 @@ g_moka_steel_stainless | mat("lk_steel_stainless", from="moka.steel_stainless", 
 g_moka_nickel_plated = valve_body
 g_moka_nickel_plated | mat("lk_nickel_plated", from="moka.nickel_plated", base=(0.66, 0.61, 0.53), metallic=1, rough=0.2, bevel_mm=0.15)
 
-# --- disassembly pose t=2.41146 s (explode.py)
+# --- disassembly pose t=2.45312 s (explode.py)
 funnel | move(0, 0, 0)
-gasket | rot(0, 0, 276.284089) | move(0, 0, 0.001919)
-filter_plate | rot(0, 0, 276.284089) | move(0, 0, 0.001919)
+gasket | rot(0, 0, 284.930608) | move(0, 0, 0.001979)
+filter_plate | rot(0, 0, 284.930608) | move(0, 0, 0.001979)
 x_collector = collector__alu_cast_satin + collector__alu_cast_raw + collector__alu_machined
-x_collector | rot(0, 0, 276.284089) | move(0, 0, 0.001919)
-hinge_pin | rot(0, 0, 276.284089) | move(0, 0, 0.001919)
+x_collector | rot(0, 0, 284.930608) | move(0, 0, 0.001979)
+hinge_pin | rot(0, 0, 284.930608) | move(0, 0, 0.001979)
 x_lid = lid__alu_cast_satin + lid__alu_cast_raw
-x_lid | rot(0, 0, 276.284089) | move(0, 0, 0.001919)
-knob | rot(0, 0, 276.284089) | move(0, 0, 0.001919)
-knob_screw | rot(0, 0, 276.284089) | move(0, 0, 0.001919)
-handle | rot(0, 0, 276.284089) | move(0, 0, 0.001919)
-handle_screw | rot(0, 0, 276.284089) | move(0, 0, 0.001919)
+x_lid | rot(0, 0, 284.930608) | move(0, 0, 0.001979)
+knob | rot(0, 0, 284.930608) | move(0, 0, 0.001979)
+knob_screw | rot(0, 0, 284.930608) | move(0, 0, 0.001979)
+handle | rot(0, 0, 284.930608) | move(0, 0, 0.001979)
+handle_screw | rot(0, 0, 284.930608) | move(0, 0, 0.001979)
 moka | rot(0, 0, -5) | place(z=0)
 moka_hidden = boiler__alu_machined + boiler__alu_cast_raw + collector__alu_cast_raw + collector__alu_machined + filter_plate + funnel + gasket + handle + handle_screw + hinge_pin + knob_screw + lid__alu_cast_raw + valve_pin
 moka_hidden | hero(false)
