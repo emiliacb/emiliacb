@@ -7,9 +7,6 @@ shader whose colours are emitted from the same LIB entries.
 
 usage: make_shot.py SHOT [--final] [--res WxH] [--spp N] [--engine pt|fast]
 shots: hero, profile, rear, cockpit, look (quick lookdev)
-       photo --cam px,py,pz,tx,ty,tz,fov --name NAME [--level] [--env ENV] [--ev EV]
-             (photo-matching render: solved camera, outdoor env, no set; --level uses
-              the pitch-0 GLB and body-frame decals, as the flight photos were solved in it)
 """
 import json
 import math
@@ -22,20 +19,10 @@ import params as P                      # noqa: E402
 from materials import LIB, jolt, jolt_args, srgb2lin, check_lib  # noqa: E402
 
 check_lib()
+GLB = "../out/super_etendard_split.glb"
+NODES = json.load(open(os.path.join(HERE, "..", "out", "super_etendard_split.nodes.json")))
+
 shot = sys.argv[1]
-
-
-def arg(k, d=None):
-    return sys.argv[sys.argv.index(k) + 1] if k in sys.argv else d
-
-
-LEVEL = "--level" in sys.argv
-if LEVEL:              # same switch as gen_super_etendard.py --level
-    P.PITCH = 0.0
-    P._A = 0.0
-GLB = "../out/match/level_split.glb" if LEVEL else "../out/super_etendard_split.glb"
-NODES = json.load(open(os.path.join(HERE, "..", "out", "match/level_split.nodes.json" if LEVEL
-                                    else "super_etendard_split.nodes.json")))
 final = "--final" in sys.argv
 res = (1600, 1067) if final else (720, 480)
 spp = 192 if final else 32
@@ -188,16 +175,6 @@ SHOTS = {
     "detail":  dict(pos=(6.6, -5.0, 2.6), target=(6.6, 0.0, 2.0), fov=30),   # lookdev only
     "look":    dict(pos=(-6.2, -13.6, 4.1), target=(6.4, 0.6, 1.45), fov=31),
 }
-if shot == "photo":
-    v = [float(t) for t in arg("--cam").split(",")]
-    o(f'rig = env("{arg("--env", "clear_day_sky")}", ev={arg("--envev", "0")}, sun_az={arg("--sun_az", "35")}, sun_el={arg("--sun_el", "42")})')
-    o(f"camera(fov={v[6]:.4f}, pos=({v[0]:.4f}, {v[1]:.4f}, {v[2]:.4f}), target=({v[3]:.4f}, {v[4]:.4f}, {v[5]:.4f}))")
-    o(f'render(engine="{engine}", res=({res[0]}, {res[1]}), spp={spp}, tone="agx", denoise="atrous", '
-      f'ev={arg("--ev", "0")}, bloom=0.0, seed=7)')
-    path = os.path.join(HERE, f"{arg('--name')}.jolt")
-    open(path, "w").write("\n".join(out) + "\n")
-    print("wrote", path)
-    sys.exit(0)
 c = SHOTS[shot]
 if shot == "rear":
     # seen from behind, the retracted probe fairing ahead of the windscreen is hidden by
