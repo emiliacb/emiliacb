@@ -14,7 +14,7 @@ Core rule: **every part must make sense in isolation** — picked up off the tab
 
 | Part type | Make it |
 |---|---|
-| Body section / tube | Skin 3–5 mm (scale to object) = solid minus bore (`revolve` fills annuli — see modeling-with-sculta). Internal ring frames **deep enough to read at render distance** (~10–15% of radius) + longitudinal stringers |
+| Body section / tube | Skin 3–5 mm (scale to object) = `outer \| cut(bore)` (`revolve` fills annuli; `-` is not a boolean — see modeling-with-sculta). Internal ring frames **deep enough to read at render distance** (~10–15% of radius) + longitudinal stringers |
 | Joint | Male spigot on one section, female socket on the next (0.2 mm clearance), screw ring through both. Bulkheads touch the bore exactly (no 0.2 mm gap) |
 | Fitting on a thin skin (lug, root, antenna, strap) | Trim to the outer skin (`cut(skin_core)` + 0.3 mm overlap) — sunk fittings poke into the cavity. Add an internal doubler/frame where it carries load |
 | Access panel | Separate part, recessed seat, its own screws |
