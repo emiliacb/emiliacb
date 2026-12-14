@@ -20,7 +20,7 @@ Core rule: **condition a game variant, not the showpiece.** A hollow cutaway or 
 exocet = load("asset_game_in.glb")      # variable name becomes hull names: UCX_exocet_NN
   | weld(eps=1e-6, preserve_parts=true)   # Sculta GLBs are unwelded per part: weld first
   | lod(0.5, 0.2)
-  | decompose(max_hulls=24, concavity=0.05, max_verts=64, per_part=false)   # per_part explicit!
+  | decompose(max_hulls=24, concavity=0.05, max_verts=128, per_part=true)   # per_part explicit! see table
   | physics(mass=670)                     # known mass from the spec sheet, not density
   | assert watertight
 ```
@@ -38,8 +38,10 @@ Run from the output directory (relative paths): `(cd out && hullyeah eval game.h
 | Sculta label anchors gone | Hullyeah doesn't carry them | Re-derive from part names/bboxes after |
 | Output has one baked material | `bake_maps` merges materials | Bake only for the engine LODs; keep the library-material GLB for renders |
 | Bake capped at 1024² | CPU build | GPU needs `--features gpu`; say so instead of shipping a low-res bake silently |
-| Hundreds of hulls, `max_hulls` ignored | `per_part` defaults to **true when parts > 1** (docs say false) | Always pass `per_part=false` |
-| Hulls miss the mesh by cm | `max_verts=32` too few on long bodies | 64 (PhysX limit 255); measure fit |
+| Hundreds of hulls, `max_hulls` ignored | `per_part` defaults to **true when parts > 1** (docs say false); per-part gives ≥1 hull per part | Always pass `per_part` explicitly. `true` only on a game variant with fewer parts than the hull budget (body + each wing/fin) |
+| `per_part=false` stalls (e.g. 15 hulls, concavity ~0.29) with wedges between wings | The splitter cuts only along X/Y/Z and PCA axes; it can't peel surfaces at 45° | Keep wings/fins as separate parts in the game variant and use `per_part=true` |
+| `concavity` 0.000 but hulls look small | Vertex-capped hulls shrink **inside** the mesh; the metric rewards it | Measure fit yourself (mesh-outside-hull distance); raise `max_verts` (128) |
+| Hulls miss the mesh by cm | `max_verts=32` too few on long bodies | 64–128 (PhysX limit 255); measure fit |
 | Raw load says `WT=open`, thousands of boundary edges | Vertices split at UV/normal seams | `weld` first |
 | `assert self_intersections == 0` fails | Fasteners seated in skins (by design) | `assert within_intersections == 0` |
 | `density=` per material gives 1000 kg/m³ for aluminium | Keyword match is `alum`, not `alu` | Use `mass=` |
