@@ -20,6 +20,7 @@ Jolteon renders stills: it has no timeline, shutter or motion blur. A video is *
    - Parts smaller than ~20 px in the wide shot need their own closer shot or a slower camera move.
 2. **Budget**: `frames × sub-renders per frame × seconds per render`. The denoiser adds ~6 s per render whatever the spp. If the total exceeds the time you have, cut frames (fps, duration) or resolution before cutting spp.
 3. **Animatic** at 480×270, `pt`, 4 spp, every frame: check timing, framing (no part leaves the frame) and the order. `engine="fast"` looks CG and misleads.
+4. **Send the animatic to the user and wait for feedback** on motion and camera before rendering any final frame: encode it to MP4, send it with a contact sheet and a one-line description of each camera move. Finals are hours of CPU; a camera change after them throws all of it away.
 
 ## Rendering the frames
 - **Pose on the assembled GLB** with `move`/`rot` in each frame's `.jolt`. Don't export a GLB per frame. Lint a sample of poses (e.g. 10) in Sculta with the generator's `--explode T` flag.
@@ -45,7 +46,7 @@ You can't watch it: check it.
 6. In the reply, state the duration, fps, resolution and what remains imperfect (noise not gated, missing sound, small parts).
 
 ## Common Mistakes
-- Rendering finals before the animatic shows the order and framing are right.
+- Rendering finals before the animatic shows the order and framing are right, or before the user has seen the animatic.
 - A new seed per frame (boiling grain), or a moving camera at still-frame spp.
 - A screw-off with fewer turns than the thread has.
 - Treating a 264-frame sequence like a still: 192–960 spp per frame is days of CPU.
