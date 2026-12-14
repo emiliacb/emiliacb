@@ -15,7 +15,7 @@ Core rule: **values come from physics, not from examples.** Upstream doc example
 | Property | Rule |
 |---|---|
 | `metallic` | Exactly **0** (paint, primer, plastic, composite, rubber, anodise-dyed or painted metal) or **1** (bare/plated metal). Partial = mixed pixel, never a material |
-| Metal base colour | Measured F0, **linear**: steel 0.56–0.58 · stainless 0.58 · aluminium 0.91–0.92 · gold (1.00, 0.77, 0.34) · copper (0.95, 0.64, 0.54) · cadmium ~0.75 · zinc ~0.66 · chromium 0.55 · titanium 0.54 |
+| Metal base colour | Measured F0, **linear**: steel 0.56–0.58 · stainless 0.58 · aluminium 0.91–0.92 · gold (1.00, 0.77, 0.34) · copper (0.95, 0.64, 0.54) · brass (0.91, 0.78, 0.42) · nickel (0.66, 0.61, 0.53) · cadmium ~0.75 · zinc ~0.66 · chromium 0.55 · titanium 0.54 |
 | Dielectric | IOR ~1.5 (1.45–1.55); albedo sRGB ≥ ~0.03 (coal) and ≤ ~0.9 (fresh snow). Black paint/rubber ≈ 0.04–0.05 sRGB, not 0 |
 | Colour space | Write **sRGB** in the library; convert to **linear** for Jolteon `base=` and shader `rgb()`. For metals, define in linear F0 and convert to sRGB for glTF |
 | Roughness | Name the finish (satin paint 0.4–0.5, gloss 0.2–0.3, machined 0.25–0.35, cast 0.5–0.6); one entry per finish, not per part |

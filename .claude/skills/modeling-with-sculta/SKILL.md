@@ -28,6 +28,7 @@ Core rule: **eval output is not proof.** It omits instances and materials. Verif
 | GRAZING_GAP | Coplanar contact | Sink one part 0.001 mm |
 | PART_INTERSECTION | Fittings sunk to hide seams | Fine on solids; on thin skins they poke through (see modeling-hollow-cutaway-kits) |
 | THIN_WALL | Intentional skins | Accept if thickness is deliberate; record why |
+| FLOATING_SHELL (with WT=ok, genus 1) | A cut broke through and left a loose shell | Never accept: fix the cutter profile |
 
 ## Structure that scales
 - **One parametric generator** (Python emitting `.sculta`) with flags (`--exploded`, `--game`), not one hand-written file per part. Variants then share dimensions and names.
