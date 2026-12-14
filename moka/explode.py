@@ -7,12 +7,18 @@ list of ops applied in order, each about the WORLD origin (Sculta and Jolteon ag
     ("move", (dx, dy, dz))      mm
     ("rot", (rx, ry, rz))       degrees, one axis per op (no Euler-order ambiguity)
 
-Teardown order = how a moka really comes apart: the upper half (collector with gasket,
-filter plate, lid, handle) unscrews from the boiler and lifts; the funnel is pulled out of
-the boiler; the safety valve unscrews; gasket and filter plate are pushed out of the
-collector seat; the hinge pin slides out and the lid lifts off; the handle screw backs out
-and the handle slides off the tongue; the knob screw is backed out from under the lid
-and the knob lifts off.
+Teardown order = how a moka really comes apart, one phase at a time (starts staggered by a
+few frames): the upper half (collector with gasket, filter plate, lid, handle) unscrews from
+the boiler and lifts; the safety valve starts unscrewing; the funnel is pulled out of the
+boiler; gasket and filter plate are pushed out of the collector seat; the hinge pin slides
+out along its own axis, and only then does the lid lift off; the handle screw backs out of
+the tongue and on out through the handle, and only then does the handle slide off the
+tongue; the knob screw is backed out from under the lifted lid; the valve, free, comes out
+and its pin out of it; the knob lifts off its screw.
+
+Motion craft (directing-videos): every helix phase speeds up from rest, cruises and slows
+down over its last stretch (the thread coming free: a speed ramp, never fewer turns); every
+straight move starts from rest and ends with a small overshoot that settles (3 %).
 
 Threads: every threaded joint turns until its thread is free -- until the inner end of the
 male thread has come out past the outer end of the female -- rising one lead per turn the
@@ -59,8 +65,9 @@ HP_OUT = 18.0            # hinge pin slides out toward -Y (camera side)
 LID_UP = 28.0            # lid off the collector rim
 KNOB_UP = 22.0           # knob off the lid
 KS_DOWN = 14.0           # knob screw, in all: out of the knob, then out of the lid
-H_OUT = 22.0             # handle slides off the tongue (screw rides along)
-HS_OUT = 48.0            # then the screw leaves the handle's counterbore
+H_OUT = 22.0             # handle slides off the tongue
+HS_OUT = 70.0            # handle screw, straight out after its thread is free: right through
+                         # the handle (its tip must clear the handle's outer face) and on
 V_OUT = 26.0             # valve body, in all, out along its axis
 VP_OUT = 12.0            # pin out of the valve body
 
@@ -117,34 +124,48 @@ LID_GROUP = ["lid", "knob", "knob_screw"]
 SPIN_INVISIBLE = ("valve_pin", "knob_screw", "handle_screw")
 
 # ----------------------------------------------------------------------- timeline (s)
+# shots (render/make_video.py SHOTS) cut at 2.2, 4.0, 6.95, 8.25, 9.95, 11.3, 12.2
 #          name           t0     t1
 TRACKS = {
-    "twist":        (2.0,  6.8),     # collector group: 4 turns while it rises 10 mm
-    "lift":         (6.8,  8.8),     # then straight up to C_UP (shot cut at 7.3 s)
-    "valve_screw":  (7.4, 12.0),     # valve: 6.1 turns while it backs out 6.1 mm
-    "funnel":       (7.9,  9.7),
-    "gasket":       (9.2, 10.6),
-    "filter_plate": (9.5, 10.9),
-    "hinge_pin":    (9.9, 10.9),
-    "hs_screw":     (10.2, 11.0),    # handle screw: 10.5 turns, 7.34 mm out of the tongue
-    "lid":          (10.8, 12.0),
-    "handle":       (11.0, 12.2),    # handle off the tongue once the screw is free
-    "ks_screw":     (11.1, 11.9),    # knob screw: 10.7 turns, 7.5 mm down out of the knob
-    "hs_out":       (11.8, 12.9),    # handle screw out of the handle
-    "valve_out":    (12.0, 12.6),    # valve straight out once its thread is free
-    "knob":         (11.9, 12.9),    # knob off the lid once its screw is free
-    "ks_drop":      (11.9, 12.7),    # knob screw on down, out of the lid's clearance hole
-    "valve_pin":    (12.3, 13.0),
+    "twist":        (2.00,  6.80),   # collector group: 4 turns while it rises 10 mm
+    "lift":         (6.90,  8.25),   # then straight up to C_UP, once the thread is free
+    "valve_screw":  (7.00, 11.55),   # valve: 6.1 turns while it backs out 6.1 mm
+    "funnel":       (8.35,  9.45),   # pulled up out of the boiler
+    "gasket":       (9.10,  9.85),   # pushed down out of the collector seat...
+    "filter_plate": (9.22,  9.97),   # ... and the plate after it (3 frames later)
+    "hinge_pin":    (10.00, 10.45),  # slides out along its axis (-Y)...
+    "hs_screw":     (10.05, 10.45),  # handle screw: 10.5 turns, 7.34 mm out of the tongue
+    "lid":          (10.50, 10.95),  # ... then the lid lifts off
+    "hs_out":       (10.45, 10.95),  # the free screw straight out through the handle
+    "handle":       (10.95, 11.45),  # then the handle slides off the tongue
+    "ks_screw":     (11.00, 11.40),  # knob screw: 10.7 turns, 7.5 mm down out of the knob
+    "valve_out":    (11.60, 11.95),  # valve straight out once its thread is free
+    "valve_pin":    (11.95, 12.22),
+    "knob":         (12.12, 12.60),  # knob off the lid once its screw is free
+    "ks_drop":      (12.12, 12.55),  # knob screw on down, out of the lid's clearance hole
 }
-# visible turns get a trapezoidal speed (smooth ramps over this fraction of the track at each
-# end, constant speed between): 1.18x the mean speed at the peak instead of smoothstep's
-# 1.5x, so the octagon (45 deg period) stays under 15 deg/frame (1/3 of its period) and the
-# valve hex (60 deg) under 24 deg/frame (0.4) -- clear of the wagon-wheel half-period, where
-# a turn starts to read backwards.  Everything else: smoothstep.
-RAMP = {"twist": 0.15, "valve_screw": 0.15}
+# Helix phases: speed profile (a, b) = smooth ramp up over the first a of the track, constant
+# speed, smooth ramp down over the last b (speed and acceleration continuous).  b > a: the last
+# stretch is slow, the moment the thread comes free.  Peak speed = mean / (1 - (a + b) / 2):
+# the octagon (45 deg period) peaks at 15.3 deg/frame (0.34 of its period), the valve hex (60
+# deg) at 24.0 (0.40) -- clear of the wagon-wheel half-period, where a turn reads backwards.
+HELIX = {"twist": (0.12, 0.25), "valve_screw": (0.12, 0.22), "hs_screw": (0.2, 0.2),
+         "ks_screw": (0.2, 0.2)}
+# straight moves: eased start from rest, OVERSHOOT past the end, settling back (see settle())
+OVERSHOOT_C = 0.9            # back-out constant: overshoot = 4c^3 / (27 (c+1)^2) = 3.0 %
 # helix phase -> the straight move that may only start once that thread is free
-THREAD_THEN = {"twist": "lift", "valve_screw": "valve_out", "hs_screw": "handle",
+THREAD_THEN = {"twist": "lift", "valve_screw": "valve_out", "hs_screw": "hs_out",
                "ks_screw": "knob"}
+# (first, then): what has to be finished before the next part moves (real order)
+ORDER = [("twist", "lift"), ("lift", "funnel"), ("lift", "gasket"), ("lift", "filter_plate"),
+         ("hinge_pin", "lid"),            # a pin slides out before what it holds moves
+         ("hs_screw", "hs_out"), ("hs_out", "handle"),
+         ("lid", "ks_screw"),             # the knob screw's head is under the lid
+         ("ks_screw", "knob"), ("ks_screw", "ks_drop"),
+         ("valve_screw", "valve_out"), ("valve_out", "valve_pin")]
+# (first, then): pushed out together, `then` a few frames after `first` and never touching it
+# (the plate sits on the gasket: it starts later and travels less)
+STAGGER = [("gasket", "filter_plate")]
 
 
 def ease(u):
@@ -153,26 +174,37 @@ def ease(u):
     return u * u * (3.0 - 2.0 * u)
 
 
-def ramp(u, r):
-    """Trapezoidal speed with smoothstep ramps over [0, r] and [1-r, 1]; position in [0, 1].
-    Peak speed 1 / (1 - r) times the mean; speed and acceleration continuous."""
+def ramp2(u, a, b):
+    """Position in [0, 1] for a speed that rises over [0, a] (smoothstep), stays constant and
+    falls over [1-b, 1] (smoothstep).  Speed and acceleration continuous."""
     u = min(max(u, 0.0), 1.0)
-    vp = 1.0 / (1.0 - r)
+    vp = 1.0 / (1.0 - 0.5 * (a + b))
 
-    def head(x):                       # integral of vp * smoothstep(s / r) over [0, x]
-        a = x / r
-        return vp * r * (a ** 3 - 0.5 * a ** 4)
-    if u <= r:
-        return head(u)
-    if u >= 1.0 - r:
-        return 1.0 - head(1.0 - u)
-    return vp * (0.5 * r + (u - r))
+    def area(x, w):                    # integral of vp * smoothstep(s / w) over [0, x]
+        if w <= 0:
+            return 0.0
+        q = x / w
+        return vp * w * (q ** 3 - 0.5 * q ** 4)
+    if u <= a:
+        return area(u, a)
+    if u >= 1.0 - b:
+        return 1.0 - area(1.0 - u, b)
+    return vp * (0.5 * a + (u - a))
+
+
+def settle(u, c=OVERSHOOT_C):
+    """Straight move: starts from rest (eased), passes the end by 4c^3/(27(c+1)^2) and settles
+    back onto it with zero speed (an easeOutBack on an eased-in clock)."""
+    if u <= 0.0 or u >= 1.0:
+        return 0.0 if u <= 0.0 else 1.0
+    v = u * u * (2.0 - u) - 1.0        # eased-in clock - 1: zero speed at 0, speed 1 at 1
+    return 1.0 + (c + 1.0) * v ** 3 + c * v ** 2
 
 
 def prog(name, t):
     t0, t1 = TRACKS[name]
     u = (t - t0) / (t1 - t0)
-    return ramp(u, RAMP[name]) if name in RAMP else ease(u)
+    return ramp2(u, *HELIX[name]) if name in HELIX else settle(u)
 
 
 def time_at(name, value, lo=None, hi=None):
@@ -262,7 +294,7 @@ def pose(part, t, spin=True):
         if spin and _turned(deg):
             ops += [("move", (0, 0, -P.H_SCREW_Z)), ("rot", (-deg, 0, 0)),
                     ("move", (0, 0, P.H_SCREW_Z))]
-        d += H_OUT * prog("handle", t) + HS_OUT * prog("hs_out", t)
+        d += HS_OUT * prog("hs_out", t)
         ops.append(("move", (-d, 0, 0)))
     if part in LID_GROUP:
         ops.append(("move", (0, 0, LID_UP * prog("lid", t))))
@@ -283,7 +315,8 @@ PARTS = ["boiler", "valve_body", "valve_pin", "funnel", "gasket", "filter_plate"
 
 # ----------------------------------------------------------------------- checks
 def _check():
-    """The thread rule, asserted on the numbers the poses use (rendering-animations-with-jolteon)."""
+    """The mechanics, asserted on the numbers the poses use (directing-videos: turns, rise,
+    order, speeds, holds; contact with the ground in ground_check)."""
     assert abs(THREAD_ENGAGED - P.THREAD_TURNS * P.THREAD_P) < 1e-9, "male thread not all engaged"
     assert VALVE_FREE > VALVE_ENGAGED and HS_FREE > 0 and KS_FREE > 0
     for name, (deg_total, free, lead) in {
@@ -297,24 +330,171 @@ def _check():
         # total angle / 360 = travel to free / lead, and the travel on the helix = that travel
         assert abs((a1 - a0) / 360.0 - free / lead) < 1e-9, name
         assert abs((z1 - z0) - free) < 1e-9, name
-        # rise = turns x lead at every instant, not only at the ends
+        # rise = turns x lead at every instant, not only at the ends; never backwards
+        prev = -1.0
         for k in range(101):
             a, z = screw_state(name, t0 + (t1 - t0) * k / 100.0)
             assert abs(z - a / 360.0 * lead) < 1e-9, (name, k)
+            assert a >= prev - 1e-9, (name, k, "turns backwards")
+            prev = a
         # the straight move that frees the part starts only once the thread is free
         then = THREAD_THEN[name]
         assert TRACKS[then][0] >= t1 - 1e-9, (name, then)
+    for first, then in ORDER:
+        assert TRACKS[then][0] >= TRACKS[first][1] - 1e-9, f"{then} starts before {first} ends"
+    for first, then in STAGGER:
+        assert TRACKS[then][0] > TRACKS[first][0], (first, then)
+    for k in range(2001):        # plate underside stays above the gasket top (collector frame)
+        t = TRACKS["gasket"][0] + (TRACKS["filter_plate"][1] - TRACKS["gasket"][0]) * k / 2000
+        gap = ((P.FP_Z0 - (C_UP - FP_UP) * prog("filter_plate", t))
+               - (P.G_Z1 - (C_UP - G_UP) * prog("gasket", t)))
+        assert gap > P.CLR - 1e-9, ("plate touches the gasket", t, gap)
     assert collector_offset(TRACKS["twist"][1]) == (TWIST_DEG, TWIST_RISE)
     assert all(t1 <= DURATION - 2.0 + 1e-9 for _t0, t1 in TRACKS.values()), "final hold < 2 s"
     assert min(t0 for t0, _t1 in TRACKS.values()) >= 2.0 - 1e-9, "start hold < 2 s"
+    # every straight move ends exactly at its end value, at rest
+    for name in TRACKS:
+        if name not in HELIX:
+            t1 = TRACKS[name][1]
+            assert abs(prog(name, t1) - 1.0) < 1e-12 and abs(prog(name, t1 - 1e-4) - 1.0) < 1e-6
+    # speeds: the visible turns stay under 0.45 of their symmetry period per frame
+    for name, period in (("twist", 45.0), ("valve_screw", 60.0)):
+        assert peak_turn_per_frame(name) < 0.45 * period, (name, peak_turn_per_frame(name))
+
+
+def peak_turn_per_frame(name):
+    t0, t1 = TRACKS[name]
+    n = int((t1 - t0) * FPS * 8)
+    return max(abs(screw_state(name, t0 + (t1 - t0) * (k + 1) / n)[0]
+                   - screw_state(name, t0 + (t1 - t0) * k / n)[0]) * n / ((t1 - t0) * FPS)
+               for k in range(n))
+
+
+TRAVEL = {}                  # straight moves: mm of travel (filled below, for the report)
+
+
+def _travels():
+    TRAVEL.update({"lift": C_UP - TWIST_RISE, "funnel": F_UP, "gasket": C_UP - G_UP,
+                   "filter_plate": C_UP - FP_UP, "hinge_pin": HP_OUT, "hs_out": HS_OUT,
+                   "lid": LID_UP, "handle": H_OUT, "valve_out": V_OUT - VALVE_FREE,
+                   "valve_pin": VP_OUT, "knob": KNOB_UP, "ks_drop": KS_DOWN - KS_FREE})
+
+
+def peak_speed(name):
+    """Peak speed of a straight move, mm per frame."""
+    t0, t1 = TRACKS[name]
+    n = 400
+    du = max(abs(prog(name, t0 + (t1 - t0) * (k + 1) / n) - prog(name, t0 + (t1 - t0) * k / n))
+             for k in range(n))
+    return TRAVEL[name] * du * n / ((t1 - t0) * FPS)
+
+
+def overshoot_time(name):
+    """Time of the overshoot peak of a straight move (golden-section on prog)."""
+    t0, t1 = TRACKS[name]
+    lo, hi = t0 + 0.3 * (t1 - t0), t1
+    for _ in range(100):
+        m1, m2 = lo + 0.382 * (hi - lo), lo + 0.618 * (hi - lo)
+        if prog(name, m1) < prog(name, m2):
+            lo = m1
+        else:
+            hi = m2
+    return 0.5 * (lo + hi)
 
 
 _check()
+_travels()
+
+
+def part_boxes(path=None):
+    """Model-space AABBs (mm) of the assembled parts, from `sculta eval out/moka.sculta`."""
+    import os
+    import re
+    path = path or os.path.join(os.path.dirname(os.path.abspath(__file__)), "out", "moka.eval.txt")
+    rx = re.compile(r"^- (\w+): .*bbox=\[([-\d.,]+)\]\.\.\[([-\d.,]+)\]")
+    boxes = {}
+    if os.path.exists(path):
+        for line in open(path):
+            m = rx.match(line)
+            if m:
+                boxes[m.group(1)] = (tuple(map(float, m.group(2).split(","))),
+                                     tuple(map(float, m.group(3).split(","))))
+    return boxes
+
+
+def apply_ops(p, ops):
+    import math as _m
+    p = list(map(float, p))
+    for kind, v in ops:
+        if kind == "move":
+            p = [p[0] + v[0], p[1] + v[1], p[2] + v[2]]
+        else:
+            for axis, deg in enumerate(v):
+                if abs(deg) < 1e-12:
+                    continue
+                c, s_ = _m.cos(_m.radians(deg)), _m.sin(_m.radians(deg))
+                i, j = [(1, 2), (2, 0), (0, 1)][axis]
+                pi, pj = p[i] * c - p[j] * s_, p[i] * s_ + p[j] * c
+                p[i], p[j] = pi, pj
+    return p
+
+
+def ground_check(boxes=None):
+    """Contact with the ground: the boiler never moves and stands on z = 0; no posed part's
+    box corner goes below the worktop at any frame; the handle screw's tip clears the
+    handle's outer face before the handle moves.  Returns (lowest z, its part and frame)."""
+    boxes = boxes or part_boxes()
+    if not boxes:
+        return None
+    assert pose("boiler", DURATION / 2) == [] and abs(boxes["boiler"][0][2]) < 1e-9
+    low = (1e9, None, None)
+    for i, t in frames():
+        for part in PARTS:
+            lo, hi = boxes[part]
+            ops = pose(part, t, spin=False)
+            for x in (lo[0], hi[0]):
+                for y in (lo[1], hi[1]):
+                    for z in (lo[2], hi[2]):
+                        q = apply_ops((x, y, z), ops)
+                        if q[2] < low[0]:
+                            low = (q[2], part, i)
+    assert low[0] >= -1e-6, f"{low[1]} goes {-low[0]:.2f} mm under the worktop at f{low[2]:04d}"
+    tip = HS_TIP_X - HS_FREE - HS_OUT
+    assert tip < boxes["handle"][0][0] - 1.0, f"handle screw tip {tip:.1f} still in the handle"
+    return low
+
+
+def mechanics_report():
+    """Lines for the report: turns and rise per thread (frames), order, speeds, ground."""
+    out = []
+    for name, part, first, last, a0, a1, z0, z1, lead, free, step, period in thread_report():
+        turns = (a1 - a0) / 360.0
+        ok = abs(turns - free / lead) < 1e-6 and abs((z1 - z0) - free) < 1e-6
+        vis = (f"peak {step:.1f} deg/frame = {step / period:.2f} of its {period:.0f} deg symmetry"
+               if period else "round: its turning cannot be seen")
+        out.append(f"{part:13s} f{first[0]:04d} {a0:7.1f} deg {z0:5.2f} mm -> f{last[0]:04d} "
+                   f"{a1:7.1f} deg {z1:5.2f} mm: {turns:.3f} turns = {free:.2f} mm / lead {lead} "
+                   f"{'OK' if ok else 'MISMATCH'}; {vis}")
+    out.append("order: " + ", ".join(f"{a}<{b}" for a, b in ORDER) + "; staggered: "
+               + ", ".join(f"{a}~{b}" for a, b in STAGGER) + " -> OK")
+    out.append("straight moves (travel mm, peak mm/frame, overshoot 3 %): " + ", ".join(
+        f"{n} {TRAVEL[n]:.1f}/{peak_speed(n):.1f}" for n in TRAVEL))
+    g = ground_check()
+    out.append("ground: boiler fixed on z=0; lowest posed corner " +
+               ("(no part boxes)" if g is None else f"{g[0]:.2f} mm ({g[1]}, f{g[2]:04d}) -> OK"))
+    starts = min(t0 for t0, _ in TRACKS.values())
+    ends = max(t1 for _, t1 in TRACKS.values())
+    out.append(f"holds: start {starts:.2f} s, final {DURATION - ends:.2f} s (>= 2 s) -> OK")
+    return out
+
 
 # poses lint checks (build.sh): assembled; the twist at multiples of 90 deg (where the faceted
 # threads realign, see the docstring) up to the end of the 4 turns; the straight lift just
-# after the thread is free; every later phase mid-way, the fastener helices included; final.
-LINT_TIMES = sorted(
+# after the thread is free; every later phase mid-way and at its overshoot peak (the farthest
+# a part travels), the fastener helices mid-way; final.
+_STRAIGHT_LATER = ["funnel", "gasket", "filter_plate", "hinge_pin", "hs_out", "lid", "handle",
+                   "valve_out", "valve_pin", "knob", "ks_drop"]
+LINT_TIMES = sorted(set(round(t, 6) for t in (
     [0.0]
     + [time_at("twist", k / 16.0) for k in (1, 6, 11, 15, 16)]          # 90, 540, 990, 1350, 1440 deg
     + [time_at("lift", v / (C_UP - TWIST_RISE)) for v in (0.3, 2.0)]    # +0.3, +2 mm off the thread
@@ -323,7 +503,10 @@ LINT_TIMES = sorted(
     # the pair's bbox diagonal) and lint reports GRAZING_GAP (t=7.6: boiler<->valve_body,
     # 0.00058 mm) -- a real, invisible gap of a part starting to move away, not a defect
     + [time_at("valve_screw", 0.5 / VALVE_FREE)]
-    + [8.4, 9.0, 9.9, 10.5, 10.7, 11.5, 11.8, 12.3, 12.6, DURATION])
+    + [overshoot_time("lift")]
+    + [0.5 * sum(TRACKS[n]) for n in _STRAIGHT_LATER + ["hs_screw", "ks_screw"]]
+    + [overshoot_time(n) for n in _STRAIGHT_LATER]
+    + [DURATION])))
 
 
 def frames():
@@ -372,14 +555,6 @@ def thread_report():
 if __name__ == "__main__":
     print(f"collector up {C_UP:.1f} mm, funnel up {F_UP}, gasket up {G_UP:.1f}, plate up {FP_UP:.1f}")
     print(f"frames: {len(frames())} at {FPS} fps ({DURATION} s)")
-    print("threaded parts (first/last frame of the helix phase):")
-    for name, part, first, last, a0, a1, z0, z1, lead, free, step, period in thread_report():
-        turns = (a1 - a0) / 360.0
-        ok = abs(turns - free / lead) < 1e-6 and abs((z1 - z0) - free) < 1e-6
-        vis = f", peak {step:.1f} deg/frame = {step / period:.2f} of its {period:.0f} deg symmetry" \
-            if period else " (round: turning not visible)"
-        print(f"  {part:13s} f{first[0]:04d} t={first[1]:.3f}: {a0:8.1f} deg {z0:6.2f} mm -> "
-              f"f{last[0]:04d} t={last[1]:.3f}: {a1:8.1f} deg {z1:6.2f} mm | turns {turns:.3f} "
-              f"= travel to free {free:.3f} / lead {lead} = {free / lead:.3f} {'OK' if ok else 'MISMATCH'}"
-              f"{vis}")
-    print("lint times:", [round(t, 4) for t in LINT_TIMES])
+    for line in mechanics_report():
+        print("  " + line)
+    print(f"lint times ({len(LINT_TIMES)}):", [round(t, 3) for t in LINT_TIMES])
