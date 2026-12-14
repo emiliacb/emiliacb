@@ -57,6 +57,25 @@ For each key photo (at least the side, the top or a three-view, and two 3/4 view
    python3 -c "from PIL import Image; a=Image.open('refs/side.jpg').convert('RGB'); b=Image.open('match/side.png').convert('RGB').resize(a.size); Image.blend(a,b,0.5).save('match/side_overlay.png')"
    ```
 
+## 4a. Alignment gate: gizmo and measured angles
+A comparison is only valid when the model and the object in the photo **coincide exactly**. Check that before any crop, for every photo:
+1. **Gizmo on both images.** Choose 2–3 anchor points on the object that are easy to find in the photo: a nose tip, a wing root, a wheel axle. At each anchor, compute the object's three body axes in 3D: forward, side, up, each 1 m or another known length.
+   - Project the anchors and axes with the solved camera, using the same pinhole model as the renderer (vertical fov, aspect, `shift`).
+   - Draw them on the **photo and on the render** in the same colours.
+   - On the render, the gizmo must sit exactly on the model's anchor: that proves the projection matches the renderer.
+   - On the photo, it must sit on the real anchor, and its axes must run along the real object's lines (centreline, a straight edge, a wheel axis).
+2. **Measured angles.** Pick 2 or more straight edges that exist on the object and are visible in the photo: a wing leading edge, a fin leading edge, the fuselage centreline, a door sill.
+   - Mark each edge's two end points on the photo.
+   - Project the same edge from the model.
+   - Report, per edge, the photo angle, the model angle and the difference in degrees, printed on the image.
+3. **Gate:**
+   - every edge within **1°**;
+   - landmark and anchor residuals within **0.5 % of the object's length** (a few px);
+   - the gizmo visibly on its anchors in both images.
+
+   A photo that fails the gate is **not compared**. Re-solve its camera: more landmarks, the right lens, that photo's own pose of moving parts, or lens distortion near the frame edges. If you can't solve it, drop the photo and say so.
+4. Put the gizmo images and the angle table next to each comparison in `DIFFS.md` and in what you show the user.
+
 ## 4b. Understand each difference (the actual work)
 For each matched photo, and for each feature in `FEATURES.md` (from **at least two photos at different angles**), put photo | render side by side. Crop the feature at full resolution from both, from the same solved camera. **Open the crops and look.** Then fill one row of `refs/DIFFS.md` per difference:
 
@@ -94,7 +113,7 @@ Photos of the exact variant beat drawings: three-views are often redrawn, low-re
 - Every feature in `FEATURES.md` has been compared photo | render from at least two angles, and every row of `DIFFS.md` is closed or listed as remaining.
 - Every view of the sweep has a photo next to it, or the gap is written down.
 - The user has seen the matches and `DIFFS.md`, and their feedback is addressed.
-- Camera fit: the landmark RMS, fit and held-out, is under ~2 % of the length. This only qualifies the camera, not the model.
+- Every compared photo passed the alignment gate (gizmo on its anchors in both images, edges within 1°, residuals within 0.5 % of the length). This qualifies the camera, not the model.
 - The README shows the matches photo | render, the feature crops, and the remaining differences, listed honestly.
 
 ## Common Mistakes
@@ -105,6 +124,7 @@ Photos of the exact variant beat drawings: three-views are often redrawn, low-re
 - Invented paint or markings, or a light underside when the photos show it dark.
 - Moving the camera until each part lines up on its own: the overlay then proves nothing.
 - Comparing only silhouettes or outline overlays: they check the camera, not the shape.
+- Comparing crops from a camera that is a few percent off: every difference you then see is the camera's, not the model's.
 - Listing a difference as a number ("40 px lower") without saying what the real shape is and what geometry makes it.
 - Fixing a difference and not re-rendering the same crop to look again.
 - A sweep of tiny thumbnails with no photos next to them.
