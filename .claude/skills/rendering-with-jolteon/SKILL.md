@@ -20,7 +20,8 @@ Core rule: **`strict=PASS` checks exposure, clipping, noise and visibility — n
 | No wildcard selection | — | Generate groups from GLB node names: `g_steel = n1 + n2 + ...` |
 | `from=` error / wrong look | Your material has the same name as a GLB material → ambiguous | New name: `mat("steel_lk", from="steel", ...)` |
 | A kwarg has no effect | **Misspelled kwargs are silently ignored** | Check names against `jolteon spec`; diff render with/without |
-| Shader error | 64-instruction limit; no comparisons | Threshold with `min(1,max(0,(a-b)*k))`; inputs `pos`, `normal`; assign `base`, `rough`, `metallic`, `coat` |
+| Shader error | 64-instruction limit; no comparisons; no swizzles (`pos.x`) or tuple literals | `x(pos)`, `rgb(r,g,b)`; threshold with `min(1,max(0,(a-b)*k))`; assign `base`, `rough`, `metallic`, `coat` |
+| Procedural stone/wood looks like contour lines | Thresholded raw `noise()` | Domain-warp (`noise(pos*k + noise(pos*k2)*w)`) and modulate width with a second noise; check a close-up |
 | Metal looks violet/magenta | Thin-film `irid` on metal | Remove `irid` unless the part is genuinely heat-tinted and you've seen it render. It's **not** a "missing material" |
 | Colours too light/saturated | `base=` is **linear**; Sculta `color=` is sRGB | Convert sRGB→linear for `base` |
 | Whites clip | `auto_ev=true` on bright subjects | Fixed `ev=` and check `blown` |
