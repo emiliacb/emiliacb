@@ -33,8 +33,9 @@ del hero, en el orden real.
 
 **Estado:** el animatic (480×270, `out/video/animatic.mp4` y `animatic_shots.png`, locales)
 está aprobado. El MP4 final se renderiza con `./render_local.sh` (abajo), pensado para un Mac
-con Metal; hasta que eso corra, `renders/moka_desarme.mp4` sigue siendo la versión vieja
-(11 s, una vuelta).
+con Metal. El MP4 no está en git (el `.gitignore` de la raíz del repo ignora `*.mp4`): en un
+clon nuevo no existe hasta correr el script, y en la copia donde se hizo el animatic
+`renders/moka_desarme.mp4` sigue siendo la versión vieja (11 s, una vuelta).
 
 | t (s) | Qué pasa (`explode.py:TRACKS`) |
 |---|---|
@@ -151,8 +152,8 @@ en cada cuadro); con la cámara en movimiento no se puede, así que hacen falta 
   MetalRR (una red neuronal), no el À-Trous de la CPU, y el muestreo es otro; su benchmark
   (Vulkan contra CPU) documenta imágenes distintas entre backends a igual spp. Así que la
   salida de Metal puede diferir algo de la de CPU (el animatic y la prueba de grano de arriba
-  son de CPU): otro grano, sombras y reflejos apenas distintos. La clave de cada cuadro incluye el backend: si se cambia de
-  backend, se rehacen todos los cuadros en vez de mezclar.
+  son de CPU): otro grano, sombras y reflejos apenas distintos. La clave de cada cuadro
+  incluye el backend: si se cambia de backend, se rehacen todos los cuadros en vez de mezclar.
 - **Reanudable**: un cuadro está hecho cuando su PNG existe y su `.key` coincide con el hash de
   las escenas que lo componen (+ backend); sus sub-renders quedan en `out/video/final/subs/`
   hasta que el cuadro se escribe, así que un corte a mitad de un cuadro de 16 sub-renders
@@ -202,14 +203,15 @@ brew install ffmpeg                                           # si falta
   cada lado de cada corte, en el movimiento más rápido y en la pose final (enteros y el
   centro al 2×), la estabilidad del grano por plano y los checks de strict y el dispositivo de
   cada cuadro. Informe en `out/video/final_verify.txt`; imágenes en `out/video/final/check/`,
-  `out/video/final_sheet.png`, `final_shots.png` y `final_mp4_sheet.png` (todo local, ignorado
-  por git salvo el MP4). Las verificaciones no reemplazan mirar el video.
+  `out/video/final_sheet.png`, `final_shots.png` y `final_mp4_sheet.png` (todo local e ignorado
+  por git, el MP4 también). Las verificaciones no reemplazan mirar el video.
 - Sale con error (sin codificar) si falta algún cuadro, y el informe dice `FALLA` si el archivo
   no tiene lo esperado o el PSNR no llega; el grano alto queda como `AVISO`.
 - Lo que el script necesita de git: `render_local.sh`, `render/make_video.py`,
   `render/make_hero.py`, `render/scene.py`, `render/prep.py`, `materials.py`, `explode.py`,
   `params.py`, `geom.py`, `out/moka.glb`, `out/set_deep.glb` y `out/moka.eval.txt` (las cajas
-  de las piezas: el encuadre y el desenfoque las leen; no hace falta Sculta). Sin HDR (el
+  de las piezas: el encuadre y el desenfoque las leen; no hace falta Sculta; `./build.sh` lo
+  regenera y solo cambia el tiempo de su primera línea, que no se usa). Sin HDR (el
   entorno `studio_soft` viene con Jolteon) ni `.jolt` de plantilla: las escenas se generan en
   `render/video_*.w<k>.jolt` y `out/render/*.glb`.
 - **Versiones anteriores**: `out/video/final_1turn/` y `animatic_1turn/` (una vuelta),
@@ -308,7 +310,7 @@ piedra/crema) vive en `pt=` de cada entrada y solo lo emite `jolt()`.
                       # 19 poses del desarme) ~3 min
 ./build.sh --renders  # + los dos finales (CPU, ~10-20 min cada uno en 4 núcleos)
 ./build.sh --video    # + el video con ./render_local.sh (Metal; sin GPU: ./build.sh --video --backend cpu)
-./render_local.sh     # solo el video (ver "Cómo renderizarlo"); se puede cortar y retomar
+./render_local.sh     # solo el video, sin Sculta (ver "Cómo renderizarlo"); se puede cortar y retomar
 python3 explode.py                         # roscas: vueltas = recorrido hasta liberar / avance
 python3 render/make_video.py --threads     # lo mismo en los cuadros del video + plan del render final
 python3 render/make_video.py --plan --option B   # sub-renders y spp por plano de una opción
@@ -357,8 +359,11 @@ python3 render/make_video.py --qa --res 640x360 --spp 256   # strict completo, 1
   cuadros, ffprobe OK, PSNR 40.9 dB a crf 14 (a crf 16 daba 39.96 con cuadros de 8 spp: por
   eso el encoder baja el crf si hace falta), grano entre los dos cuadros de S3 1.2 niveles,
   cuadros sacados del MP4 mirados; y `--test --grain-test` (104 cuadros chicos + informe por
-  plano con el tiempo medido). Metal no se pudo probar (este contenedor no tiene GPU): el script
-  falla con el comando de compilación si el Jolteon encontrado no renderiza en GPU.
+  plano con el tiempo medido). La misma prueba corrió también en una copia limpia sacada de git
+  (`git archive HEAD moka`, sin `out/video/` ni nada ignorado): 54 s, `RESULTADO: OK`, así que
+  lo que el script necesita está versionado. Metal no se pudo probar (este contenedor no tiene
+  GPU): el script falla con el comando de compilación si el Jolteon encontrado no renderiza en
+  GPU.
 
 ## Limitaciones
 
