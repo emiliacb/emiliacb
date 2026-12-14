@@ -48,7 +48,8 @@ Run from the output directory (relative paths): `(cd out && hullyeah eval game.h
 | `density=` per material gives 1000 kg/m³ for aluminium | Keyword match is `alum`, not `alu` | Use `mass=` |
 | Engine imports 4 overlapping copies | LODs export as root nodes `*_LODn`, not LOD groups; hierarchy and instancing lost | Split LODs per file or regroup on import; strip instanced screws before |
 | URDF/MJCF inertia not positive-definite | Per-part inertia on thin/voxel parts | Export whole-body physics, check the tensor |
-| `.usda` makes every part its own rigid body (no joints) | Per-part `PhysicsRigidBodyAPI` | Use `.urdf` (fixed joints) or one body with the summed mass/CoM/inertia |
+| `.usda` makes every part its own rigid body (no joints) | Per-part `PhysicsRigidBodyAPI` | Use `.urdf`/MJCF `.xml` (one free body, fixed children) or one body with the summed mass/CoM/inertia from `--json` |
+| Glass/transparent parts opaque after Hullyeah | GLB round-trip drops `KHR_materials_transmission` | Restore transmission from the material library in a post-step |
 | `.tscn` has no mass/CoM; GLB has no physics | Mass/inertia go only to `.usda`, MJCF `.xml`, `.urdf` | Export one of those, or a JSON sidecar |
 | Godot shows hulls as visible meshes | Godot ignores `UCX_`; it wants a `-convcolonly` suffix | Rename on export or use an import script |
 | `voxel_remesh(res=…)` coarser than asked | `res` silently capped at 160 | Don't rely on it for envelopes; build the solid in the generator |
