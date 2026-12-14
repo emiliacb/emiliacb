@@ -28,19 +28,19 @@ g_moka_steel_stainless | mat("lk_steel_stainless", from="moka.steel_stainless", 
 g_moka_nickel_plated = valve_body
 g_moka_nickel_plated | mat("lk_nickel_plated", from="moka.nickel_plated", base=(0.66, 0.61, 0.53), metallic=1, rough=0.2, bevel_mm=0.15)
 
-# --- disassembly pose t=5.75087 s (explode.py)
+# --- disassembly pose t=5.75955 s (explode.py)
 funnel | move(0, 0, 0)
-gasket | rot(0, 0, 1196.776961) | move(0, 0, 0.008311)
-filter_plate | rot(0, 0, 1196.776961) | move(0, 0, 0.008311)
+gasket | rot(0, 0, 1199.840686) | move(0, 0, 0.008332)
+filter_plate | rot(0, 0, 1199.840686) | move(0, 0, 0.008332)
 x_collector = collector__alu_cast_satin + collector__alu_cast_raw + collector__alu_machined
-x_collector | rot(0, 0, 1196.776961) | move(0, 0, 0.008311)
-hinge_pin | rot(0, 0, 1196.776961) | move(0, 0, 0.008311)
+x_collector | rot(0, 0, 1199.840686) | move(0, 0, 0.008332)
+hinge_pin | rot(0, 0, 1199.840686) | move(0, 0, 0.008332)
 x_lid = lid__alu_cast_satin + lid__alu_cast_raw
-x_lid | rot(0, 0, 1196.776961) | move(0, 0, 0.008311)
-knob | rot(0, 0, 1196.776961) | move(0, 0, 0.008311)
-knob_screw | rot(0, 0, 1196.776961) | move(0, 0, 0.008311)
-handle | rot(0, 0, 1196.776961) | move(0, 0, 0.008311)
-handle_screw | rot(0, 0, 1196.776961) | move(0, 0, 0.008311)
+x_lid | rot(0, 0, 1199.840686) | move(0, 0, 0.008332)
+knob | rot(0, 0, 1199.840686) | move(0, 0, 0.008332)
+knob_screw | rot(0, 0, 1199.840686) | move(0, 0, 0.008332)
+handle | rot(0, 0, 1199.840686) | move(0, 0, 0.008332)
+handle_screw | rot(0, 0, 1199.840686) | move(0, 0, 0.008332)
 moka | rot(0, 0, -5) | place(z=0)
 moka_hidden = boiler__alu_machined + boiler__alu_cast_raw + collector__alu_cast_raw + collector__alu_machined + filter_plate + funnel + gasket + handle + handle_screw + hinge_pin + knob_screw + lid__alu_cast_raw + valve_pin
 moka_hidden | hero(false)
@@ -58,4 +58,4 @@ area_light("bg", size=(0.5, 0.5), ev=1.2, temp=3800, pos=(-0.0948, 0.24894, 0.39
 
 # --- camera (locked off)
 camera(fov=15, pos=(0.28715, -0.88376, 0.27952), target=(0, 0, 0.082))
-render(engine="pt", res=(1280, 720), spp=8, bounces=8, tone="agx", denoise="atrous", bloom=0.02, ev=-4.2, dark_field=true, seed=48, strict=true)
+render(engine="pt", res=(1280, 720), spp=8, bounces=8, tone="agx", denoise="atrous", bloom=0.02, ev=-4.2, dark_field=true, seed=53, strict=true)

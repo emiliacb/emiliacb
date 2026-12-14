@@ -44,6 +44,8 @@ VALVE_PIN_OUT = 1.0
 # the valve's thread is not modelled (shank 4.8 / hole 5.2 = the minor diameters); its pitch
 # only drives the teardown: M6 x 1, the thread a 10 mm hex and those diameters imply [assumed]
 VALVE_THREAD_P = 1.0
+VALVE_SHANK_IN = 1.6  # shank length past boss + wall; threaded to its end, so (like a bolt
+                      # through a nut) it has to come back out through the boss to be free
 
 # ---------------------------------------------------------------- funnel (embudo)
 F_T = 0.8           # sheet thickness

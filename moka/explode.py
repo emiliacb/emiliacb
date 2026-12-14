@@ -14,17 +14,20 @@ collector seat; the hinge pin slides out and the lid lifts off; the handle screw
 and the handle slides off the tongue; the knob screw is backed out from under the lid
 and the knob lifts off.
 
-Threads: every threaded joint turns until its thread is free -- turns = engaged length /
-lead, rising one lead per turn the whole time -- and only then moves on in a straight line.
-All threads are right-handed, so a part unscrews with a positive (right-hand-rule) rotation
-about the direction it withdraws in (the collector: counter-clockwise seen from above).
+Threads: every threaded joint turns until its thread is free -- until the inner end of the
+male thread has come out past the outer end of the female -- rising one lead per turn the
+whole time, and only then moves on in a straight line: turns = travel to free / lead.  That
+travel is the engaged length when the male thread ends inside the female, and more when it
+runs past it (the valve's shank, like a bolt through a nut).  All threads are right-handed,
+so a part unscrews with a positive (right-hand-rule) rotation about the direction it
+withdraws in (the collector: counter-clockwise seen from above).
 
-    joint                          lead      engaged   turns
-    collector off the boiler neck  2.5 mm    10.0 mm   4      (all of the male thread)
-    safety valve out of its boss   1.0 (M6)  4.57 mm   4.57   (boss + cast wall)
-    handle screw out of the tongue 0.7 (M4)  7.34 mm   10.5
-    knob screw out of the knob     0.7 (M4)  7.50 mm   10.7   (the knob is held: only the
-                                                               screw turns, from under the lid)
+    joint                          lead      engaged  travel to free  turns
+    collector off the boiler neck  2.5 mm    10.0 mm  10.0 mm         4      (all the male thread)
+    safety valve out of its boss   1.0 (M6)  4.57 mm  6.10 mm         6.1    (shank 1.5 mm past the wall)
+    handle screw out of the tongue 0.7 (M4)  7.34 mm  7.34 mm         10.5   (tip inside the tongue)
+    knob screw out of the knob     0.7 (M4)  7.50 mm  7.50 mm         10.7   (the knob is held: only
+                                                                              the screw turns)
 
 The two M4 screws are plain cylinders (no drive recess is modelled), so their turning cannot
 be seen; it is in the poses all the same (lint and render use the same ops).  make_video only
@@ -62,16 +65,21 @@ V_OUT = 26.0             # valve body, in all, out along its axis
 VP_OUT = 12.0            # pin out of the valve body
 
 # ----------------------------------------------------------------------- threads
+# *_FREE: travel until the thread is free (see the docstring); turns = *_FREE / lead.
 # collector: the male thread on the neck runs [THREAD_Z0, +THREAD_TURNS pitches]; the
-# collector's female thread runs from its skirt bottom (C_Z0) to NECK_TOP + 0.5
-# (gen_moka.collector) -> the whole male thread is engaged
+# collector's female thread from its skirt bottom (C_Z0, 0.4 mm lower) to NECK_TOP + 0.5
+# (gen_moka.collector) -> the whole male thread is engaged.  Sharp thread ends would free
+# only when the skirt bottom clears the male's top end (10.4 mm); Sculta fades the last 0.35
+# pitch of a thread, and lint (probed) finds the straight lift clean from 10.0 mm and
+# intersecting from 9.78 mm: free at the engaged length, 4 turns.
 _MALE = (P.THREAD_Z0, P.THREAD_Z0 + P.THREAD_TURNS * P.THREAD_P)
 _FEMALE = (P.C_Z0, P.NECK_TOP + 0.5)
 THREAD_LEAD = P.THREAD_P * P.THREAD_STARTS
 THREAD_ENGAGED = min(_MALE[1], _FEMALE[1]) - max(_MALE[0], _FEMALE[0])     # 10.0 mm
-TWIST_TURNS = THREAD_ENGAGED / THREAD_LEAD                                 # 4.0
+THREAD_FREE = THREAD_ENGAGED
+TWIST_TURNS = THREAD_FREE / THREAD_LEAD                                    # 4.0
 TWIST_DEG = 360.0 * TWIST_TURNS
-TWIST_RISE = THREAD_LEAD * TWIST_TURNS                                     # = engaged
+TWIST_RISE = THREAD_LEAD * TWIST_TURNS                                     # = THREAD_FREE
 
 
 def valve_frame():
@@ -81,20 +89,25 @@ def valve_frame():
     return p, n, tilt
 
 
-# valve: the tapped hole runs from the boss face (VALVE_BOSS_OUT off the facet) through the
-# cast wall (B_WALL measured level -> B_WALL * cos(facet lean) along the valve axis)
+# valve (gen_moka.valve): the tapped hole runs from the boss face (VALVE_BOSS_OUT off the
+# facet) through the cast wall (B_WALL measured level -> B_WALL * cos(facet lean) along the
+# valve axis): 4.57 mm engaged.  The shank, threaded from the hex down, is VALVE_BOSS_OUT +
+# B_WALL + VALVE_SHANK_IN long (0.1 of it inside the hex): its end has to come all the way
+# back to the boss face
 VALVE_ENGAGED = P.VALVE_BOSS_OUT + P.B_WALL * math.cos(math.radians(valve_frame()[2]))
-VALVE_TURNS = VALVE_ENGAGED / P.VALVE_THREAD_P                             # 4.57
+VALVE_FREE = P.VALVE_BOSS_OUT + P.B_WALL + P.VALVE_SHANK_IN - 0.1          # 6.1 mm
+VALVE_TURNS = VALVE_FREE / P.VALVE_THREAD_P                                # 6.1
 VALVE_DEG = 360.0 * VALVE_TURNS
 # knob screw (gen_moka.knob): shank from 0.1 mm under the lid's underside, KS_SHANK_L long;
-# the knob sits on the lid top, L_T above that underside
-KS_ENGAGED = P.KS_SHANK_L - P.L_T - 0.1                                    # 7.5 mm
-KS_DEG = 360.0 * KS_ENGAGED / P.SCREW_P
-# handle screw (gen_moka.handle): threaded from the tongue's outer face (TG_X) to its tip
+# the knob sits on the lid top, L_T above that underside; the tip ends inside the knob
+KS_FREE = P.KS_SHANK_L - P.L_T - 0.1                                       # 7.5 mm
+KS_DEG = 360.0 * KS_FREE / P.SCREW_P
+# handle screw (gen_moka.handle): threaded from the tongue's outer face (TG_X) to its tip,
+# which ends inside the tongue's blind hole
 _A_SCREW = P.C_A0 + (P.C_A1 - P.C_A0) * (P.H_SCREW_Z - P.C_Z0) / (P.C_TOP - P.C_Z0)
 HS_TIP_X = -_A_SCREW + P.C_WALL - P.H_SCREW_TIP
-HS_ENGAGED = HS_TIP_X - P.TG_X                                             # 7.34 mm
-HS_DEG = 360.0 * HS_ENGAGED / P.SCREW_P
+HS_FREE = HS_TIP_X - P.TG_X                                                # 7.34 mm
+HS_DEG = 360.0 * HS_FREE / P.SCREW_P
 
 # group that turns and lifts with the collector
 UPPER = ["collector", "gasket", "filter_plate", "hinge_pin", "lid", "knob", "knob_screw",
@@ -108,7 +121,7 @@ SPIN_INVISIBLE = ("valve_pin", "knob_screw", "handle_screw")
 TRACKS = {
     "twist":        (2.0,  6.8),     # collector group: 4 turns while it rises 10 mm
     "lift":         (6.8,  8.8),     # then straight up to C_UP (shot cut at 7.3 s)
-    "valve_screw":  (7.5, 11.9),     # valve: 4.57 turns while it backs out 4.57 mm
+    "valve_screw":  (7.4, 12.0),     # valve: 6.1 turns while it backs out 6.1 mm
     "funnel":       (7.9,  9.7),
     "gasket":       (9.2, 10.6),
     "filter_plate": (9.5, 10.9),
@@ -118,16 +131,17 @@ TRACKS = {
     "handle":       (11.0, 12.2),    # handle off the tongue once the screw is free
     "ks_screw":     (11.1, 11.9),    # knob screw: 10.7 turns, 7.5 mm down out of the knob
     "hs_out":       (11.8, 12.9),    # handle screw out of the handle
-    "valve_out":    (11.9, 12.6),    # valve straight out once its thread is free
+    "valve_out":    (12.0, 12.6),    # valve straight out once its thread is free
     "knob":         (11.9, 12.9),    # knob off the lid once its screw is free
     "ks_drop":      (11.9, 12.7),    # knob screw on down, out of the lid's clearance hole
     "valve_pin":    (12.3, 13.0),
 }
 # visible turns get a trapezoidal speed (smooth ramps over this fraction of the track at each
-# end, constant speed between): 1.18-1.25x the mean speed at the peak instead of smoothstep's
-# 1.5x, so the octagon (45 deg period) stays under 15 deg/frame and the valve hex (60 deg)
-# under 20 deg/frame -- well clear of the wagon-wheel half-period.  Everything else: smoothstep.
-RAMP = {"twist": 0.15, "valve_screw": 0.20}
+# end, constant speed between): 1.18x the mean speed at the peak instead of smoothstep's
+# 1.5x, so the octagon (45 deg period) stays under 15 deg/frame (1/3 of its period) and the
+# valve hex (60 deg) under 24 deg/frame (0.4) -- clear of the wagon-wheel half-period, where
+# a turn starts to read backwards.  Everything else: smoothstep.
+RAMP = {"twist": 0.15, "valve_screw": 0.15}
 # helix phase -> the straight move that may only start once that thread is free
 THREAD_THEN = {"twist": "lift", "valve_screw": "valve_out", "hs_screw": "handle",
                "ks_screw": "knob"}
@@ -199,9 +213,9 @@ def screw_state(name, t):
     """(spin deg, axial mm) of a threaded fastener's helix phase at time t."""
     u = prog(name, t)
     return {"twist": (TWIST_DEG * u, TWIST_RISE * u),
-            "valve_screw": (VALVE_DEG * u, VALVE_ENGAGED * u),
-            "hs_screw": (HS_DEG * u, HS_ENGAGED * u),
-            "ks_screw": (KS_DEG * u, KS_ENGAGED * u)}[name]
+            "valve_screw": (VALVE_DEG * u, VALVE_FREE * u),
+            "hs_screw": (HS_DEG * u, HS_FREE * u),
+            "ks_screw": (KS_DEG * u, KS_FREE * u)}[name]
 
 
 def pose(part, t, spin=True):
@@ -218,7 +232,7 @@ def pose(part, t, spin=True):
         deg, d = screw_state("valve_screw", t)
         if spin and _turned(deg):
             ops += _spin_about_valve_axis(deg)
-        d += (V_OUT - VALVE_ENGAGED) * prog("valve_out", t)
+        d += (V_OUT - VALVE_FREE) * prog("valve_out", t)
         if part == "valve_pin":
             d += VP_OUT * prog("valve_pin", t)
         ops.append(_along(n, d))
@@ -239,7 +253,7 @@ def pose(part, t, spin=True):
         deg, d = screw_state("ks_screw", t)
         if spin and _turned(deg):
             ops.append(("rot", (0, 0, -deg)))
-        ops.append(("move", (0, 0, -(d + (KS_DOWN - KS_ENGAGED) * prog("ks_drop", t)))))
+        ops.append(("move", (0, 0, -(d + (KS_DOWN - KS_FREE) * prog("ks_drop", t)))))
     elif part == "handle":
         ops.append(("move", (-H_OUT * prog("handle", t), 0, 0)))
     elif part == "handle_screw":
@@ -271,17 +285,18 @@ PARTS = ["boiler", "valve_body", "valve_pin", "funnel", "gasket", "filter_plate"
 def _check():
     """The thread rule, asserted on the numbers the poses use (rendering-animations-with-jolteon)."""
     assert abs(THREAD_ENGAGED - P.THREAD_TURNS * P.THREAD_P) < 1e-9, "male thread not all engaged"
-    for name, (deg_total, engaged, lead) in {
-            "twist": (TWIST_DEG, THREAD_ENGAGED, THREAD_LEAD),
-            "valve_screw": (VALVE_DEG, VALVE_ENGAGED, P.VALVE_THREAD_P),
-            "hs_screw": (HS_DEG, HS_ENGAGED, P.SCREW_P),
-            "ks_screw": (KS_DEG, KS_ENGAGED, P.SCREW_P)}.items():
+    assert VALVE_FREE > VALVE_ENGAGED and HS_FREE > 0 and KS_FREE > 0
+    for name, (deg_total, free, lead) in {
+            "twist": (TWIST_DEG, THREAD_FREE, THREAD_LEAD),
+            "valve_screw": (VALVE_DEG, VALVE_FREE, P.VALVE_THREAD_P),
+            "hs_screw": (HS_DEG, HS_FREE, P.SCREW_P),
+            "ks_screw": (KS_DEG, KS_FREE, P.SCREW_P)}.items():
         t0, t1 = TRACKS[name]
         a0, z0 = screw_state(name, t0)
         a1, z1 = screw_state(name, t1)
-        # total angle / 360 = engaged length / lead, and the travel on the helix = engaged
-        assert abs((a1 - a0) / 360.0 - engaged / lead) < 1e-9, name
-        assert abs((z1 - z0) - engaged) < 1e-9, name
+        # total angle / 360 = travel to free / lead, and the travel on the helix = that travel
+        assert abs((a1 - a0) / 360.0 - free / lead) < 1e-9, name
+        assert abs((z1 - z0) - free) < 1e-9, name
         # rise = turns x lead at every instant, not only at the ends
         for k in range(101):
             a, z = screw_state(name, t0 + (t1 - t0) * k / 100.0)
@@ -307,7 +322,7 @@ LINT_TIMES = sorted(
     # the first ~0.1 mm of ANY separation the gap is inside Sculta's grazing window (5e-4 x
     # the pair's bbox diagonal) and lint reports GRAZING_GAP (t=7.6: boiler<->valve_body,
     # 0.00058 mm) -- a real, invisible gap of a part starting to move away, not a defect
-    + [time_at("valve_screw", 0.5 / VALVE_ENGAGED)]
+    + [time_at("valve_screw", 0.5 / VALVE_FREE)]
     + [8.4, 9.0, 9.9, 10.5, 10.7, 11.5, 11.8, 12.3, 12.6, DURATION])
 
 
@@ -334,14 +349,14 @@ def _num(v):
 
 def thread_report():
     """Per threaded part, at the first and last FRAME of its helix phase: angle and travel,
-    turns against engaged length / lead; plus the peak turn per frame of the visible ones."""
+    turns against travel to free / lead; plus the peak turn per frame of the visible ones."""
     fr = frames()
     rows = []
-    for name, part, lead, engaged, period in (
-            ("twist", "collector", THREAD_LEAD, THREAD_ENGAGED, 45.0),
-            ("valve_screw", "valve_body", P.VALVE_THREAD_P, VALVE_ENGAGED, 60.0),
-            ("hs_screw", "handle_screw", P.SCREW_P, HS_ENGAGED, None),
-            ("ks_screw", "knob_screw", P.SCREW_P, KS_ENGAGED, None)):
+    for name, part, lead, free, period in (
+            ("twist", "collector", THREAD_LEAD, THREAD_FREE, 45.0),
+            ("valve_screw", "valve_body", P.VALVE_THREAD_P, VALVE_FREE, 60.0),
+            ("hs_screw", "handle_screw", P.SCREW_P, HS_FREE, None),
+            ("ks_screw", "knob_screw", P.SCREW_P, KS_FREE, None)):
         t0, t1 = TRACKS[name]
         inside = [(i, t) for i, t in fr if t0 - 1.0 / FPS < t < t1 + 1.0 / FPS]
         first = max((it for it in fr if it[1] <= t0), key=lambda it: it[1])
@@ -350,7 +365,7 @@ def thread_report():
         a1, z1 = screw_state(name, last[1])
         steps = [abs(screw_state(name, t)[0] - screw_state(name, tp)[0])
                  for (_i, tp), (_j, t) in zip(inside, inside[1:])]
-        rows.append((name, part, first, last, a0, a1, z0, z1, lead, engaged, max(steps), period))
+        rows.append((name, part, first, last, a0, a1, z0, z1, lead, free, max(steps), period))
     return rows
 
 
@@ -358,13 +373,13 @@ if __name__ == "__main__":
     print(f"collector up {C_UP:.1f} mm, funnel up {F_UP}, gasket up {G_UP:.1f}, plate up {FP_UP:.1f}")
     print(f"frames: {len(frames())} at {FPS} fps ({DURATION} s)")
     print("threaded parts (first/last frame of the helix phase):")
-    for name, part, first, last, a0, a1, z0, z1, lead, engaged, step, period in thread_report():
+    for name, part, first, last, a0, a1, z0, z1, lead, free, step, period in thread_report():
         turns = (a1 - a0) / 360.0
-        ok = abs(turns - engaged / lead) < 1e-6 and abs((z1 - z0) - engaged) < 1e-6
+        ok = abs(turns - free / lead) < 1e-6 and abs((z1 - z0) - free) < 1e-6
         vis = f", peak {step:.1f} deg/frame = {step / period:.2f} of its {period:.0f} deg symmetry" \
             if period else " (round: turning not visible)"
         print(f"  {part:13s} f{first[0]:04d} t={first[1]:.3f}: {a0:8.1f} deg {z0:6.2f} mm -> "
               f"f{last[0]:04d} t={last[1]:.3f}: {a1:8.1f} deg {z1:6.2f} mm | turns {turns:.3f} "
-              f"= engaged {engaged:.3f} / lead {lead} = {engaged / lead:.3f} {'OK' if ok else 'MISMATCH'}"
+              f"= travel to free {free:.3f} / lead {lead} = {free / lead:.3f} {'OK' if ok else 'MISMATCH'}"
               f"{vis}")
     print("lint times:", [round(t, 4) for t in LINT_TIMES])

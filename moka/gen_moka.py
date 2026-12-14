@@ -110,7 +110,7 @@ def valve():
     p, n, tilt = _valve_frame()
     out = []
     s0 = P.VALVE_BOSS_OUT                       # boss face
-    shank_l = s0 + P.B_WALL + 1.6
+    shank_l = s0 + P.B_WALL + P.VALVE_SHANK_IN
     hex_r = P.VALVE_HEX_AF / 2 / math.cos(math.radians(30))
     out.append("_v_shank = " + _on_valve_axis(
         f"cyl(2.4, {f(shank_l)}, segs=48, axis=x)", s0 - shank_l / 2 + 0.1, p, n, tilt))

@@ -35,7 +35,7 @@ python3 render/make_video.py --animatic       # 480x270 plates, 4 spp, no blur -
 python3 render/make_video.py                  # final -> renders/moka_desarme.mp4
 python3 render/make_video.py --stride 0:2 & python3 render/make_video.py --stride 1:2
 python3 render/make_video.py --qa --res 640x360 --spp 256   # strict stills, 1 per second
-python3 render/make_video.py --threads        # turns vs engaged length / lead, per part
+python3 render/make_video.py --threads        # turns vs travel to free / lead, per part
 """
 import argparse
 import csv
@@ -707,14 +707,14 @@ def contact_sheet(frames_dir, out, every=12, cols=5):
 def threads_check(res=PLATE_RES):
     """Motion against the mechanism, from the frame times the video actually has."""
     print("threaded parts, first/last frame of the helix phase (explode.thread_report):")
-    for name, part, first, last, a0, a1, z0, z1, lead, engaged, step, period in X.thread_report():
+    for name, part, first, last, a0, a1, z0, z1, lead, free, step, period in X.thread_report():
         turns = (a1 - a0) / 360.0
-        ok = abs(turns - engaged / lead) < 1e-6 and abs((z1 - z0) - engaged) < 1e-6
+        ok = abs(turns - free / lead) < 1e-6 and abs((z1 - z0) - free) < 1e-6
         vis = (f"peak {step:.1f} deg/frame ({step / period:.2f} of its {period:.0f} deg symmetry)"
                if period else "round part: its turning cannot be seen")
         print(f"  {part:13s} f{first[0]:04d}..f{last[0]:04d}: {a0:7.1f} -> {a1:7.1f} deg, "
-              f"{z0:5.2f} -> {z1:5.2f} mm: {turns:.3f} turns, engaged/lead = "
-              f"{engaged:.3f}/{lead} = {engaged / lead:.3f} -> {'OK' if ok else 'MISMATCH'}; {vis}")
+              f"{z0:5.2f} -> {z1:5.2f} mm: {turns:.3f} turns, travel to free / lead = "
+              f"{free:.3f}/{lead} = {free / lead:.3f} -> {'OK' if ok else 'MISMATCH'}; {vis}")
     fr = X.frames()
     ns = [(i, t, n_subframes(t, shot_at(t), res)) for i, t in fr]
     print("blur samples per frame: max", max(n for _i, _t, n in ns),
