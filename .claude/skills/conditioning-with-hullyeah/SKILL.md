@@ -13,6 +13,7 @@ Core rule: **condition a game variant, not the showpiece.** A hollow cutaway or 
 ## Input: build a game variant
 - From the same generator: `gen_asset.py --game` → solid exterior, no interiors, no screws/sub-centimetre detail.
 - Hullyeah can't delete parts by name — strip screws, internals and panels **in the generator**, not after.
+- **No generator available?** Still build a solid: a Sculta proxy (revolve the outer profile measured from the mesh's radii along the axis, plus each wing/fin as its own part), or an older generator after checking its part bboxes against the kit. Stripping nodes from the GLB removes screws but leaves the skins hollow — that is not a game variant.
 - Hollow input symptoms: concavity stuck ~0.6 whatever `concavity=` says, hulls ≈ parts, mass/CoM far off (skins weigh only the sheet; one solid internal casing drags the CoM).
 
 ## Pipeline that works
@@ -46,6 +47,7 @@ Run from the output directory (relative paths): `(cd out && hullyeah eval game.h
 | `assert self_intersections == 0` fails | Fasteners seated in skins (by design) | `assert within_intersections == 0` |
 | `density=` per material gives 1000 kg/m³ for aluminium | Keyword match is `alum`, not `alu` | Use `mass=` |
 | Engine imports 4 overlapping copies | LODs export as root nodes `*_LODn`, not LOD groups; hierarchy and instancing lost | Split LODs per file or regroup on import; strip instanced screws before |
+| URDF/MJCF inertia not positive-definite | Per-part inertia on thin/voxel parts | Export whole-body physics, check the tensor |
 | `.tscn` has no mass/CoM; GLB has no physics | Mass/inertia go only to `.usda`, MJCF `.xml`, `.urdf` | Export one of those, or a JSON sidecar |
 | Godot shows hulls as visible meshes | Godot ignores `UCX_`; it wants a `-convcolonly` suffix | Rename on export or use an import script |
 | `voxel_remesh(res=…)` coarser than asked | `res` silently capped at 160 | Don't rely on it for envelopes; build the solid in the generator |
