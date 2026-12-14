@@ -1,14 +1,24 @@
 #!/usr/bin/env python3
 """Video: the moka pot comes apart on the stone worktop (choreography: explode.py).
 
-Two locked-off shots with a cut on the lift: A, close, while the collector unscrews (its
-4 turns); B, wide, while everything comes apart.  Why locked-off: on 4 CPU cores a frame
-gets ~24 samples, and the denoised stone keeps ~10 % grain.  With a fixed camera and the
-same seeds in every frame, static pixels render IDENTICALLY frame to frame, so that grain
-is frozen into the stone like texture; a moving camera would slide it over the image
-("shower door") or make it boil.  No digital zoom either: resampling a slowly moving
-crop would make that pixel-sized grain shimmer, and 1440x810 plates cost 27 % more.
-The crop machinery stays as the framing check (every part inside a 4.5 % border).
+Six shots (SHOTS), each a locked-off camera seen through a virtual camera that zooms and
+reframes inside it (`view` keys): O, low hero of the assembled pot, slow push-in; A, 3/4 from
+above while the collector starts unscrewing, push-in toward the thread; T, macro at the joint:
+the boiler's thread comes out from under the skirt, the collector lifts out of frame, the
+valve starts turning, the funnel rises; B, wide 3/4 while the stack opens; U, the upper half
+from the handle side (hinge pin, screws, lid, handle, knob), pulling back as they rise; W,
+wide from the handle side, the last parts, then a slow push-in over the final hold.
+Why locked-off cameras: on 4 CPU cores a frame gets ~24 samples, and the denoised stone keeps
+~10 % grain.  With a fixed camera and the same seeds in every frame, static pixels render
+IDENTICALLY frame to frame, so that grain is frozen into the stone like texture; a camera that
+travels (dolly, orbit: parallax) would slide it over the image ("shower door") or make it boil
+unless every frame got several times the samples.  A zoom or a reframe from a fixed position
+has no parallax: it is a crop of the fixed camera's frame.  So the final renders each shot's
+source frame (fixed camera, its largest zoom x the output size) and crops it per frame (VIEW:
+pending until the animatic is approved -- main() refuses finals until then); the grain then
+moves with the surfaces, as texture does.  The animatic renders the virtual camera directly
+(window_text: lens + shift, the same framing to the pixel, depth of field included).
+framing() checks every frame: the shot's `keep` parts inside the frame with a 4.5 % border.
 
 Every plate is an independent path-traced still of the SAME scene: the assembled GLB
 (out/moka.glb), each part posed in model space with the ops from explode.py, then the
@@ -31,7 +41,7 @@ it touches); PNGs are written to a temp name and renamed; plates, motion windows
 bakelite windows are cached by scene hash.  --stride k:n splits the frames over n workers.
 
 python3 render/make_video.py --still 6.5 --res 1280x720 --spp 24 --tag ld1   # one look
-python3 render/make_video.py --animatic       # 480x270 plates, 4 spp, no blur -> out/video
+python3 render/make_video.py --animatic       # 480x270, 4 spp, <= 6 blur samples -> out/video
 python3 render/make_video.py                  # final -> renders/moka_desarme.mp4
 python3 render/make_video.py --stride 0:2 & python3 render/make_video.py --stride 1:2
 python3 render/make_video.py --qa --res 640x360 --spp 256   # strict stills, 1 per second
@@ -89,17 +99,45 @@ MW_SEED0 = 2000
 ACTION_MARGIN = 96
 SEAM_IN, SEAM_W = 40, 8
 
-# shots: locked-off cameras (world frame) + digital zoom keys (t, zoom>=1)
-CUT = X.TRACKS["lift"][0] + 0.5             # 0.5 s into the straight lift, threads long free
+# SHOTS: each a locked-off camera (world frame; target = (tx, ty, tz)) seen through a
+# virtual camera: `view` keys (t, zoom >= 1, cx, cy) frame part of the shot's source frame
+# (zoom 1 = all of it; cx, cy = the frame centre, 0..1 across / down the source), interpolated
+# by `ease` ("linear", "in": from rest, "inout").  Zoom and reframing from a fixed camera
+# position are exactly what a zoom lens and a shift do (no parallax), so the final renders the
+# shot's source frame once per frame, grain frozen as before, and crops it (see VIEW).
+# `keep`: parts that must stay inside the frame (default all; the macro and the upper-half
+# shot frame part of the pot on purpose).  Lights stay fixed in the world; `lights_off` drops
+# a light that misbehaves from that angle.
+UPPER = ("collector", "lid", "knob", "knob_screw", "handle", "handle_screw", "hinge_pin")
 SHOTS = [
-    dict(name="A", t0=0.0, t1=CUT, cam=dict(az=18.0, el=12.0, dist=0.95, tz=0.082, fov=15.0),
-         zoom=[(0.0, 1.0)]),
-    # B drops rim_l: from this wider angle it no longer reaches a facet the camera sees
-    # (pot within 1-3 % with it off), but the plane of its panel crosses the visible
-    # worktop at the light's foot -> a hard-edged wedge of light on the left
-    dict(name="B", t0=CUT, t1=X.DURATION, cam=dict(az=30.0, el=10.0, dist=1.55, tz=0.166, fov=15.0),
-         zoom=[(CUT, 1.0)], lights_off=("rim_l",)),
+    # O: low hero from the spout side, the assembled pot; slow push-in (the 2 s start hold)
+    dict(name="O", t0=0.0, t1=2.0, cam=dict(az=55.0, el=2.0, dist=1.1, tz=0.078, fov=12.0),
+         view=[(0.0, 1.0, 0.5, 0.5), (2.0, 1.15, 0.5, 0.5)], ease="in"),
+    # A: 3/4 from above, the twist's first 2 turns; push-in toward the thread
+    dict(name="A", t0=2.0, t1=4.6, cam=dict(az=18.0, el=12.0, dist=0.95, tz=0.082, fov=15.0),
+         view=[(2.0, 1.0, 0.5, 0.5), (4.6, 1.18, 0.5, 0.53)]),
+    # T: macro at the joint, low: the boiler thread comes out from under the skirt (last 2
+    # turns), the collector lifts out of frame, the valve starts turning, the funnel rises
+    dict(name="T", t0=4.6, t1=8.4, cam=dict(az=-20.0, el=4.0, dist=0.45, tz=0.054, fov=9.0,
+                                            fstop=16.0, focus=0.415),
+         view=[(4.6, 1.0, 0.5, 0.5), (8.4, 1.08, 0.5, 0.55)], keep=("valve_body",)),
+    # B: wide 3/4 (the previous wide shot): the stack opens -- funnel, gasket, filter plate.
+    # It drops rim_l: from this angle it no longer reaches a facet the camera sees (pot within
+    # 1-3 % with it off), but the plane of its panel crosses the visible worktop at the
+    # light's foot -> a hard-edged wedge of light on the left
+    dict(name="B", t0=8.4, t1=10.4, cam=dict(az=30.0, el=10.0, dist=1.55, tz=0.166, fov=15.0),
+         view=[(8.4, 1.12, 0.501, 0.562), (10.4, 1.18, 0.501, 0.562)], lights_off=("rim_l",)),
+    # U: the upper half from the handle side: hinge pin, handle screw, lid, handle, knob;
+    # pulls back as the lid and knob rise
+    dict(name="U", t0=10.4, t1=12.2, cam=dict(az=-65.0, el=16.0, dist=1.15, tz=0.262, fov=9.0,
+                                              tx=-0.03),
+         view=[(10.4, 1.12, 0.533, 0.56), (12.2, 1.06, 0.533, 0.50)], keep=UPPER),
+    # W: wide from the handle side: the last parts come off; in the final hold, slow push-in
+    dict(name="W", t0=12.2, t1=X.DURATION, cam=dict(az=-35.0, el=12.0, dist=2.0, tz=0.17, fov=15.0,
+                                                    tx=-0.045),
+         view=[(13.0, 1.18, 0.503, 0.50), (X.DURATION, 1.30, 0.503, 0.50)], ease="in"),
 ]
+BG_AZ = 24.0                                # warm background pool: placed for the hero side
 MARGIN = 0.045                              # min free border around the subject (of frame)
 
 # strict judges visibility only on parts in view in EVERY frame; parts that start inside
@@ -221,16 +259,19 @@ def build_scene(t, shot, res, spp, seed, bounces=8):
     sc.add(f'area_light("card", size={cd["size"]}, ev={_ev("card", cd["ev"])}, temp={cd["temp"]}, '
            f'pos=({card[0]:.4f}, {card[1]:.4f}, {card[2]}), target=(0, 0, 0.11), spread=120)')
     # warm pool on the counter BEHIND the subject, between the two shot azimuths
-    mid_az = 0.5 * (SHOTS[0]["cam"]["az"] + SHOTS[1]["cam"]["az"])
+    mid_az = BG_AZ
     r_mid, f_mid = image_axes(mid_az)
     pool = (-f_mid[0] * 0.75 + r_mid[0] * 0.10, -f_mid[1] * 0.75 + r_mid[1] * 0.10, 0.05)
     sc.area("bg", pool, az=mid_az - 10, el=35, dist=0.6, size=(0.5, 0.5), ev=_ev("bg", c["bg_ev"]),
             temp=3800, spread=60)
 
-    target = (0.0, 0.0, cam["tz"])
+    target = cam_target(cam)
     pos = sph(target, cam["az"], cam["el"], cam["dist"])
+    dof = ""
+    if cam.get("fstop"):                    # focus: distance from the camera (m)
+        dof = f", fstop={f(cam['fstop'])}, focus={f(cam.get('focus', cam['dist']))}"
     sc.add("", "# --- camera (locked off)",
-           f"camera(fov={f(cam['fov'])}, pos={t3(pos)}, target={t3(target)})")
+           f"camera(fov={f(cam['fov'])}, pos={t3(pos)}, target={t3(target)}{dof})")
     sc.add(f'render(engine="pt", res=({res[0]}, {res[1]}), spp={spp}, bounces={bounces}, '
            f'tone="agx", denoise="atrous", bloom=0.02, ev={c["ev"]}, dark_field=true, '
            f'seed={seed}, strict=true)')
@@ -289,8 +330,12 @@ def done(png, key):
 
 # ----------------------------------------------------------------------------- framing
 
+def cam_target(cam):
+    return (cam.get("tx", 0.0), cam.get("ty", 0.0), cam["tz"])
+
+
 def camera_basis(cam, res):
-    target = np.array([0.0, 0.0, cam["tz"]])
+    target = np.array(cam_target(cam))
     pos = np.array(sph(tuple(target), cam["az"], cam["el"], cam["dist"]))
     fw = target - pos
     fw /= np.linalg.norm(fw)
@@ -348,14 +393,22 @@ def moving_parts(t, shot):
 
 def motion(t, shot, res):
     """(longest screen path of a moving box corner within the shutter, in px; screen box of
-    everything that moves) -- None when nothing moves."""
+    everything that moves) -- None when nothing moves.  A part that stays out of the frame for
+    the whole shutter is left out (the macro: the collector lifting far above it)."""
     moving, t0, t1 = moving_parts(t, shot)
-    if not moving:
+    paths, pts = [], []
+    for part in moving:
+        uv = [project(part_corners([part], tt), shot["cam"], res) for tt in np.linspace(t0, t1, 9)]
+        allp = np.concatenate(uv)
+        if (allp[:, 0].max() < 0 or allp[:, 0].min() > res[0] or allp[:, 1].max() < 0
+                or allp[:, 1].min() > res[1]):
+            continue
+        paths.append(float(sum(np.linalg.norm(b - a, axis=1) for a, b in zip(uv, uv[1:])).max()))
+        pts.append(allp)
+    if not pts:
         return 0.0, None
-    uv = [project(part_corners(moving, tt), shot["cam"], res) for tt in np.linspace(t0, t1, 9)]
-    path = sum(np.linalg.norm(b - a, axis=1) for a, b in zip(uv, uv[1:]))
-    allp = np.concatenate(uv)
-    return float(path.max()), (allp[:, 0].min(), allp[:, 1].min(), allp[:, 0].max(), allp[:, 1].max())
+    allp = np.concatenate(pts)
+    return max(paths), (allp[:, 0].min(), allp[:, 1].min(), allp[:, 0].max(), allp[:, 1].max())
 
 
 def n_subframes(t, shot, res):
@@ -363,49 +416,59 @@ def n_subframes(t, shot, res):
     return int(min(max(math.ceil(blur / BLUR_STEP), SUBFRAMES), MAX_SUBFRAMES))
 
 
-def zoom_at(shot, t):
-    keys = shot["zoom"]
+ANIM_SPP = 4                                # animatic: 480x270, pt, 4 spp per sample
+ANIM_BLUR_STEP, ANIM_MAX_SUB = 4.0, 6       # ... and a few shutter samples where things move
+
+
+def animatic_jobs(t, res):
+    """Scene texts of an animatic frame: the shot's virtual camera rendered directly at res,
+    with up to ANIM_MAX_SUB shutter samples where parts move fast, so a fast turn reads as
+    blur (as in the final) and not as strobing when the motion is judged."""
+    s = shot_at(t)
+    box = view_box(s, t, OUT_RES)
+    blur = motion(t, s, OUT_RES)[0] * res[0] / (box[2] - box[0])     # in animatic pixels
+    n = int(min(max(math.ceil(blur / ANIM_BLUR_STEP), 1), ANIM_MAX_SUB))
+    return [window_text(build_scene(tt, s, OUT_RES, ANIM_SPP, SEED0 + k).text(), box, OUT_RES,
+                        out=res) for k, tt in enumerate(shutter_times(t, s, n))]
+
+
+def view_at(shot, t):
+    """(zoom, cx, cy) of the shot's virtual camera at time t (see SHOTS)."""
+    keys = shot["view"]
     if t <= keys[0][0]:
-        return keys[0][1]
-    for (t0, z0), (t1, z1) in zip(keys, keys[1:]):
-        if t <= t1:
-            return z0 + (z1 - z0) * X.ease((t - t0) / (t1 - t0))
-    return keys[-1][1]
+        return keys[0][1:]
+    for k0, k1 in zip(keys, keys[1:]):
+        if t <= k1[0]:
+            u = (t - k0[0]) / (k1[0] - k0[0])
+            mode = shot.get("ease", "linear")
+            u = X.ease(u) if mode == "inout" else u * u if mode == "in" else u
+            return tuple(a + (b - a) * u for a, b in zip(k0[1:], k1[1:]))
+    return keys[-1][1:]
 
 
-def crop_windows(frames, res=PLATE_RES):
-    """Per frame crop box in plate pixels: zoom from the shot keys, centre on the subject
-    (smoothed over time), clamped inside the plate.  Returns boxes + framing warnings."""
-    boxes = part_boxes()
+def view_box(shot, t, res):
+    """The virtual camera's frame in source pixels (floats): zoom and centre from the view
+    keys, kept inside the source frame."""
+    z, cx, cy = view_at(shot, t)
     W, H = res
-    aspect = OUT_RES[0] / OUT_RES[1]
-    out, warn = {}, []
-    for shot in SHOTS:
-        fr = [(i, t) for i, t in frames if shot_at(t) is shot]
-        if not fr:
-            continue
-        bb = np.array([subject_bbox(t, shot["cam"], res, boxes) for _i, t in fr])
-        cx = (bb[:, 0] + bb[:, 2]) / 2
-        cyv = (bb[:, 1] + bb[:, 3]) / 2
-        k = np.exp(-0.5 * (np.arange(-24, 25) / 8.0) ** 2)
-        k /= k.sum()
+    w, h = W / z, H / z
+    x0 = min(max(cx * W - w / 2, 0.0), W - w)
+    y0 = min(max(cy * H - h / 2, 0.0), H - h)
+    return x0, y0, x0 + w, y0 + h
 
-        def smooth(v):
-            return np.convolve(np.pad(v, 24, mode="edge"), k, mode="valid")
-        cx, cyv = smooth(cx), smooth(cyv)
-        for n, (i, t) in enumerate(fr):
-            z = zoom_at(shot, t)
-            h = H / z
-            w = h * aspect
-            x0 = min(max(cx[n] - w / 2, 0.0), W - w)
-            y0 = min(max(cyv[n] - h / 2, 0.0), H - h)
-            out[i] = (x0, y0, x0 + w, y0 + h)
-            m = MARGIN * h
-            b = bb[n]
-            if b[0] < x0 + m or b[2] > x0 + w - m or b[1] < y0 + m or b[3] > y0 + h - m:
-                warn.append(f"f{i:04d} t={t:.2f} shot {shot['name']}: subject {b.round(0)} "
-                            f"outside crop {np.round(out[i], 0)} - margin")
-    return out, warn
+
+def framing(frames, res=OUT_RES):
+    """Every kept part inside the virtual camera's frame with a MARGIN border, per frame."""
+    warn = []
+    for i, t in frames:
+        s = shot_at(t)
+        x0, y0, x1, y1 = view_box(s, t, res)
+        b = subject_bbox(t, s["cam"], res, s.get("keep") or part_boxes())
+        m = MARGIN * (y1 - y0)
+        if b[0] < x0 + m or b[2] > x1 - m or b[1] < y0 + m or b[3] > y1 - m:
+            warn.append(f"f{i:04d} t={t:.2f} shot {s['name']}: kept parts {np.round(b, 0)} "
+                        f"outside the frame {np.round((x0, y0, x1, y1), 0)} - margin")
+    return warn
 
 
 # ----------------------------------------------------------------------------- plates
@@ -631,25 +694,34 @@ def bk_windows(times, shot, res):
     return boxes
 
 
-def window_text(text, box, res):
+def window_text(text, box, res, out=None):
+    """The scene's camera made off-axis to see only `box` (pixels of the `res` frame, may be
+    fractional), rendered at `out` (default: the box's own size, 1:1).  Pixel-exact for the
+    bakelite / motion / action windows; with `out` it is the virtual camera of a shot."""
     x0, y0, x1, y1 = box
     w, h = x1 - x0, y1 - y0
     cx, cy = (x0 + x1) / 2.0, (y0 + y1) / 2.0
-    out = []
+    ow, oh = out or (int(round(w)), int(round(h)))
+    lines = []
     for line in text.splitlines():
         if line.startswith("camera("):
             # camera(fov=) is clamped to >= 5 deg (jolteon-dsl), a window needs less: give
             # lens= instead (36 mm sensor; camera() runs at the default square resolution,
             # so its fov_x = fov_y = 2 atan(18 / lens), unclamped)
             m = re.match(r"camera\(fov=([\d.]+), (.*)$", line)
-            half = math.tan(math.radians(float(m.group(1))) / 2) * h / res[1]
+            full = math.tan(math.radians(float(m.group(1))) / 2)
+            half = full * h / res[1]
+            rest = m.group(2)
+            fs = re.search(r"fstop=([\d.]+)", rest)
+            if fs:      # aperture = focal length / fstop: keep the shot's aperture (same blur)
+                rest = rest.replace(fs.group(0), f"fstop={float(fs.group(1)) * full / half:.6f}")
             line = (f"camera(lens={18.0 / half:.6f}, shift=({(cx - res[0] / 2) / w:.6f}, "
-                    f"{(res[1] / 2 - cy) / h:.6f}), {m.group(2)}")
+                    f"{(res[1] / 2 - cy) / h:.6f}), {rest}")
         elif line.startswith("render("):
-            line = re.sub(r"res=\(\d+, \d+\)", f"res=({w}, {h})", line)
+            line = re.sub(r"res=\(\d+, \d+\)", f"res=({ow}, {oh})", line)
             line = line.replace("strict=true", "strict=false")
-        out.append(line)
-    return "\n".join(out) + "\n"
+        lines.append(line)
+    return "\n".join(lines) + "\n"
 
 
 def mask_text(wtext, group=BK_GROUP, group_def=None):
@@ -748,16 +820,45 @@ def encode(frames_dir, out, fades=True):
     print("->", out)
 
 
-def contact_sheet(frames_dir, out, every=12, cols=5):
-    pngs = sorted(p for p in os.listdir(frames_dir) if re.fullmatch(r"f\d{4}\.png", p))[::every]
-    ims = [Image.open(os.path.join(frames_dir, p)).convert("RGB") for p in pngs]
-    w, h = ims[0].size
-    tw, th = w // 3, h // 3
+def _thumbs(frames_dir, picks, cols, tw):
+    """Sheet of labelled thumbnails: picks = [(frame index, label)]."""
+    from PIL import ImageDraw
+    ims = []
+    for i, label in picks:
+        im = Image.open(os.path.join(frames_dir, f"f{i:04d}.png")).convert("RGB")
+        th = round(tw * im.size[1] / im.size[0])
+        im = im.resize((tw, th), Image.LANCZOS)
+        d = ImageDraw.Draw(im)
+        d.rectangle((0, 0, tw, 13), fill=(0, 0, 0))
+        d.text((4, 1), label, fill=(255, 230, 120))
+        ims.append(im)
+    th = ims[0].size[1]
     rows = (len(ims) + cols - 1) // cols
-    sheet = Image.new("RGB", (cols * tw, rows * th), (255, 255, 255))
+    sheet = Image.new("RGB", (cols * (tw + 4) + 4, rows * (th + 4) + 4), (40, 40, 40))
     for n, im in enumerate(ims):
-        sheet.paste(im.resize((tw, th), Image.LANCZOS), ((n % cols) * tw, (n // cols) * th))
-    save_png(sheet, out)
+        sheet.paste(im, (4 + (n % cols) * (tw + 4), 4 + (n // cols) * (th + 4)))
+    return sheet
+
+
+def contact_sheet(frames_dir, out, every=12, cols=6, tw=320):
+    """Every `every`-th frame, labelled frame / time / shot / zoom."""
+    picks = []
+    for i, t in X.frames()[::every]:
+        s = shot_at(t)
+        picks.append((i, f"f{i:04d} {t:5.2f}s {s['name']} x{view_at(s, t)[0]:.2f}"))
+    save_png(_thumbs(frames_dir, picks, cols, tw), out)
+    print("->", out)
+
+
+def shots_sheet(frames_dir, out, cols=4, tw=400):
+    """One row per shot: its first frame, two in between, its last -- the camera moves."""
+    picks, fr = [], X.frames()
+    for s in SHOTS:
+        idx = [i for i, t in fr if shot_at(t) is s]
+        for i in (idx[0], idx[len(idx) // 3], idx[2 * len(idx) // 3], idx[-1]):
+            t = fr[i][1]
+            picks.append((i, f"{s['name']}  f{i:04d}  {t:5.2f}s  zoom {view_at(s, t)[0]:.2f}"))
+    save_png(_thumbs(frames_dir, picks, cols, tw), out)
     print("->", out)
 
 
@@ -861,13 +962,16 @@ def main():
 
     kind = "animatic" if a.animatic else "final"
     res = (480, 270) if a.animatic else PLATE_RES
-    sub, spp = (1, 4) if a.animatic else (SUBFRAMES, SUB_SPP)
-    _windows, warn = crop_windows(frames, res)
+    sub, spp = (1, ANIM_SPP) if a.animatic else (SUBFRAMES, SUB_SPP)
+    warn = framing(frames)
     for w_ in warn[:40]:
         print("!! framing:", w_)
     if a.framing:
         print(f"framing: {len(warn)} frames violate the {MARGIN:.1%} margin")
         return
+    if kind == "final" and not a.encode_only:
+        raise SystemExit("final: the shots' virtual camera (view keys) is not applied to the "
+                         "final frames yet -- render the animatic, get it approved, then add VIEW")
     kind_dir = os.path.join(VIDEO, kind)
     plates_dir, frames_dir = os.path.join(kind_dir, "plates"), os.path.join(kind_dir, "frames")
     mw_dir, bk_dir = os.path.join(kind_dir, "mw"), os.path.join(kind_dir, "bk")
@@ -886,7 +990,7 @@ def main():
         """(rest plate texts or None, frame texts, action window or None, motion jobs or None,
         frame key).  Animatic: full-frame plates, nothing else."""
         if a.animatic:
-            texts = plate_jobs(t, res, sub, spp)
+            texts = animatic_jobs(t, res)
             return None, texts, None, None, text_key(texts)
         s = shot_at(t)
         win = action_window(s, res)
@@ -962,8 +1066,9 @@ def main():
     if len(ready) == len(frames):
         out = (os.path.join(ROOT, "renders", "moka_desarme.mp4") if kind == "final"
                else os.path.join(VIDEO, "animatic.mp4"))
-        encode(src_dir, out, fades=(kind == "final"))
+        encode(src_dir, out)
         contact_sheet(src_dir, os.path.join(VIDEO, f"{kind}_sheet.png"))
+        shots_sheet(src_dir, os.path.join(VIDEO, f"{kind}_shots.png"))
     else:
         missing = sorted(set(i for i, _t in frames) - set(ready))
         print(f"{len(ready)}/{len(frames)} frames current in {src_dir} (missing or stale, e.g. "

@@ -19,10 +19,11 @@ TOP_W, TOP_FRONT, TOP_BACK, TOP_T = 2000.0, -400.0, 2600.0, 30.0
 PAPER_Y0, PAPER_Z0 = 2610.0, -100.0   # paper starts 10 mm behind the slab, 100 mm below its top
 COVE_Y, COVE_R = 2650.0, 300.0
 PAPER_W, PAPER_T, WALL_H = 3000.0, 1.0, 1500.0
-# --deep (video): the camera pulls back, rises and orbits 26 deg, so the counter runs 6 m
-# back and 6 m wide to keep its edges out of every frame
-DEEP = dict(TOP_W=6000.0, TOP_BACK=6000.0, PAPER_Y0=6010.0, COVE_Y=6050.0, PAPER_W=7000.0,
-            WALL_H=2500.0)
+# --deep (video): its shots look at the pot from 75 deg either side of the hero camera, some
+# from 2 m away and from 20 deg up, so the counter runs 6 m in every direction (12 x 12 m) to
+# keep its edges out of every frame (a front edge 0.4 m away cuts the frame from the side)
+DEEP = dict(TOP_W=12000.0, TOP_FRONT=-6000.0, TOP_BACK=6000.0, PAPER_Y0=6010.0, COVE_Y=6050.0,
+            PAPER_W=7000.0, WALL_H=2500.0)
 
 
 def main():

@@ -101,7 +101,7 @@ SS = pchip(SX, [s[2] for s in P.SPINE])
 CX = [c[0] for c in P.CANOPY]
 CH = pchip(CX, [c[1] for c in P.CANOPY])
 Z0 = P.FRL
-GUN_Z, GUN_Y = 0.47, 0.31                     # gun trough axis below FRL / off centre [A]
+GUN_Z, GUN_Y = 0.47, 0.39                     # gun trough axis below FRL / off centre [A]
 NGB_X0, NGB_X1 = P.NOSE_X - 0.62, P.NOSE_X + 0.30   # nose-gear bay [A]
 NGB_W, NGB_TOP = 0.38, -0.38                  # bay width, ceiling (FRL)  [A]
 DX = P.CK_DX                                  # cockpit furniture shift vs revision 1
@@ -261,7 +261,12 @@ def fuselage():
     sill = Z0 + P.SILL_Z
     emit(f"_ck_open = box({f(P.CK_X1 - P.CK_X0)}, 1.4, 1.0, at=({f((P.CK_X0 + P.CK_X1) / 2)}, 0, {f(sill + 0.5)})) | {M('se_cockpit_grey')}")
     tz0 = Z0 - 0.30
-    emit(f"_ck_tub = box({f(P.CK_TUB_X1 - P.CK_TUB_X0)}, 0.68, {f(sill + 0.1 - tz0)}, at=({f((P.CK_TUB_X1 + P.CK_TUB_X0) / 2)}, 0, {f((sill + 0.1 + tz0) / 2)})) | {M('se_cockpit_grey')}")
+    # tub in two steps: under the windscreen the fuselage is only ~0.22 m wide at the
+    # sill (r3 slimmer nose), so the front part is narrower to stay inside the skin
+    steps = [(P.CK_TUB_X0, 2.12, 0.36), (2.11, 2.66, 0.50), (2.65, P.CK_TUB_X1, 0.62)]   # (x0, x1, width)
+    for i, (a, b, w) in enumerate(steps):
+        emit(f"_ck_tub_{i} = box({f(b - a)}, {f(w)}, {f(sill + 0.1 - tz0)}, at=({f((a + b) / 2)}, 0, {f((sill + 0.1 + tz0) / 2)})) | {M('se_cockpit_grey')}")
+    emit("_ck_tub = _ck_tub_0 | add(_ck_tub_1) | add(_ck_tub_2)")
     # ---- jet pipe bore ---------------------------------------------------------
     nz = Z0 + P.NOZZLE_Z
     emit(f"_bore = cyl({f(P.NOZZLE_R + 0.004)}, 1.2, segs=96, axis=x, at=({f(P.FUS_END - 0.45)}, 0, {f(nz)})) | {M('se_soot')}")
@@ -338,11 +343,11 @@ def canopy():
 
     # ---- cockpit contents ----------------------------------------------------
     fz = Z0 - 0.30   # tub floor
-    part("ck_panel", f"box(0.05, 0.56, 0.296, at=({f(3.36 + DX)}, 0, {f(Z0 + 0.149)})) | {M('se_panel_black')}",
+    part("ck_panel", f"box(0.05, 0.48, 0.296, at=({f(3.36 + DX)}, 0, {f(Z0 + 0.149)})) | {M('se_panel_black')}",
          ["se_panel_black"])
     # instrument dials: bezels on the aft face of the panel, glass faces
     dials = [(-0.18, 0.22), (-0.06, 0.22), (0.06, 0.22), (0.18, 0.22), (-0.12, 0.10), (0.0, 0.10), (0.12, 0.10),
-             (-0.21, 0.06), (0.21, 0.06)]
+             (-0.195, 0.06), (0.195, 0.06)]
     xb = 3.385 + DX
     # instanced (inst copies take the prototype's material - modeling-with-sculta)
     emit(f"_bezel = cyl(0.042, 0.02, segs=32, axis=x, at=({f(xb + 0.009)}, 0, {f(Z0)})) | {M('se_cockpit_grey')} | {pose()}")
@@ -352,7 +357,7 @@ def canopy():
         emit(f"{nm} = inst({proto}, at=[{', '.join(f'({f(a)}, {f(b)}, {f(c)})' for a, b, c in offs)}])")
         # Sculta names instance nodes <proto>_<i>; record those for the GLB gate
         PARTS.extend((f"{proto[1:]}_{i}", [mt]) for i in range(len(dials)))
-    part("ck_coaming", f"box(0.20, 0.58, 0.05, at=({f(3.33 + DX)}, 0, {f(Z0 + 0.325)}))"
+    part("ck_coaming", f"box(0.20, 0.40, 0.05, at=({f(3.33 + DX)}, 0, {f(Z0 + 0.325)}))"
          f" | bevel(all, 0.012) | {M('se_panel_black')}", ["se_panel_black"])
     part("ck_hud", f"box(0.006, 0.13, 0.11, at=({f(3.30 + DX)}, 0, {f(Z0 + 0.41)}), rot=(0, -18, 0)) | {M('se_glass')}",
          ["se_glass"])

@@ -36,10 +36,6 @@ solved cameras (see *Reference matching*).
    antenna fairing and tail light overhang the fin trailing edge by 0.09 m. Span 9.66 m
    (+0.6 %) includes the wing-tip nav lights.
 8. No game or print variant: the brief asked for renders only.
-9. Known defect found after the finals were started: after the forward fuselage was
-   slimmed (r3), the two DEFA gun troughs (`GUN_Y` 0.31 m, `GUN_Z` 0.47 m) sit about
-   0.08 m inside the skin, so the gun ports no longer show. Fix: `GUN_Y` ≈ 0.37 m; not
-   applied, to keep the GLB identical to the one rendered.
 
 ## Errors in the previous build and what was done (all checked in `out/match/`)
 | Previous build | Real aircraft (evidence) | Now |
@@ -114,7 +110,8 @@ solved cameras (see *Reference matching*).
 
 ## Construction (105 nodes: 87 parts + 18 instances)
 - **Fuselage**: lofted superellipse sections; separate black radome with a 1.5 mm seam;
-  open-top cockpit cut with a tub; two D intakes on 6 mm splitter plates 5 cm off the
+  open-top cockpit cut with a tub stepped in three widths (the nose is only 0.44 m
+  wide at the sill under the windscreen); two D intakes on 6 mm splitter plates 5 cm off the
   skin, ducts 1.4 m deep in dark `se_duct`; trunk fairings blending into the side by
   7.6 m; sooted jet-pipe bore; two DEFA gun troughs; nose-gear bay.
 - **Canopy**: 8 mm acrylic windscreen and canopy shells, painted arches, sill rails,
@@ -147,15 +144,19 @@ positions are computed in the body frame and posed with the same `P.to_world`.
   primitive has one, metallic ∈ {0, 1}; lowest vertex 0.002 mm above the floor.
 - `sculta lint --json` (`out/sculta_lint.json`), accepted findings:
   - `THIN_WALL canopy_glass`: the 8 mm acrylic is deliberate.
-  - `PART_INTERSECTION` (79): roots and fittings sunk into **solid** parts: wing, fin,
+  - `PART_INTERSECTION` (82): roots and fittings sunk into **solid** parts: wing, fin,
     tailplane, pylon and slat roots, gear struts, braces, links, hubs in tyres, door
-    hinges, antennas, beacon, nav lights, pitot, probe, hook, radome tip, dial bezels,
-    HUD. None crosses a thin skin into a visible cavity.
-  - `GRAZING_GAP` (19): deliberate 0.5–2 mm seams between canopy pieces, at the radome
-    seam, around cockpit furniture and gear links. Sculta's window is 5e-4 × the pair's
+    hinges, antennas, beacon, nav lights, pitot, probe, hook, radome tip and radome
+    seat, windscreen base in the skin, dial bezels, HUD, and the edges of the coaming,
+    consoles and stick buried in the tub walls/floor. None crosses a thin skin into a
+    visible cavity (checked in the cockpit final).
+  - `GRAZING_GAP` (17): deliberate 0.5–2 mm seams between canopy pieces and around the
+    gear links. Sculta's window is 5e-4 × the pair's
     bounding-box diagonal, several millimetres at this scale.
 - Renders: each shot was probed at 480 × 320 with the final 192 spp and strict on
-  (noise_p95 0.058–0.074) before the finals; every final was viewed in full and in crops.
+  (noise_p95 0.058–0.074) before the finals. The first profile final failed CLIP by
+  1 px and was re-framed (fov 21.5° → 22.5°); a cockpit-tub hole under the windscreen
+  seen in the first cockpit final was fixed and all four finals were rendered again; every final was viewed in full and in crops.
   The finals use `dark_field=true` (dark cyclorama; the previous build showed by A/B
   that the flag changes the noise metric, not the image).
 

@@ -169,7 +169,7 @@ CX = 7.15   # aircraft centre (x)
 SHOTS = {
     # pos, target, vertical fov
     "hero":    dict(pos=(-7.4, -12.4, 2.55), target=(6.6, 0.6, 2.15), fov=30.0),
-    "profile": dict(pos=(CX, -27.0, 1.75), target=(CX, 0.0, 1.85), fov=21.5),
+    "profile": dict(pos=(CX, -27.0, 1.75), target=(CX, 0.0, 1.85), fov=22.5),
     "rear":    dict(pos=(23.5, -11.5, 3.6), target=(7.9, 0.3, 1.75), fov=28),
     "cockpit": dict(pos=(0.2, -3.5, 3.55), target=(2.9, 0.0, 2.15), fov=36),
     "detail":  dict(pos=(6.6, -5.0, 2.6), target=(6.6, 0.0, 2.0), fov=30),   # lookdev only

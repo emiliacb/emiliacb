@@ -255,6 +255,10 @@ SHOTS = [
          nodes=("lid", "lid_knob", "lid_screw"), margin=0.14, push=0.04),
     dict(name="valve", t=(T["valve"][0] - 0.25, E.END), act=T["valve"], az=-62.0, el=12.0, drift=5.0,
          nodes=("valve",), margin=0.30, push=0.04),
+    # closing view of the exploded pose.  The wide orbit ends at az -8, where the valve's 50 mm travel is along the line of
+    # sight (it would look installed), so the last hold is a three-quarter view from the azimuth the film opened on.
+    dict(name="final", t=(E.END, E.END + 10.0), act=(E.END, E.END), az=-34.0, el=20.0, drift=0.0, nodes=E.NODES,
+         margin=0.11, push=0.0),
 ]
 _SHOT_FIT = {}
 
@@ -282,7 +286,7 @@ def camera_at(tm, shot=-1):
         shot = shot_at(tm)
     if shot is not None:
         tgt, d0 = shot_fit(shot)
-        u = seg(tm, *shot["act"])          # the drift and push-in run with the action; before and after it the camera rests
+        u = seg(tm, *shot["act"]) if shot["act"][1] > shot["act"][0] else 1.0   # drift and push-in run with the action; the camera rests before and after it
         az = shot["az"] + shot["drift"] * (u - 0.5)
         return az, shot["el"], tgt, d0 * (1.0 - shot["push"] * smooth(u))
     ts, t_s, d_s, _, _ = camera_track()
@@ -520,7 +524,7 @@ def cmd_plan():
     print("shots:")
     for s in SHOTS:
         tgt, d = shot_fit(s)
-        f0, f1 = int(math.ceil((s["t"][0] + HOLD0) * FPS)), int(math.ceil((s["t"][1] + HOLD0) * FPS))
+        f0, f1 = int(math.ceil((s["t"][0] + HOLD0) * FPS)), min(NFRAMES, int(math.ceil((s["t"][1] + HOLD0) * FPS)))
         worst = max(max(project_check(tm_of(f), s)) for f in range(f0, f1))
         print(f"  {s['name']:6s} frames {f0:3d}..{f1 - 1:3d}  az={s['az']:6.1f} el={s['el']:4.1f} dist={d:5.3f} "
               f"target=({tgt[0]*1000:6.1f},{tgt[1]*1000:6.1f},{tgt[2]*1000:6.1f}) worst border of {','.join(s['nodes'])}: {worst:.3f}")
@@ -617,15 +621,32 @@ def grade_frame(a8, f, nf, post=POST):
     return np.clip(x * 255.0 + 0.5, 0, 255).astype(np.uint8)
 
 
-def ffmpeg_cmd(w, h, out, crf=14, fps=FPS):
+def key_frames(nf=None):
+    """Frames at which the encoder is forced to start a fresh intra picture: frame 0, every cut, and the first frame of every
+    hold (the identical frames after it are then skips of one sharp picture instead of being refined P frame by P frame:
+    measured on the first encode, the frame after a move settled by up to 39 levels, mean 0.6, because the encoder
+    had spent its bits on the motion before it)."""
+    nf = nf or NFRAMES
+    ks = {0}
+    for f in range(1, nf):
+        a, b = shot_at(tm_of(f - 1)), shot_at(tm_of(f))
+        if (a["name"] if a else None) != (b["name"] if b else None):
+            ks.add(f)                                                   # cut
+        if hold_key(f) == f and f + 1 < nf and hold_key(f + 1) == f:
+            ks.add(f)                                                   # a hold starts here
+    return sorted(ks)
+
+
+def ffmpeg_cmd(w, h, out, crf=14, fps=FPS, keys=()):
     vf = "scale=out_color_matrix=bt709:out_range=tv:flags=accurate_rnd+full_chroma_int,format=yuv420p"
+    force = ["-force_key_frames", "expr:" + "+".join(f"eq(n,{k})" for k in keys), "-forced-idr", "1"] if keys else []
     return ["ffmpeg", "-y", "-hide_banner", "-loglevel", "error",
             "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{w}x{h}", "-framerate", str(fps), "-i", "-",
             "-vf", vf,
             "-c:v", "libx264", "-preset", "slower", "-crf", str(crf), "-profile:v", "high", "-level", "4.1",
-            "-x264-params", "aq-mode=3:aq-strength=1.0:deblock=0,0:keyint=48:min-keyint=12",
+            "-x264-params", "aq-mode=3:aq-strength=1.0:deblock=0,0:keyint=96:min-keyint=12",
             "-pix_fmt", "yuv420p", "-color_range", "tv", "-colorspace", "bt709",
-            "-color_primaries", "bt709", "-color_trc", "bt709",
+            "-color_primaries", "bt709", "-color_trc", "bt709", *force,
             "-movflags", "+faststart", "-an", out]
 
 
@@ -646,7 +667,8 @@ def cmd_encode(frames_dir, out, f0=0, f1=None, crf=14, post=POST):
     w, h = Image.open(files[0]).size
     os.makedirs(os.path.dirname(out) or ".", exist_ok=True)
     tmp = out + ".part.mp4"
-    pr = subprocess.Popen(ffmpeg_cmd(w, h, tmp, crf=crf), stdin=subprocess.PIPE)
+    keys = key_frames(len(files)) if (f0, f1) == (0, None) else ()
+    pr = subprocess.Popen(ffmpeg_cmd(w, h, tmp, crf=crf, keys=keys), stdin=subprocess.PIPE)
     nf = len(files)
     for i, p in enumerate(files):
         a = np.asarray(Image.open(p).convert("RGB"))
@@ -655,7 +677,7 @@ def cmd_encode(frames_dir, out, f0=0, f1=None, crf=14, post=POST):
     if pr.wait() != 0:
         raise SystemExit("ffmpeg failed")
     os.replace(tmp, out)
-    print(f"encoded {nf} frames {w}x{h} @ {FPS} fps -> {out} ({os.path.getsize(out) / 1e6:.2f} MB)")
+    print(f"encoded {nf} frames {w}x{h} @ {FPS} fps -> {out} ({os.path.getsize(out) / 1e6:.2f} MB); forced intra frames at {list(keys)}")
 
 
 def decode_frames(video, w, h):
@@ -679,42 +701,64 @@ def psnr(a, b):
 
 
 def cmd_verify(video, frames_dir, post=POST):
-    """Decode the mp4 and check it: PSNR against the graded frames (encode fidelity) and against the raw PNGs, plus the
-    temporal stability of a static backdrop box.  Prints a summary; flags frames that fall below 38 dB."""
+    """Decode the mp4 and check it against what was encoded.
+      * encode fidelity: PSNR of every decoded frame against the graded frame that went into ffmpeg (and, for reference,
+        against the raw PNG: that one includes the grade and the fades, so it is NOT an encode figure);
+      * temporal stability of a static backdrop box (top-left corner, never covered in the wide shot), split into the wide
+        shot, the cut-ins (where the box may contain the part, so only the wide figure is the backdrop's) and the cuts;
+      * held frames: the PNG sources of one hold must be bit-identical; after H.264 the decoded frames are compared too."""
     from PIL import Image
     files = frame_files(frames_dir)
     nf = len(files)
     w, h = Image.open(files[0]).size
-    pg, pr_, steps_hold, steps_move, prev, prev_dec, bad = [], [], [], [], None, None, []
-    held_diff, held_png = [], []
+    pg, pr_, bad = [], [], []
+    wide, cutin, cuts = [], [], []                  # (frame, mean |change| of the box vs the previous frame)
+    held = []                                       # (frame, max |diff|, mean |diff|, source PNGs identical)
     nonconst_gain = {i for i in range(nf) if abs(fade_gain(i, nf, post) - 1.0) > 1e-6}
-    raw_prev = None
+    prev = prev_dec = raw_prev = None
     for i, (dec, p) in enumerate(zip(decode_frames(video, w, h), files)):
         raw = np.asarray(Image.open(p).convert("RGB"))
         gr = grade_frame(raw, i, nf, post)
         pg.append(psnr(dec, gr))
         pr_.append(psnr(dec, raw))
-        box = dec[20:120, 20:200].astype(np.float32).mean(axis=2)          # static backdrop corner (vignetted, never covered)
-        same = i > 0 and hold_key(i) == hold_key(i - 1) and i not in nonconst_gain and (i - 1) not in nonconst_gain
-        if prev is not None:
-            (steps_hold if same else steps_move).append(float(np.abs(box - prev).mean()))
-        if same:                                                           # whole decoded frame vs the previous one in the same hold
-            held_diff.append(float(np.abs(dec.astype(np.int16) - prev_dec.astype(np.int16)).max()))
-            held_png.append(bool(np.array_equal(raw, raw_prev)))
-        prev, prev_dec, raw_prev = box, dec, raw
         if pg[-1] < 38:
             bad.append(i)
+        box = dec[20:120, 20:200].astype(np.float32).mean(axis=2)
+        if prev is not None:
+            step = float(np.abs(box - prev).mean())
+            a_, b_ = shot_at(tm_of(i - 1)), shot_at(tm_of(i))
+            same = hold_key(i) == hold_key(i - 1) and i not in nonconst_gain and (i - 1) not in nonconst_gain
+            if same:
+                d = np.abs(dec.astype(np.int16) - prev_dec.astype(np.int16))
+                held.append((i, float(d.max()), float(d.mean()), bool(np.array_equal(raw, raw_prev))))
+            elif (a_["name"] if a_ else None) != (b_["name"] if b_ else None):
+                cuts.append((i, step))
+            elif i in nonconst_gain or (i - 1) in nonconst_gain:
+                pass                                                    # fade-in / fade-out: the box changes by design
+            elif hold_key(i) != hold_key(i - 1):
+                (cutin if b_ else wide).append((i, step))
+        prev, prev_dec, raw_prev = box, dec, raw
     print(f"decoded {len(pg)} of {nf} frames")
     print(f"PSNR decoded mp4 vs graded frames (encode fidelity): mean {np.mean(pg):.2f} dB  min {np.min(pg):.2f} (frame {int(np.argmin(pg))})")
-    print(f"PSNR decoded mp4 vs raw PNGs (includes the grade, so not an encode figure): mean {np.mean(pr_):.2f} dB  min {np.min(pr_):.2f}")
-    if steps_move:
-        print(f"static backdrop box in moving frames, mean |change| per frame: mean {np.mean(steps_move):.3f} levels  "
-              f"max {np.max(steps_move):.3f} (frame {int(np.argmax(steps_move)) + 1})")
-    if held_diff:
-        print(f"held frames ({len(held_diff)} consecutive pairs at constant fade gain): source PNGs bit-identical in "
-              f"{sum(held_png)}/{len(held_png)}; decoded frame-to-frame max |diff| {np.max(held_diff):.0f} levels, "
-              f"{int(np.sum(np.array(held_diff) == 0))} pairs bit-identical after H.264")
+    print(f"PSNR decoded mp4 vs raw PNGs (includes the grade and the fades, so not an encode figure): mean {np.mean(pr_):.2f} dB  min {np.min(pr_):.2f}")
     print("frames below 38 dB vs graded:", bad[:20])
+    for name, rows in (("wide shot, moving frames", wide), ("cut-in shots, moving frames (box may hold the part)", cutin)):
+        if rows:
+            v = np.array([r[1] for r in rows])
+            k = int(np.argmax(v))
+            print(f"static backdrop box, {name}: {len(rows)} frames, mean |change| per frame {v.mean():.3f} levels, "
+                  f"median {np.median(v):.3f}, max {v.max():.3f} (frame {rows[k][0]}); frames above 1 level: {int((v > 1.0).sum())}")
+    if cuts:
+        print("cuts (box changes with the picture): " + ", ".join(f"{f}: {v:.1f}" for f, v in cuts))
+    if held:
+        mx = np.array([r[1] for r in held])
+        mn = np.array([r[2] for r in held])
+        ident = int(sum(1 for r in held if r[3]))
+        print(f"held frames: {len(held)} consecutive pairs at constant fade gain; source PNGs bit-identical in {ident}/{len(held)}")
+        print(f"  decoded mp4: {int((mx == 0).sum())} pairs bit-identical, {int((mx <= 3).sum())} within 3 levels; "
+              f"mean |diff| of the worst pair {mn.max():.3f} levels, max |diff| {mx.max():.0f} levels")
+        worst = sorted(held, key=lambda r: -r[2])[:5]
+        print("  largest decoded changes inside a hold (frame: max, mean): " + "; ".join(f"{r[0]}: {r[1]:.0f}, {r[2]:.3f}" for r in worst))
 
 
 def main():
