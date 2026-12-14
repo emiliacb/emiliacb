@@ -28,21 +28,21 @@ g_moka_steel_stainless | mat("lk_steel_stainless", from="moka.steel_stainless", 
 g_moka_nickel_plated = valve_body
 g_moka_nickel_plated | mat("lk_nickel_plated", from="moka.nickel_plated", base=(0.66, 0.61, 0.53), metallic=1, rough=0.2, bevel_mm=0.15)
 
-# --- disassembly pose t=5.83333 s (explode.py)
-valve_body | move(0, 0.038576, -0.04) | rot(0, 0, 90) | rot(0, 9.124132, 0) | rot(345.908649, 0, 0) | rot(0, -9.124132, 0) | rot(0, 0, -90) | move(0, -0.038576, 0.04) | move(0, -0.024666, 0.003962)
-valve_pin | move(0, 0.038576, -0.04) | rot(0, 0, 90) | rot(0, 9.124132, 0) | rot(345.908649, 0, 0) | rot(0, -9.124132, 0) | rot(0, 0, -90) | move(0, -0.038576, 0.04) | move(0, -0.029412, 0.004724)
+# --- disassembly pose t=8.88194 s (explode.py)
+valve_body | move(0, -0.025671, 0.004123)
+valve_pin | move(0, -0.037519, 0.006026)
 funnel | move(0, 0, 0.082)
-gasket | move(0, 0, -0.012602) | move(0, 0, 0.1346)
-filter_plate | move(0, 0, -0.002148) | move(0, 0, 0.1346)
+gasket | move(0, 0, -0.0388) | move(0, 0, 0.1346)
+filter_plate | move(0, 0, -0.029) | move(0, 0, 0.1346)
 x_collector = collector__alu_cast_satin + collector__alu_cast_raw + collector__alu_machined
 x_collector | move(0, 0, 0.1346)
-hinge_pin | move(0, 0, 0.1346)
+hinge_pin | move(0, -0.018, 0) | move(0, 0, 0.1346)
 x_lid = lid__alu_cast_satin + lid__alu_cast_raw
-x_lid | move(0, 0, 0.1346)
-knob | move(0, 0, 0.1346)
-knob_screw | move(0, 0, 0.1346)
-handle | move(0, 0, 0.1346)
-handle_screw | move(0, 0, 0.1346)
+x_lid | move(0, 0, 0.028) | move(0, 0, 0.1346)
+knob | move(0, 0, 0.022) | move(0, 0, 0.028) | move(0, 0, 0.1346)
+knob_screw | move(0, 0, -0.014) | move(0, 0, 0.028) | move(0, 0, 0.1346)
+handle | move(-0.022, 0, 0) | move(0, 0, 0.1346)
+handle_screw | move(-0.079962, 0, 0) | move(0, 0, 0.1346)
 moka | rot(0, 0, -5) | place(z=0)
 moka_hidden = boiler__alu_machined + boiler__alu_cast_raw + collector__alu_cast_raw + collector__alu_machined + filter_plate + funnel + gasket + handle + handle_screw + hinge_pin + knob_screw + lid__alu_cast_raw + valve_pin
 moka_hidden | hero(false)
@@ -59,4 +59,4 @@ area_light("bg", size=(0.5, 0.5), ev=1.2, temp=3800, pos=(-0.0948, 0.24894, 0.39
 
 # --- camera (locked off)
 camera(fov=15, pos=(0.76323, -1.32195, 0.43515), target=(0, 0, 0.166))
-render(engine="pt", res=(1280, 720), spp=8, bounces=8, tone="agx", denoise="atrous", bloom=0.02, ev=-4.2, dark_field=true, seed=43, strict=true)
+render(engine="pt", res=(1280, 720), spp=8, bounces=8, tone="agx", denoise="atrous", bloom=0.02, ev=-4.2, dark_field=true, seed=44, strict=true)

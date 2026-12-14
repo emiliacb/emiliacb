@@ -100,6 +100,52 @@ def build(boxes=None):
     return img
 
 
+# ---------------------------------------------------------------------------------------------
+# Video set: soft graded backdrop (the floor of the video set is a shadow catcher, so the camera sees
+# this map's lower hemisphere through it) + softboxes only on the camera side / far sides.
+# Everything is camera-relative (psi = 0 is the camera side), the .jolt rotates the map with the camera.
+def glow(psi, el, spsi, sel, L, color):
+    """Smooth gaussian blob (no edges): backdrop light behind the subject."""
+    u = (np.arange(W) + 0.5) / W * 360.0 + 90.0
+    v = 90.0 - (np.arange(H) + 0.5) / H * 180.0
+    U, V = np.meshgrid(u, v)
+    dU = (U - psi + 180.0) % 360.0 - 180.0
+    g = np.exp(-0.5 * ((dU / spsi) ** 2 + ((V - el) / sel) ** 2)).astype(np.float32)
+    return g[..., None] * (L * np.array(color, np.float32))[None, None, :]
+
+
+VIDEO_BOXES = [
+    # (psi, el, half-width, half-height, level, tint, feather).  The ring of vertical strips comes from a random search
+    # (see README, "Video lighting"): over the whole camera orbit (az -38..-8 deg) the four visible flats of the octagon
+    # (reflection directions spaced 90 deg apart) always see at least one strip >= 6 and one gap <= 1, graded in between.
+    # No strip reaches the camera's field of view (|psi| > 156 stays free) so none shows in the backdrop.
+    (-20, 62, 44, 24, 8.0, (1.00, 0.97, 0.92), 0.60),       # big overhead key (soft shadows; low enough not to blow the cast interiors)
+    (180, 18, 60, 16, 1.4, (1.00, 0.96, 0.90), 0.85),       # dim glow behind: the flat lid top / rims reflect it instead of black
+    (-117.6, 20, 13.2, 30, 14.0, (1.00, 0.95, 0.88), 0.60),   # rim behind-left, warm
+    (-140.8, 20, 14.7, 30, 10.0, (0.90, 0.95, 1.00), 0.60),   # rim behind-left, cool
+    (-58.1, 20, 13.0, 30, 5.0, (0.86, 0.93, 1.00), 0.75),     # camera-left
+    (-48.6, 20, 8.4, 30, 5.0, (0.92, 0.96, 1.00), 0.75),
+    (-10.3, 20, 13.5, 30, 10.0, (1.00, 0.97, 0.94), 0.75),    # frontal, behind the camera
+    (-8.8, 12, 5.4, 22, 1.5, (1.00, 0.97, 0.94), 0.60),
+    (118.5, 20, 15.9, 30, 14.0, (1.00, 0.95, 0.88), 0.75),    # rim behind-right, warm
+]
+
+
+def build_video(glow_level=0.085, glow_el=-13.0, floor_level=0.007):
+    """Dim studio + graded backdrop glow behind the subject (psi = 180).  Lower hemisphere carries the
+    backdrop gradient that the shadow-catcher floor displays."""
+    u = (np.arange(W) + 0.5) / W
+    v = (np.arange(H) + 0.5) / H
+    V = np.meshgrid(u, v)[1]
+    el = 90.0 - V * 180.0
+    base = floor_level + 0.030 * np.exp(-((el + 4) / 20.0) ** 2) + 0.006 * np.clip(el, 0, 90) / 90
+    img = (base[..., None] * np.array([1.0, 0.95, 0.88], np.float32)[None, None, :]).astype(np.float32)
+    img += glow(180, glow_el, 26, 11, glow_level, (1.0, 0.96, 0.90))
+    for psi, e, daz, dh, L, col, f in VIDEO_BOXES:
+        img += box(psi, e, daz, dh, L, col, f)
+    return img
+
+
 def rgbe(img):
     m = img.max(axis=2)
     out = np.zeros((img.shape[0], img.shape[1], 4), np.uint8)

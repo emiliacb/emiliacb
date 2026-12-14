@@ -16,6 +16,9 @@ asset yaw/rest as in the hero.  Lights stay fixed in the world (hero rig, hero a
 Motion blur: 3 sub-renders across a 180-degree shutter, averaged in linear light
 (3 x 8 spp = the same samples as one 24 spp render, measured: same noise); up to 8 where
 parts move fast, blended in only over the moving parts (see MAX_SUBFRAMES).
+Bakelite pass: handle and knob are re-rendered at 192 spp in small off-axis windows and
+composited through an emissive mask (frames/ -> frames_bk/, see BK_SPP); the MP4 is
+encoded from frames_bk/.
 
 python3 render/make_video.py --still 6.5 --res 1280x720 --spp 24 --tag ld1   # one look
 python3 render/make_video.py --animatic       # 480x270 plates, 4 spp, no blur -> out/video
@@ -430,18 +433,29 @@ BK_GROUP = "g_moka_phenolic_black"          # their material group in the scene 
 BK_SPP = 192                                # per frame, like the hero
 BK_MARGIN = 10                              # px around the parts' projected boxes
 BK_SEED0 = 1000
+# the pass imports its own copies of the render GLBs: it can run beside the frame render,
+# whose scene builds rewrite out/render/*.glb
+BK_RENDER = os.path.join(OUT, "render_bk")
+_BK_GLBS = (("set_deep.glb", "set"), ("moka.glb", "moka"))
 
 
 def bk_windows(times, shot, res):
     boxes = []
     for part in BK_PARTS:
         uv = np.concatenate([project(part_corners([part], tt), shot["cam"], res) for tt in times])
-        x0 = max(int(math.floor(uv[:, 0].min())) - BK_MARGIN, 0)
-        y0 = max(int(math.floor(uv[:, 1].min())) - BK_MARGIN, 0)
-        x1 = min(int(math.ceil(uv[:, 0].max())) + BK_MARGIN, res[0])
-        y1 = min(int(math.ceil(uv[:, 1].max())) + BK_MARGIN, res[1])
-        if x1 - x0 >= 8 and y1 - y0 >= 8:
-            boxes.append((x0, y0, x1, y1))
+        x0 = int(math.floor(uv[:, 0].min())) - BK_MARGIN
+        y0 = int(math.floor(uv[:, 1].min())) - BK_MARGIN
+        x1 = int(math.ceil(uv[:, 0].max())) + BK_MARGIN
+        y1 = int(math.ceil(uv[:, 1].max())) + BK_MARGIN
+        if x1 <= 0 or y1 <= 0 or x0 >= res[0] or y0 >= res[1]:
+            continue
+        g = max(0, 32 - (x1 - x0))                 # jolteon renders at least 32 x 32
+        x0, x1 = x0 - g // 2, x1 + g - g // 2
+        g = max(0, 32 - (y1 - y0))
+        y0, y1 = y0 - g // 2, y1 + g - g // 2
+        x0, y0 = max(x0, 0), max(y0, 0)
+        x1, y1 = min(x1, res[0]), min(y1, res[1])
+        boxes.append((x0, y0, x1, y1))
     if len(boxes) == 2:
         a, b = boxes
         if a[0] < b[2] and b[0] < a[2] and a[1] < b[3] and b[1] < a[3]:
@@ -456,10 +470,12 @@ def window_text(text, box, res):
     out = []
     for line in text.splitlines():
         if line.startswith("camera("):
+            # camera(fov=) is clamped to >= 5 deg (jolteon-dsl), a window needs less: give
+            # lens= instead (36 mm sensor; camera() runs at the default square resolution,
+            # so its fov_x = fov_y = 2 atan(18 / lens), unclamped)
             m = re.match(r"camera\(fov=([\d.]+), (.*)$", line)
-            fov = 2 * math.degrees(math.atan(math.tan(math.radians(float(m.group(1))) / 2)
-                                             * h / res[1]))
-            line = (f"camera(fov={fov:.6f}, shift=({(cx - res[0] / 2) / w:.6f}, "
+            half = math.tan(math.radians(float(m.group(1))) / 2) * h / res[1]
+            line = (f"camera(lens={18.0 / half:.6f}, shift=({(cx - res[0] / 2) / w:.6f}, "
                     f"{(res[1] / 2 - cy) / h:.6f}), {m.group(2)}")
         elif line.startswith("render("):
             line = re.sub(r"res=\(\d+, \d+\)", f"res=({w}, {h})", line)
@@ -509,7 +525,8 @@ def bk_frame(i, t, src_png, dst_png, bk_dir, res=PLATE_RES):
     t0, rendered = time.time(), 0
     boxes = bk_windows(times, s, res)
     for box in boxes:
-        wt = [window_text(x, box, res) for x in texts]
+        wt = [window_text(x, box, res).replace('import("../out/render/', 'import("../out/render_bk/')
+              for x in texts]
         key = hashlib.sha1("\n".join(strip_comments(x) for x in wt).encode()).hexdigest()[:16]
         p_png, m_png = os.path.join(bk_dir, f"{key}.png"), os.path.join(bk_dir, f"{key}_mask.png")
         if not (os.path.exists(p_png) and os.path.exists(m_png)):
@@ -543,6 +560,10 @@ def bk_pass(frames, frames_dir, kind_dir, sel=None):
     bk_dir, out_dir = os.path.join(kind_dir, "bk"), os.path.join(kind_dir, "frames_bk")
     os.makedirs(bk_dir, exist_ok=True)
     os.makedirs(out_dir, exist_ok=True)
+    os.makedirs(BK_RENDER, exist_ok=True)
+    from prep import prep_glb
+    for glb, asset in _BK_GLBS:
+        prep_glb(os.path.join(OUT, glb), os.path.join(BK_RENDER, glb), asset)
     for i, t in (sel or frames):
         src, dst = os.path.join(frames_dir, f"f{i:04d}.png"), os.path.join(out_dir, f"f{i:04d}.png")
         if os.path.exists(dst) or not os.path.exists(src):
@@ -592,6 +613,8 @@ def main():
     ap.add_argument("--qa", action="store_true", help="strict single renders, one per second")
     ap.add_argument("--frames", default="", help="a:b frame range to render")
     ap.add_argument("--encode-only", action="store_true")
+    ap.add_argument("--bakelite", action="store_true",
+                    help="only the bakelite pass over the frames rendered so far, then encode")
     ap.add_argument("--framing", action="store_true", help="only check the crop windows")
     ap.add_argument("--light", action="append", default=[], help="NAME=EV lookdev override")
     ap.add_argument("--light-kw", action="append", default=[], help="NAME:key=value override")
@@ -666,7 +689,7 @@ def main():
     if a.frames:
         lo, hi = (int(v) for v in a.frames.split(":"))
         sel = [fr for fr in frames if lo <= fr[0] < hi]
-    if not a.encode_only:
+    if not (a.encode_only or a.bakelite):
         new = not os.path.exists(report)
         with open(report, "a", newline="") as fh:
             wr = csv.writer(fh)
@@ -685,14 +708,19 @@ def main():
                 fh.flush()
                 print(f"f{i:04d} t={t:.3f} {shot_at(t)['name']} x{len(texts)} {status} {dt:.0f}s"
                       + (f" CHECKS FAILED: {bad}" if bad else ""), flush=True)
-    done = sorted(p for p in os.listdir(frames_dir) if p.endswith(".png"))
+    src_dir = frames_dir
+    if kind == "final":                    # the bakelite pass, then encode its frames
+        if not a.encode_only:
+            bk_pass(frames, frames_dir, os.path.join(VIDEO, kind), sel if a.frames else None)
+        src_dir = os.path.join(VIDEO, kind, "frames_bk")
+    done = sorted(p for p in os.listdir(src_dir) if p.endswith(".png")) if os.path.isdir(src_dir) else []
     if len(done) == len(frames):
         out = (os.path.join(ROOT, "renders", "moka_desarme.mp4") if kind == "final"
                else os.path.join(VIDEO, "animatic.mp4"))
-        encode(frames_dir, out, fades=(kind == "final"))
-        contact_sheet(frames_dir, os.path.join(VIDEO, f"{kind}_sheet.png"))
+        encode(src_dir, out, fades=(kind == "final"))
+        contact_sheet(src_dir, os.path.join(VIDEO, f"{kind}_sheet.png"))
     else:
-        print(f"{len(done)}/{len(frames)} frames done; encode when complete")
+        print(f"{len(done)}/{len(frames)} frames done in {src_dir}; encode when complete")
 
 
 if __name__ == "__main__":

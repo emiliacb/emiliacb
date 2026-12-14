@@ -17,7 +17,8 @@ A render is delivered when **you have looked at it** and it answers the brief â€
 4. **Check contact numerically**: from the GLBs, the hero's lowest z must equal the set's top z within 0.5 mm. Sunk or floating objects are easy to miss by eye.
 5. **Crop the risky areas** at full resolution: metals, thin parts, joints, edges of the ground, anything you just changed. Make the crops with `python3 -c "from PIL import Image; Image.open('in.png').crop((x0,y0,x1,y1)).resize(((x1-x0)*2,(y1-y0)*2), Image.NEAREST).save('crop.png')"` and open each one.
 6. **Diagnose every defect to a root cause** before fixing. Example: violet metal = thin-film `irid`, not "missing material". Read the material that's actually applied.
-7. Only then send/commit. Say what you checked and what remains imperfect.
+7. For a video, also run the checks in rendering-animations-with-jolteon (contact sheet, frames from the MP4, PSNR, stability).
+8. Only then send/commit. Say what you checked and what remains imperfect.
 
 ## Never destroy outputs to satisfy a hook
 - `git checkout -- *.png`, `git restore`, `git stash`, or `rm` on render outputs **overwrites work** â€” including a render that just finished or is still writing.

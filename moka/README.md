@@ -27,8 +27,8 @@ Ambos con `strict=true` (log en `renders/<shot>.log`). Cámara/luces: ver "Escen
 
 11 s, 24 fps (264 cuadros), 1280×720, H.264 (`libx264 -crf 16 -preset slow -tune film`,
 yuv420p, faststart), fundido desde negro de 0.4 s y a negro de 0.6 s (solo en el MP4; los PNG
-de `out/video/final/frames/` quedan sin fundido). La cafetera se desarma sobre la misma mesada
-del hero, en el orden real:
+de `out/video/final/frames_bk/` quedan sin fundido). La cafetera se desarma sobre la misma
+mesada del hero, en el orden real:
 
 | t (s) | Qué pasa (`explode.py:TRACKS`) |
 |---|---|
@@ -65,6 +65,18 @@ del hero, en el orden real:
   afuera queda el promedio de los 3 primeros, así el grano estático no cambia de cuadro a cuadro
   aunque cambie la cantidad de muestras. Los cuadros sin movimiento comparten escena idéntica →
   la placa se renderiza una vez (caché por hash del texto de la escena, `out/video/final/plates/`).
+- **Pasada de baquelita**: el mango y la perilla (fenólico negro semibrillante) reciben casi
+  toda su luz reflejando el aluminio pulido de al lado, caminos brillo→brillo que el path
+  tracer encuentra pocas veces: a 24 spp quedaban sal y pimienta (correlación del grano entre
+  dos semillas 0.13: ruido de muestreo, no textura; subir la rugosidad no cambió nada). Cada
+  cuadro re-renderiza solo dos ventanas alrededor de esas piezas a 192 spp en total (repartidos
+  en los mismos instantes del obturador que el cuadro) más una máscara emisiva de sus píxeles
+  exactos (oclusión incluida), y las compone sobre el cuadro con esa máscara; el resto del
+  cuadro conserva su grano congelado. La ventana es la misma cámara descentrada: `shift` en
+  anchos/altos de ventana y fov vertical escalado al alto de la ventana — dado como `lens=`
+  porque `camera(fov=)` se recorta a ≥ 5° (verificado contra la máscara del cuadro entero:
+  99.7–99.9 % de píxeles iguales). Cuadros sin pasada en `out/video/final/frames/`, con
+  pasada en `frames_bk/` (de donde sale el MP4); ventanas en caché en `out/video/final/bk/`.
 - **Strict por cuadro**: cada sub-render corre `--no-strict` y se parsea su lista de checks;
   cualquier falla que no sea `NOISE_OK` queda en `out/video/final/frames.csv` (columna
   `checks_failed`). `NOISE_OK` falla por diseño a 8 spp por sub-render.
@@ -84,6 +96,10 @@ del hero, en el orden real:
   por separado; solo `rim_l` la borraba; cambiar `spread`, `feather` o alejarla no).
 - **Atajo declarado**: la rosca real tiene 4 vueltas (10 mm); el video gira una vuelta y después
   levanta. El resto del engrane pasaría oculto dentro de la pollera del colector.
+- **Costo**: 192 placas distintas (675 sub-renders a 8 spp; las demás son cuadros quietos
+  repetidos) en 3.3 h, más la pasada de baquelita (379 ventanas) en 0.8 h, en 4 núcleos CPU
+  compartidos con otros renders (carga 4–11). El render es reanudable: un cuadro ya escrito no
+  se vuelve a hacer y las placas y ventanas quedan en caché por hash de su escena.
 
 ## Piezas (nombres estables en el GLB)
 
@@ -180,6 +196,7 @@ python3 render/make_hero.py --res 720x480 --spp 32 --no-strict --tag ld
 python3 render/make_video.py --still 6.5 --res 640x360 --spp 16 --tag ld   # un instante
 python3 render/make_video.py --still 10 --res 640x360 --spp 16 --tag x --light rim_r=-20
 python3 render/make_video.py --framing    # solo el chequeo de encuadre, sin render
+python3 render/make_video.py --bakelite   # solo la pasada de baquelita sobre lo ya renderizado
 python3 render/make_video.py --animatic   # 480x270, 4 spp, sin blur -> out/video/animatic.mp4
 python3 render/make_video.py --qa --res 640x360 --spp 256   # strict completo, 1 por segundo
 ```
@@ -205,6 +222,15 @@ python3 render/make_video.py --qa --res 640x360 --spp 256   # strict completo, 1
   materiales por pieza verificado (`gen_moka.PART_MATERIALS`).
 - Renders: strict PASS, y cada final mirado entero y en recortes (metal, vidrio, juntas,
   válvula, pico, bisagra, mango).
+- Video: ningún sub-render falla un check de strict salvo `NOISE_OK` (`frames.csv`); los 264
+  PNG se leen; el MP4 decodificado contra los PNG da PSNR medio 42.3 dB (mínimo 40.3 dB, sin
+  contar los fundidos); los cuadros quietos del principio (f0–f21) y del final (f214–f263) son
+  idénticos bit a bit; el corte cae entre f81 y f82; en una zona quieta de la mesada el cambio
+  mediano entre cuadros es 0.02 niveles de 255. La pasada de baquelita cambia 0.5 % de los
+  píxeles de cada cuadro (máximo 1.8 %), sus ventanas coinciden con el cuadro al píxel (la
+  correlación de bordes es máxima sin desplazamiento) y con la baquelita quieta (f118–f147)
+  no cambia entre cuadros (0.00–0.04 niveles). Mirados: hoja de contactos, cuadros sacados del
+  MP4 (fundidos, giro, corte, desarme, final) y recortes al 200 % del mango y la perilla.
 
 ## Limitaciones
 
@@ -232,8 +258,7 @@ python3 render/make_video.py --qa --res 640x360 --spp 256   # strict completo, 1
   chicas son chicas (perno de bisagra ≈ 4 px, tornillos ≈ 12 px). Las piezas se mueven en línea
   recta con ease suave, sin manos ni física; arriba del horizonte de la mesada el fondo es
   negro. Sin sonido.
-- Video: la baquelita (mango, perilla; rugosidad 0.24) tiene puntos claros sueltos. Subir la
-  rugosidad a 0.36 no bajó el ruido medido (20.5 vs 20.6 de desvío) y el hero a 192 spp
-  también los muestra; mientras la pieza está quieta quedan fijos, cuando se mueve cambian de
-  cuadro a cuadro.
+- Video: la baquelita sale de la pasada a 192 spp (ver arriba) y se ve como en el hero; la cara
+  interior del mango, que refleja el aluminio de frente, conserva un brillo granulado (también
+  en el hero). Los reflejos del mango y la perilla en el aluminio vienen del cuadro a 24 spp.
 - `out/` es intermedio, se regenera con `./build.sh` (lo pesado está en `.gitignore`).

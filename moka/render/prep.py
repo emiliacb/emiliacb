@@ -49,7 +49,14 @@ def prep_glb(src, dst, asset):
     gltf["nodes"], gltf["meshes"] = new_nodes, new_meshes
     gltf["scenes"] = [{"nodes": list(range(len(new_nodes)))}]
     gltf["scene"] = 0
-    M.write_glb(dst, gltf, data)
+    # another render may be reading dst right now (the video's passes run side by side):
+    # never rewrite it in place -- identical bytes keep it, anything else swaps atomically
+    tmp = f"{dst}.{os.getpid()}.tmp"
+    M.write_glb(tmp, gltf, data)
+    if os.path.exists(dst) and open(dst, "rb").read() == open(tmp, "rb").read():
+        os.remove(tmp)
+    else:
+        os.replace(tmp, dst)
     return objects
 
 

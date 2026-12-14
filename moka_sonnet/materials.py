@@ -11,6 +11,7 @@ Rules (from building-pbr-material-libraries):
 CLI:  python3 materials.py --check [file.glb ...]   (library gate + GLB gate)
 """
 import json
+import math
 import re
 import struct
 import subprocess
@@ -99,6 +100,11 @@ LIB = {
     "acrylic_black": dielectric(
         "gloss black cast acrylic slab for dark-field shots", (0.09981, 0.09981, 0.10606), 0.16,
         pt=dict(bevel_mm=1.2)),
+    # video set: the floor is a shadow catcher (primary rays see only the backdrop + soft shadows); this entry is what
+    # secondary rays see (reflections on the polished parts, bounce light).  A real satin floor with a radial fade
+    # shader was tried: grainy fireflies from the glossy floor and a visible horizon, so it was dropped.
+    "studio_floor": dielectric(
+        "dark charcoal studio floor (shadow catcher in the video set)", (0.10, 0.10, 0.105), 0.60),
     # cutaway marker only (verification renders): flat cut faces, never part of the product
     "section_cut": dielectric(
         "cutaway section face marker (technical-drawing orange), matte", (0.80, 0.33, 0.06), 0.65),
@@ -189,7 +195,7 @@ def jolt_cut(part, name, cy, **ctx):
     return f'{part} = {part} | mat("lk_{part}", {args}, shader="{sh}")'
 
 
-def jolt_dual(part, outer, inner, cx, cy, z0, a0, slope, rim_z=None, cut_y=None, **ctx):
+def jolt_dual(part, outer, inner, cx, cy, z0, a0, slope, rim_z=None, cut_y=None, rot_deg=0.0, **ctx):
     """Two-material hollow cast part (octagonal skin outside, raw casting inside).
 
     The Jolteon mat() override replaces EVERY material of the part, so the outside/inside
@@ -200,6 +206,9 @@ def jolt_dual(part, outer, inner, cx, cy, z0, a0, slope, rim_z=None, cut_y=None,
     cut_y: world y of a cutaway plane; faces on it get the `section_cut` marker colour.
     All lengths in METRES, world space (cx, cy, z0 = where the pot is placed).
     The program must stay under Jolteon's 64-op shader limit (this one is ~50, ~62 with cut_y).
+    rot_deg != 0 (animation): the part is turned by rot_deg about the vertical axis through (cx, cy); the
+    octagon mask is rotated back by -rot_deg (cos/sin as named constants, ~52 ops with rim_z).  Not combined
+    with cut_y.  For a part that also moves vertically pass z0 / rim_z already shifted.
     """
     mo, mi = LIB[outer], LIB[inner]
     ko = _jolt_kwargs(outer, ctx)
@@ -207,12 +216,23 @@ def jolt_dual(part, outer, inner, cx, cy, z0, a0, slope, rim_z=None, cut_y=None,
     ro, ri = v2lin(mo["color"]), v2lin(mi["color"])
     rim = f"max(m-a+0.0016,zz-({_n(rim_z)}))" if rim_z is not None else "(m-a+0.0016)"
     lin = lambda c: ",".join(_n(x) for x in c)
-    sh = (
-        f"dx=x(pos)-({_n(cx)}); dy=y(pos)-({_n(cy)}); zz=z(pos); adx=abs(dx); ady=abs(dy);"
-        f"m=max(max(adx,ady),(adx+ady)*0.70710678);"
-        f"a=({_n(a0)})+({_n(slope)})*(zz-({_n(z0)}));"
-        f"t=min(1,max(0,{rim}*1200));"
-    )
+    if abs(rot_deg) > 1e-9:
+        assert cut_y is None, "rotated dual shader has no cutaway variant"
+        th = math.radians(rot_deg)
+        sh = (
+            f"p=pos; px=x(p)-({_n(cx)}); py=y(p)-({_n(cy)}); zz=z(p); cc={_n(math.cos(th))}; ss={_n(math.sin(th))};"
+            f"dx=px*cc+py*ss; dy=py*cc-px*ss; adx=abs(dx); ady=abs(dy);"
+            f"m=max(max(adx,ady),(adx+ady)*0.70710678);"
+            f"a=({_n(a0)})+({_n(slope)})*(zz-({_n(z0)}));"
+            f"t=min(1,max(0,{rim}*1200));"
+        )
+    else:
+        sh = (
+            f"dx=x(pos)-({_n(cx)}); dy=y(pos)-({_n(cy)}); zz=z(pos); adx=abs(dx); ady=abs(dy);"
+            f"m=max(max(adx,ady),(adx+ady)*0.70710678);"
+            f"a=({_n(a0)})+({_n(slope)})*(zz-({_n(z0)}));"
+            f"t=min(1,max(0,{rim}*1200));"
+        )
     if cut_y is None:
         sh += f"base=mix(rgb({lin(ri)}),rgb({lin(ro)}),t);rough=mix({_n(mi['rough'])},{_n(mo['rough'])},t)"
     else:

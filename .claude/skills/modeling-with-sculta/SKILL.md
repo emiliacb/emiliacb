@@ -56,6 +56,8 @@ Core rule: **eval output is not proof.** It omits instances and materials. Verif
 | Bevel or inset on an `extrude2d` part is smaller than asked | It is clamped silently to fit | Check the size in the preview; keep bevels below half the thinnest wall |
 | Offset polygon has spikes ("swallowtails") at sharp corners | Mitred offsets self-intersect at acute angles | Round the corners first, or limit the miter |
 | PART_INTERSECTION | Fittings sunk to hide seams; intended press fits (rivets, valve, knob) | Fine on solids; on thin skins they poke through (see modeling-realistic-construction). The finding doesn't name the pair: read the `Intersecting` entries in the contacts list. Justify each intended one in a README table (pair, depth, reason) |
+| PART_INTERSECTION / GRAZING_GAP on a thread only at some rotations | The faceted thread's chord sag `r·(1 − cos(π/segs))` is close to the thread clearance | Raise `segs` until the sag is below half the clearance |
+| THIN_WALL / EXTREME_ASPECT on a large set slab (floor, table top) | A thin slab metres wide | Lint the set separately; list it as accepted in the README |
 | GLB has a single node | `sculta eval` without `--scene` exports only the last part | Always `--scene` for assemblies |
 | `bevel` "folds faces through each other" | Order of bevels on one part | Bevel the rims first, then vertical edges |
 | THIN_WALL | Intentional skins (filter plates, sheet metal, backdrops) | No allowlist exists: accept if thickness is deliberate, and list each accepted part and its thickness in the README |

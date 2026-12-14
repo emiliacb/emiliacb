@@ -1,6 +1,7 @@
 # heavy or derived intermediates (rebuild with ./build.sh)
 __pycache__/
 out/render/
+out/render_bk/
 out/lookdev/
 out/*.out
 out/*.err

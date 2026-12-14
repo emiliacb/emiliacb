@@ -46,7 +46,8 @@ Core rule: **`strict=PASS` checks exposure, clipping, noise and visibility — n
 | `render(..., strict=false)` still fails strict | `jolteon eval` uses its own CLI flag (default strict) and ignores the script's `strict=` | Pass `--no-strict` on the command line |
 | VIS_OK fails on glass, liquid in glass, or fully enclosed parts | Visibility rays pass through transmissive surfaces; enclosed parts are never hit | `hero(false)` on transmissive and internal objects; keep the opaque hero as `hero(true)` |
 | NOISE_OK fails at 192 spp on a dark backdrop | Near-black background pixels dominate the noise metric | `render(..., dark_field=true)` for dark-field product shots. It also relaxes the noise limit from 5× to 12× `adaptive`: use it only when the frame really is dark-field, and say so in the README |
-| `lens=36` frames wider than 36 mm on a non-square image | `camera()` converts focal length using the aspect known at that line, before `render(res=)` | Set `fov=` (vertical degrees) directly for non-square frames |
+| `lens=36` frames wider than 36 mm on a non-square image | `camera()` converts focal length using the aspect known at that line, before `render(res=)` | Set `fov=` (vertical degrees) directly for non-square frames. `fov` is clamped silently to 5–140°: for a narrower view use `lens=` computed for the aspect at that line |
+| `res=` or `shift=` doesn't do what you expect | `res` is clamped to 32–4096 px per side; `shift=(sx,sy)` is in image widths/heights | Check the logged size; shift 0.5 moves the frame by half its width |
 | A `mat()` kwarg is rejected by your validator but works | `spec` lists only part of `mat()` | Also valid: `trans_color, wear_color, wear_rough, smudge_mm, spec, diff_rough, emission_color, bevel, grain_scale, cavity_dirt, joint` |
 | `mat("glass")` looks different from its kwargs | A name that matches a preset starts from that preset | Unique names (`glass_lk`) plus `from=` |
 | A GLB node can't be referenced by name | Node names become DSL identifiers: only `[a-z0-9_]` | Name Sculta parts in lowercase snake_case |
@@ -72,6 +73,8 @@ Also: `inspect` doesn't list materials or bounds — read the GLB JSON. GLB extr
 - **Glass** needs something to refract: a graded backdrop or edge lights. Liquid inside glass is a separate object (see modeling-realistic-construction).
 - Meter with `incident()` and use its `ev_hint` for `render(ev=)` instead of guessing exposure.
 - `area_light(..., target=)` and `aim(..., offset=)` exist for placing lights precisely.
+- A hard-edged wedge of light on a visible floor in a wide shot is an area light's panel plane crossing the set. Find it by turning off each light in turn (not by guessing); move or tilt that light.
+
 
 ## Workflow
 1. Generate the `.jolt` from a script (`make_*.py`) that reads node→material from the GLB and emits material groups from the material library. Never hand-maintain hundreds of `mat()` lines.
