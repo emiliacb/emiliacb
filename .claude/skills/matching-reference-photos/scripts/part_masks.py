@@ -13,7 +13,7 @@ sorted by offset (largest first) and parts/parts_sheet.png: the photo with each 
 edge in cyan and SAM's in red. Open the sheet and zoom on each part near the top of the table.
 
 The table is a list of places to look, not a verdict. Measured on 3 aligned photo-render pairs
-of an aircraft (camera error 0.2-0.7 % of the length):
+of one object (camera error 0.2-0.7 % of the length):
   - Works on parts with an edge of their own (a store, a wheel, a cap): one such part matched on
     one photo (IoU 0.94, offset 0.18 %) and stood out on another (IoU 0.22, offset 2.7 %, camera
     error 0.53 %), where the part really sat elsewhere in the model.
@@ -21,6 +21,13 @@ of an aircraft (camera error 0.2-0.7 % of the length):
     mask was 3-6x the render's and its IoU 0.12-0.29.
   - Fails where paint splits a part: a mask stopped at a paint line (area ratio 1.03, so the
     numbers don't show it: only the sheet does); a glass part took its frame with it.
+  - A part behind glass has no mask: the glass is the front-most id on its pixels. Render the
+    EXR given here with the glass | camera_visible(false) (only the ids are read). On a test
+    render, a part behind a transparent cover then got IoU 0.74, area ratio 1.28, side edges -12
+    and +8 px.
+  - Two dark hollows side by side, walls of 4 cm and 1 cm between them, back-lit, oblique, with
+    the test photo blurred 1.5 and 3 px: each kept its own mask (IoU 0.91-0.98). A merge of
+    neighbouring hollows was not reproduced; if one mask covers both, its area ratio shows it.
 About 9-11 s per photo for all parts together on CPU.
 
 Openings and hollows (SKILL.md 4f): pass the void solid's name to --parts, with the EXR of a
