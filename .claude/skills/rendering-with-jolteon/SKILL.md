@@ -78,6 +78,21 @@ Also: `inspect` doesn't list materials or bounds — read the GLB JSON. GLB extr
 - `area_light(..., target=)` and `aim(..., offset=)` exist for placing lights precisely.
 - A hard-edged wedge of light on a visible floor in a wide shot is an area light's panel plane crossing the set. Find it by turning off each light in turn (not by guessing); move or tilt that light.
 
+## Denoising: OIDN instead of `denoise="atrous"` (CPU `pt`)
+Measured on one scene (aircraft, 400×267, `pt`, against 2048 spp with `denoise="off"`), FLIP on the object with `flip_diff.py` (verifying-renders-before-delivery), lower is better:
+
+| spp | `denoise="off"` | `denoise="atrous"` | OIDN (`scripts/oidn_denoise.py`) |
+|---|---|---|---|
+| 16 | 0.044 | 0.051 | **0.035** |
+| 64 | 0.027 | 0.046 | **0.024** |
+| 256 | 0.018 | 0.044 | **0.017** |
+
+À-Trous was worse than no filter at every spp (blotches on flat panels). OIDN gains most at low spp and barely helps at 256.
+- **Use it**: `render(..., denoise="off")` plus `--exr`, then `python3 scripts/oidn_denoise.py --exr x.exr --scene x.jolt --out x.png`. It applies Jolteon's own exposure, tone map and dither (checked: mean 0.01 level of 255 from Jolteon's PNG; `--no-denoise --check` repeats the check). It adds ~0.3 s at 400×267, ~4.5 s at 1600×1067 on CPU.
+- **Validate per scene** before a set of finals: one ≤ 2 Mpx frame at the final spp, OIDN vs raw, both against the same frame at ≥ 8× the spp with `denoise="off"` (2048 for 256 above), with `flip_diff.py`. Keep OIDN only if its object FLIP is lower than the raw render's; open the boxes it lists (glass and fine detail can come out smooth).
+- NOISE_OK reads the sample variance before any denoiser (same `noise_p95` with `off` and `atrous`): strict gates a `denoise="off"` render the same way, and says nothing about what OIDN removes.
+- Leave out `--albedo` (Jolteon's first-hit albedo made it worse at every spp); the EXR has no full normals. The bare background keeps the raw pixels by default (denoising it raised its FLIP 4–5×).
+- Not compared: OIDN on GPU and Jolteon's Metal denoiser. Don't mix denoisers in one delivery.
 
 ## Workflow
 1. Generate the `.jolt` from a script (`make_*.py`) that reads node→material from the GLB and emits material groups from the material library. Never hand-maintain hundreds of `mat()` lines.
