@@ -1,6 +1,6 @@
 ---
 name: rendering-with-jolteon
-description: Use when writing or debugging Jolteon-Pipe (.jolt) scenes or renders, when strict fails with NOISE_OK or VIS_OK "0 visible pixels", when a material override repaints a whole part, a mat() keyword seems to do nothing, metal reads violet/magenta, whites blow out, the imported model lands in the wrong place, or frame() leaves the subject tiny.
+description: Use when writing or debugging Jolteon-Pipe (.jolt) scenes or renders, when strict fails with NOISE_OK or VIS_OK "0 visible pixels", when a material override repaints a whole part, a mat() keyword seems to do nothing, metal reads violet/magenta, whites blow out, the imported model lands in the wrong place, frame() leaves the subject tiny, a base_map/normal_map tiles or lands wrong, the sun lights the wrong side, or parts behind glass lose their wear or look grainy.
 ---
 
 # Rendering with Jolteon
@@ -29,6 +29,7 @@ Core rule: **`strict=PASS` checks exposure, clipping, noise and visibility — n
 | `a + b \| mat()` only paints `b` | `\|` binds tighter than `+` | `g = a + b` first, then `g \| mat(...)` |
 | No wildcard selection | — | Generate groups from GLB node names: `g_steel = n1 + n2 + ...` |
 | `from=` error / wrong look | Your material has the same name as a GLB material → ambiguous | New name: `mat("steel_lk", from="steel", ...)` |
+| `ERR [dsl] unknown material 'x'` | `from=` copies a material already in the scene: one the imported GLB carries, or an earlier `mat()` name | Set pieces that are not in the GLB (floor, chocks, props built in the `.jolt`): no `from=`, pass every value |
 | A kwarg has no effect | **Misspelled kwargs are silently ignored** | Check names against `jolteon spec`; diff render with/without |
 | Shader error | 64-op limit (`MAX_OPS`); **every constant, read and operator counts**; no comparisons; no swizzles (`pos.x`) or tuple literals | `x(pos)`, `rgb(r,g,b)`; threshold with `min(1,max(0,(a-b)*k))`; assign `base`, `rough`, `metallic`, `coat`. Over the limit: drop terms one at a time until it compiles, then split the effect (decals for markings, separate parts for zones) |
 | Decals vanish on a part with `shader=` | The shader runs **after** decals are composited into `base`; `base = rgb(...)` overwrites them | Modulate the incoming value (`base = base * k`, `base = base + ...`), never assign a constant colour on a decaled part |
@@ -48,9 +49,13 @@ Core rule: **`strict=PASS` checks exposure, clipping, noise and visibility — n
 | NOISE_OK fails at 192 spp on a dark backdrop | Near-black background pixels dominate the noise metric | `render(..., dark_field=true)` for dark-field product shots. It also relaxes the noise limit from 5× to 12× `adaptive`: use it only when the frame really is dark-field, and say so in the README |
 | `lens=36` frames wider than 36 mm on a non-square image | `camera()` converts focal length using the aspect known at that line, before `render(res=)` | Set `fov=` (vertical degrees) directly for non-square frames. `fov` is clamped silently to 5–140°: for a narrower view use `lens=` computed for the aspect at that line |
 | `res=` or `shift=` doesn't do what you expect | `res` is clamped to 32–4096 px per side; `shift=(sx,sy)` is in image widths/heights | Check the logged size; shift 0.5 moves the frame by half its width |
-| A `mat()` kwarg is rejected by your validator but works | `spec` lists only part of `mat()` | Also valid: `trans_color, wear_color, wear_rough, smudge_mm, spec, diff_rough, emission_color, bevel, grain_scale, cavity_dirt, joint` |
+| A `mat()` kwarg is rejected by your validator but works | `spec` lists only part of `mat()` | Also valid: `trans_color, wear_color, wear_rough, smudge_mm, spec, diff_rough, emission_color, bevel, grain_scale, cavity_dirt, joint`, and the maps: `base_map, rough_map, mr_map, ao_map, ao_strength, normal_scale, uv_scale` (see Texture maps) |
 | `mat("glass")` looks different from its kwargs | A name that matches a preset starts from that preset | Unique names (`glass_lk`) plus `from=` |
 | A GLB node can't be referenced by name | Node names become DSL identifiers: only `[a-z0-9_]` | Name Sculta parts in lowercase snake_case |
+| Sun lights the wrong side; renders with different sun angles are byte-identical | `sun_light("k", 150, 55)`: positional az/el are **ignored**, it falls back to az=35, el=42 | Always `sun_light("k", az=, el=, lux=)`. Direction to the sun = (sin az·cos el, −cos az·cos el, sin el): az 0 → −Y, 90 → +X, 180 → +Y. `lux` is measured facing the sun |
+| Daylight fill far too weak; the sky ignores the sun's position | At `ev=0`, `env("clear_day_sky")` gives 343 lx on a horizontal meter, against 61 klx from `sun_light(lux=95000, el=40)` (~180×). `clear_day_sky` ignores `sun_az`/`sun_el` (byte-identical renders); only `env("sky")` reads them | `ev=5.6` gave 16.6 klx of sky, 21 % of the total. Meter it with `incident()` (sun and env are listed apart) |
+| `edge_wear`, `dust`, `cavity`, decals missing on parts seen through glass | Wear, dust, cavity, joint grime, bevel and scratches are computed only where the camera ray first hits; decals up to the second hit. Behind a pane (two interfaces) none of them render. `base_map` still does | Put what must show through glass into the maps. Checked: `edge_wear` 0.25 behind glass gave a byte-identical PNG to 0 |
+| Surfaces behind glass grainy or speckled at final spp | Measured, 64 spp: seed-to-seed noise 4.6 levels behind a `trans=1` pane vs 0.64 without it (7×); the same with `rough=0`, still there with `ior=1.0`; `denoise="atrous"` did not clean it | Look at a full-resolution crop of everything seen through glass. A 768-spp close-up of a canopy still showed dark specks on the seat: no fix found beyond spp |
 | Reflections land in the wrong place | The HDRI's rotation convention isn't obvious; a flat facet reflects light from twice its own azimuth | Calibrate `rot` once with a mirror sphere in the set before placing strips |
 | An object behaves like a different one | A script variable with an object's name shadows it | Don't reuse GLB node names as variable names |
 | Bare metal gets bluish-grey flecks / turns darker | `edge_wear`, `scratches`: chips force metalness 0.95–0.98 in `wear_color` (default bluish grey). `smudge`: darkens base up to 24 % (below F0) | On bare metal, set `wear_color` to the metal's own F0 or skip wear; age with roughness. Keep `smudge` ≤ 0.1 on metals |
@@ -69,6 +74,13 @@ Core rule: **`strict=PASS` checks exposure, clipping, noise and visibility — n
 | A decal (number, letters) is stretched or bent | Decals are projected: on a strongly curved area or across a transition between surfaces the projection stretches | Place it on the flattest area of the same location, check it in a crop at final resolution, or split it into pieces that each sit on one surface |
 
 Also: `inspect` doesn't list materials or bounds — read the GLB JSON. GLB extras may claim `mm`; Sculta GLBs are metres.
+
+## Texture maps
+`mat()` reads image maps that `jolteon spec` does not list (`crates/jolteon-dsl/src/lib.rs`, the `mat` handler):
+- `base_map=` (sRGB PNG); `rough_map=` or `mr_map=`, one slot in glTF layout (G = roughness, B = metallic; `mr_map` wins); `normal_map=` (tangent space); `ao_map=` with `ao_strength=`; `normal_scale=`; `uv_scale=` (multiplies the UVs).
+- The factors multiply the maps: pass `base=(1,1,1), rough=1.0` when the map holds the values. `metallic=0` stays 0 whatever B holds.
+- UVs and tangents come from the GLB's `TEXCOORD_0` and `TANGENT`. A mesh without them gets box UVs from its own coordinates (1 UV = 1 m) and tangents from those: a tiling map repeats every metre, an atlas lands wrong. Sculta writes a UV atlas only with `| unwrap()`; for an atlas painted in metres, see building-pbr-material-libraries.
+- `triplanar_mm=T` needs no UVs: it projects from world position, one repeat every T mm, and the map stays put when the part moves.
 
 ## Lighting metal and glass
 - **Polished metal shows reflections, not shading.** Each flat facet mirrors one direction. Decide what every facet sees (softbox, dark card, black void) and place lights for those directions. A big softbox everywhere reads as white plastic. The fix is dark surroundings and shaped lights, not roughness.

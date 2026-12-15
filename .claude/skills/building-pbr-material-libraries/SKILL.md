@@ -1,6 +1,6 @@
 ---
 name: building-pbr-material-libraries
-description: Use when assigning materials to a 3D asset that is modelled in one tool and rendered in another (Sculta GLB to Jolteon, or any glTF to a path tracer), when asked that every part have its own PBR material, when parts render grey, black, chrome-like or plastic-like, when copying metallic/roughness values from examples, or when the same colour looks different between the GLB and the render.
+description: Use when assigning materials to a 3D asset that is modelled in one tool and rendered in another (Sculta GLB to Jolteon, or any glTF to a path tracer), when asked that every part have its own PBR material, when parts render grey, black, chrome-like or plastic-like, when copying metallic/roughness values from examples, when the same colour looks different between the GLB and the render, or when a part needs texture maps (UV atlas, painted markings, panel lines, grime, normal map).
 ---
 
 # Building PBR Material Libraries
@@ -47,6 +47,13 @@ def part_materials(glb):       # node -> material; raise if a material isn't in 
 4. `jolt()` rejects any kwarg that is in neither `jolteon spec` nor the extra list in rendering-with-jolteon (`spec` is incomplete). Jolteon silently ignores misspellings.
 5. Tinted metals carry a `ref` (photo) field; warn until it's filled.
 6. For a part with two materials, either emit each material region from the generator as its own Sculta part named `<part>__<material>` (simplest; no GLB post-processing), or keep the GLB materials and don't override them in Jolteon. A paint scheme that varies over one surface (two-tone, belly colour) is a shader mask, not a split — see rendering-with-jolteon.
+
+## Texture atlases (paint that varies over a surface)
+For panel lines, stencils, grime and wear that a `shader=` can't hold. Jolteon map kwargs and UV rules: rendering-with-jolteon (Texture maps).
+1. **UVs.** A Sculta GLB has no UV atlas unless the part uses `| unwrap()` (LSCM, writes `TANGENT` too). `scripts/glb_uv.py` instead adds box-projected UVs and tangents to named nodes, one atlas per group at a fixed px/m, so paint can be laid out in metres. Geometry is unchanged: a box and a cylinder rendered byte-identical before and after, `edge_wear` included. Parts that overlap in one projection share texels; the bake prints the hidden % per region; split such parts into separate groups.
+2. **Bake.** `scripts/bake_textures.py` gives each texel its world position and normal and calls your `paint(group, P, N, mask, info)`. It writes `<group>_base.png` (sRGB), `<group>_mr.png` (G = roughness, B = metallic) and `<group>_nrm.png` from a height in metres. Checked in Jolteon: a +1 mm band lit from above reads bright on top and dark below, a −1 mm band the reverse. `--help` for the paint contract; run `--self-test` on both scripts after editing them.
+3. **Values still come from LIB.** `paint()` reads LIB colours (sRGB → linear); the `.jolt` gets `jolt(part, name, base=(1,1,1), rough=1.0, base_map=, rough_map=, normal_map=)`, since Jolteon multiplies the factors into the maps.
+4. **Markings go into the atlas, before the grime**, when the paint is weathered. A decal is composited over `base_map` (an opaque decal hides the map), so baked grime never reaches it, and decals don't render behind glass.
 
 ## Common Mistakes
 - Instanced fasteners exporting material-less (material lives on the `inst()` prototype — see modeling-with-sculta).
