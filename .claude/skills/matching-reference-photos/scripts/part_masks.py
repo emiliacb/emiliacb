@@ -54,9 +54,10 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 def part_masks(ch, hdr, exclude, min_px, only=None):
     """{name: mask} of the parts the render shows (rank-0 Cryptomatte, coverage > 0.5)."""
     import numpy as np
+    from depth_compare import EXR_HELP
     keys = [k for k in hdr if k.endswith("/manifest")]
-    if not keys:
-        sys.exit("the EXR has no Cryptomatte manifest (render with Jolteon --exr)")
+    if not keys or "CryptoObject00.R" not in ch:
+        sys.exit("the EXR has no Cryptomatte ids or manifest. " + EXR_HELP)
     man = json.loads(hdr[keys[0]][1].decode())
     idf, cov = ch["CryptoObject00.R"], ch["CryptoObject00.G"]
     out = {}

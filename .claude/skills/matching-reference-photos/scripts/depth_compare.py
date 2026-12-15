@@ -44,7 +44,8 @@ def read_exr(path):
     """Uncompressed scanline OpenEXR (Jolteon --exr) -> (channels dict, header dict)."""
     import numpy as np
     d = open(path, "rb").read()
-    assert d[:4] == b"v/1\x01", "not an OpenEXR file"
+    if d[:4] != b"v/1\x01":
+        sys.exit(f"{path}: not an OpenEXR file")
     p, hdr = 8, {}
     while d[p] != 0:
         e = d.index(b"\0", p); name = d[p:e].decode(); p = e + 1
@@ -56,7 +57,8 @@ def read_exr(path):
     while v[q] != 0:
         e = v.index(b"\0", q); n = v[q:e].decode(); q = e + 1
         chans.append((n, struct.unpack_from("<i", v, q)[0])); q += 16
-    assert hdr["compression"][1][0] == 0, "only uncompressed EXR is supported"
+    if hdr["compression"][1][0] != 0:
+        sys.exit(f"{path}: compressed EXR; Jolteon --exr and warp_exr.py write uncompressed. " + EXR_HELP)
     x0, y0, x1, y1 = struct.unpack("<4i", hdr["dataWindow"][1]); W, H = x1 - x0 + 1, y1 - y0 + 1
     out = {n: np.zeros((H, W), np.float32) for n, _ in chans}
     for o in struct.unpack_from(f"<{H}Q", d, p):
@@ -72,9 +74,29 @@ def read_exr(path):
     return out, hdr
 
 
+EXR_HELP = ("Use the EXR exactly as Jolteon --exr wrote it, or one made from it with warp_exr.py: "
+            "any other tool that resamples, crops or re-saves an EXR (an image library, a bilinear warp, "
+            "a compressed or half-float copy) drops or blends the Cryptomatte ids and their manifest.")
+
+
+def require_crypto(ch, hdr, path):
+    """Exit with a clear message unless the EXR still holds Cryptomatte ids, coverage and manifest."""
+    missing = [k for k in ("CryptoObject00.R", "CryptoObject00.G", "Z") if k not in ch]
+    if not any(k.endswith("/manifest") for k in hdr):
+        missing.append("cryptomatte manifest")
+    if missing:
+        sys.exit(f"{path}: no {', '.join(missing)}. " + EXR_HELP)
+    if hdr["channels"][1].find(b"CryptoObject00.R\0") >= 0:
+        v = hdr["channels"][1]; q = v.find(b"CryptoObject00.R\0") + len("CryptoObject00.R") + 1
+        if struct.unpack_from("<i", v, q)[0] != 2:
+            sys.exit(f"{path}: the Cryptomatte ids are not 32-bit float, so they no longer match the manifest. " + EXR_HELP)
+
+
 def object_mask(ch, hdr, exclude):
     """True where the rank-0 Cryptomatte object is not in `exclude` (names, case-insensitive prefixes)."""
     import numpy as np
+    if "CryptoObject00.R" not in ch:
+        sys.exit("the EXR has no Cryptomatte ids. " + EXR_HELP)
     keys = [k for k in hdr if k.endswith("/manifest")]
     idf = ch["CryptoObject00.R"]
     m = ch["CryptoObject00.G"] > 0

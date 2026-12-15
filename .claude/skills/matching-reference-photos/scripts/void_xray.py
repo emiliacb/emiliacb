@@ -7,7 +7,14 @@ and where it runs on hidden inside the body.
 r.png / r.exr: the comparison render of the model (the body, voids cut out) with Jolteon --exr.
 v.png / v.exr: the same .jolt and camera with the import swapped for the voids-only GLB variant
 (each void a closed solid named void_<name>, SKILL.md 4f); a few spp is enough for the EXR.
-Both EXRs must be the same size (warp both with warp_exr.py if you warp onto a photo).
+Both EXRs come from the same camera: the same .jolt with only the import swapped. A voids EXR
+rendered at another res= of the same aspect is resampled (nearest) to the body EXR's size; if you
+warp onto a photo, warp both with warp_exr.py.
+
+The void must be the cutter intersected with the uncut body (SKILL.md 4f). A void that sticks out
+of the skin is drawn as opening wherever it sticks out: on a test duct whose cutter ran 0.15 m out
+of the front face, the opening grew from 2052 to 3112 px. Check the "voids alone" panel: the void
+must end at the body's surface.
 
 Per void, from the two depths: where the void's front surface is nearer than the body's surface,
 the camera looks into the opening (solid colour, outlined); where it is farther, the void is
@@ -33,6 +40,20 @@ def masks(ch, hdr, prefix):
     return {n: (idf == np.uint32(int(h, 16)).view(np.float32)) & (cov > 0.5) for n, h in man.items() if n.lower().startswith(prefix)}
 
 
+def match_size(vch, shape, vexr, exr):
+    """Nearest-neighbour resample of every channel of the voids EXR to the body EXR's size, when
+    both have the same aspect (the same camera rendered at another res=). Ids stay exact."""
+    import numpy as np
+    h0, w0 = vch["Z"].shape; H, W = shape
+    if abs(w0 / h0 - W / H) > 0.005 * (W / H):
+        sys.exit(f"{vexr} is {w0}x{h0} and {exr} {W}x{H}: not the same aspect, so not the same camera. "
+                 "Render both from the same .jolt (only the import swapped), or warp both with warp_exr.py")
+    iy = np.minimum(((np.arange(H) + 0.5) * h0 / H).astype(int), h0 - 1)
+    ix = np.minimum(((np.arange(W) + 0.5) * w0 / W).astype(int), w0 - 1)
+    print(f"note: {vexr} ({w0}x{h0}) resampled to {W}x{H} (nearest) to match {exr}")
+    return {k: v[iy][:, ix] for k, v in vch.items()}
+
+
 def classify(z_body, body_hit, z_void, void_m, eps):
     """opening: the void's front is nearer than what the camera sees of the body (or the body is
     not hit there); hidden: the void lies behind the body's surface."""
@@ -48,10 +69,12 @@ def outline(m):
 def run(render, exr, vpng, vexr, out, prefix="void_", eps_frac=1e-3):
     import numpy as np
     from PIL import Image, ImageDraw
-    from depth_compare import read_exr
+    from depth_compare import read_exr, require_crypto
     ch, hdr = read_exr(exr); vch, vhdr = read_exr(vexr)
+    for c, h, pth in ((ch, hdr, exr), (vch, vhdr, vexr)):
+        require_crypto(c, h, pth)
     if ch["Z"].shape != vch["Z"].shape:
-        sys.exit(f"the two EXRs differ in size: {ch['Z'].shape[::-1]} and {vch['Z'].shape[::-1]}")
+        vch = match_size(vch, ch["Z"].shape, vexr, exr)
     vm = masks(vch, vhdr, prefix)
     if not vm:
         sys.exit(f"no Cryptomatte name starting with '{prefix}' in {vexr}: render the voids-only GLB variant")
@@ -94,6 +117,10 @@ def self_test():
     m = np.zeros((10, 20), bool); m[2:8, 4:16] = True
     op, hid = classify(z_body, hit, z_void, m, 0.01)
     assert op[:, :10].sum() == 36 and hid[:, 10:].sum() == 36 and not (op & hid).any()
+    small = {"Z": z_void[::2, ::2].copy(), "CryptoObject00.R": m[::2, ::2].astype(np.float32)}
+    big = match_size(small, (10, 20), "voids.exr", "body.exr")
+    assert big["Z"].shape == (10, 20) and set(np.unique(big["CryptoObject00.R"])) <= {0.0, 1.0}
+    assert (big["Z"][:, :10] == 4.0).all() and (big["Z"][:, 10:] == 6.0).all()
     print("self-test OK")
 
 
