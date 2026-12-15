@@ -180,8 +180,12 @@ def run(a):
     for step in (12.0, 5.0, 2.0):          # refine around the best
         az0, el0 = best[1], best[2]
         loc = [(az0 + da, min(89.0, max(1.0, el0 + de))) for da in (-step, 0, step) for de in (-step, 0, step)]
-        scored += [(fit_dir(Iv, skyv, sun_at(az, el), pv, keep)[0], az % 360, el) for az, el in loc]
-        scored.sort(); best = scored[0]
+        tried = {(t[1], t[2]) for t in scored} | {(az % 360, el) for az, el in loc}
+        for _ in range(2):   # re-pick the kept pixels for the current best, then score every direction tried so far
+            scored = sorted((fit_dir(Iv, skyv, sun_at(az, el), pv, keep)[0], az, el) for az, el in tried)
+            best = scored[0]
+            r = np.abs(Iv - fit_dir(Iv, skyv, sun_at(best[1], best[2]), pv, keep)[1])
+            keep = r <= np.percentile(r, 100 - a.drop)
     err, az, el = best
     _, pred, coefs = fit_dir(Iv, skyv, sun_at(az, el), pv, keep)
     good = [t for t in scored if t[0] <= err * 1.10]
