@@ -28,7 +28,8 @@ For each image file, open it and look at it in full and enlarged. Then:
 4. Don't accept "close enough": if you can see it, it is a difference. Don't explain a
    difference away with camera error unless the whole image is offset the same way.
 
-Answer with one table per image, and nothing else:
+Answer with one table per image, named by its file, and nothing else. Where photos show different
+examples of the object (other markings, serial numbers, loads), say in each row which photo you mean:
 
 | # | Where (part and position in the image) | Photo shows | Render shows | How sure (sure / likely / unsure) |
 

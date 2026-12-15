@@ -283,7 +283,8 @@ def main():
     ap.add_argument("--angle-tol", type=float, default=10.0, help="two lines run the same way within this angle (deg)")
     ap.add_argument("--trace", help="'x,y,heading;...' in full-size photo pixels: follow the line that starts at x,y (heading in deg on "
                     "screen, 0 = right, 90 = up) in the photo and in the render, print each line's angle and bow, and write one "
-                    "trace_*.png per line with both traces drawn on both images")
+                    "trace_*.png per line with both traces drawn on both images. The start must lie within about 3 px of the line in "
+                    "each image; where the render's line starts elsewhere (camera error), add its start: 'x,y,heading,rx,ry'")
     ap.add_argument("--trace-len", type=float, default=60.0, help="how far to follow each traced line (full-size px)")
     a = ap.parse_args()
     try:
@@ -304,8 +305,9 @@ def main():
         for n, t in enumerate(a.trace.split(";")):
             v = [float(u) for u in t.split(",")]
             (sx, sy), hd = v[:2], (v[2] if len(v) > 2 else 0.0)
+            rs = (v[3], v[4]) if len(v) >= 5 else (sx, sy)   # where the same line starts in the render, if not at x,y
             ln = a.trace_len
-            pp, rr = trace(P, (sx, sy), hd, ln), trace(R, (sx, sy), hd, ln)
+            pp, rr = trace(P, (sx, sy), hd, ln), trace(R, rs, hd, ln)
             f = lambda pl: (lambda s: f"{s[0]:6.1f} deg {s[1]:+5.1f} px {s[2]:5.0f} px" if s else "no line found here      ")(slope(pl))
             dif = ""
             if slope(pp) and slope(rr):
