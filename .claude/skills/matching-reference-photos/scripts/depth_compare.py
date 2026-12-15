@@ -205,7 +205,10 @@ def main():
     sheet.save(os.path.join(a.out, "sheet.png"))
     g = np.asarray(P.convert("L"), float) * 0.7; c = np.stack([g] * 3, -1)
     c[sig & (D < 0)] = [230, 40, 40]; c[sig & (D > 0)] = [40, 90, 230]
-    Image.fromarray(c.astype(np.uint8)).save(os.path.join(a.out, "diff.png"))
+    dimg = Image.fromarray(c.astype(np.uint8)); key = Image.new("RGB", (dimg.width, dimg.height + 20), "white")
+    key.paste(dimg, (0, 20))
+    ImageDraw.Draw(key).text((4, 4), "red = real surface closer to camera than model, blue = farther", fill="black")
+    key.save(os.path.join(a.out, "diff.png"))
     rep = dict(model=MODEL, box=[x0, y0, x1, y1], framing=framing,
                floor_median_m_by_framing={k: v[0] for k, v in tried.items()}, object_depth_range_m=ext,
                floor_median_m=float(np.median(np.abs(zr - zt)[me])), floor_p90_m=floor_p90,

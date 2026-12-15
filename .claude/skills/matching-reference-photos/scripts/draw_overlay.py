@@ -21,8 +21,9 @@ Usage:
     --box x0,y0,x1,y1 crops every output to a window (coordinates stay those of the full image).
 
 Clipen: set CLIPEN to the binary, or have `clipen` on PATH, or build it once:
-    curl -fsSL https://raw.githubusercontent.com/wrong-nebula/clipen/main/install.sh | sh
-    (or: git clone https://github.com/wrong-nebula/clipen && cd clipen && cargo build --release -p clipen-cli)
+    If clipen is already built on this machine, point CLIPEN at the binary. Otherwise build it
+    (git clone https://github.com/wrong-nebula/clipen && cd clipen && cargo build --release -p clipen-cli)
+    or ask whoever runs you where it is.
 """
 import argparse
 import os

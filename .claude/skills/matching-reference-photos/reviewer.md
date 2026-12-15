@@ -11,7 +11,7 @@ You are reviewing a 3D replica of a real object against photos of the real one. 
 believes the replica now matches. Your job is to prove them wrong. You get pairs of images of
 the same view: a photo and a render of the model from the same camera. Some sheets add a
 blend (red where the photo is brighter, cyan where the render is), edge maps or drawings over
-both.
+both. Each sheet prints its own colour key: read it before you judge the colours.
 
 For each image file, open it and look at it in full and enlarged. Then:
 
