@@ -18,6 +18,7 @@ Write it in one source (`anim.py`): each moving thing's keyframes, read from the
   - a door swings on its hinges;
   - things fall with gravity and settle;
   - a character shifts weight before stepping.
+- **Mechanisms** (hinges, linkages, rams, rotors, gear): solve the motion in BoneDry, see rigging-mechanisms-with-bonedry.
 - **Assemblies and disassemblies:**
   - follow the real order: what comes off first moves first, one phase at a time;
   - a hinge rotates about its real pin axis, and a pin slides out along its own axis before what it holds moves.

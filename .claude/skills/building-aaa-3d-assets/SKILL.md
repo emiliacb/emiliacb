@@ -17,6 +17,7 @@ AAA = **one source of truth per concern**, every output generated from it, every
 - rendering-with-jolteon — lookdev and final renders
 - verifying-renders-before-delivery — before any image is sent or committed
 - directing-videos + rendering-animations-with-jolteon — only if a video or animation is a deliverable
+- rigging-mechanisms-with-bonedry — only if parts must move (lids, canopies, levers, control surfaces, rotors, gear, linkages)
 
 ## Setup (before anything else)
 1. Check all three tools: `for t in sculta hullyeah jolteon; do ls ~/src/$t/target/release/$t; done`.
@@ -48,6 +49,7 @@ Build only the variants the brief needs — all from one generator, with stable 
 | Scene ("sobre una mesa", "en el pasto") | separate set generator, same material library | rest pose from the mesh |
 | A pose or contents for one shot (lid open, liquid inside, drawer out) | generator flags (`--open`, `--filled`), same part names | one GLB per pose |
 | Video, animation, turntable, "desarmándose" | posed per frame from the assembled GLB; `--explode T` in the generator for lint | directing-videos, rendering-animations-with-jolteon |
+| Moving parts, mechanisms ("opens", "retracts", "spins") | one part per moving body, rigged in BoneDry on the assembled GLB | rigging-mechanisms-with-bonedry |
 | Checking the inside (no exploded view asked) | `--open` pose or `--cut` half-section | verification renders; deliver them only if useful |
 
 ## Pipeline shape
