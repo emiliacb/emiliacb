@@ -37,18 +37,25 @@ Writes in --out:
          areas before and after it; flagged above 0.05. A duct that only widens gives 0.
   gap    (voids) stations between the duct's first and last where its area is zero: it stops
          and starts again, so it does not lead from the mouth to its end.
-Measured (n 480, res 256) on two test bodies. A body with a duct from a raked mouth under it,
-turning up to the axis, and a hollow in its tail: 4 correct variants (other rake, depth and
-mouth size; a smooth bump on top; square-edged fins) and 6 wrong ones. A body of revolution
-with a straight duct from its nose: 1 correct, 2 wrong. Correct outer bodies gave jumps up to
-0.29 %, correct ducts up to 0.42 % and pinch up to 0.001; body steps of 1.7, 4.3 and 13.4 % were
-found as jumps of 1.4, 3.6 and 11.2 % (the step was 1 cm long, shorter than one spacing), a duct
-step of 14 %, duct pinches of 20 % and 50 % of the area gave pinch 0.12, 0.44 and 0.44, a duct in
-two pieces gave a gap. Square leading and trailing edges of thin fins also gave jumps (1.2-1.3 %):
-a jump is a real step in the model, which may be right; check it in the photos.
+Areas are exact (each part's section polygon, not its pixels); the outer body's union is rastered
+at --res and corrected by each part's raster error on its free edge. Measured (n 480, res 512) on
+three test bodies. A body with a duct from a raked mouth under it, turning up to the axis, and a
+hollow in its tail: 4 correct variants (other rake, depth and mouth size; a smooth bump on top;
+square-edged fins) and 6 wrong ones. A body of revolution with a straight duct from its nose: 1
+correct, 2 wrong. The same with a thin wing 6 m wide (7 times the body's width): 1 correct, 2 wrong.
+Correct ducts gave changes up to 0.06 % and no pinch; correct outer bodies none above 1.1 % except
+the real edges below. Body steps of 1.7, 4.3 and 13.4 % were found as jumps of 1.4, 3.6 and 11.2 %
+(the step was 1 cm long, shorter than one spacing), duct steps of 14 %, duct pinches of 20 % and
+50 % of the area gave pinch 0.12 and 0.43-0.44, a duct in two pieces gave a gap. Square leading and
+trailing edges of thin fins gave jumps of 1.3-1.5 %, and the wing's blunt leading edge 7.8 %: a jump
+is a real step in the model, which may be right; check it in the photos.
+Before the exact areas, at the old default res 256, the smooth duct in the wide body gave a false
+jump of 1.1 % and the wing's faces false jumps of 9.4 % (a whole pixel row across its span flipped
+at once); at res 1024 still 2.2 %. Now: none at 512 and 1024; at 256 one of 1.1 % where the wing's
+trailing edge gets thinner than a pixel, so keep --res at 512 or more.
 At n 240 a sharp kink in a correct body gave 0.71 %: keep n at 480 or more.
 These read the model, not the photo: they find shapes no photo shows (a duct interior), not
-shapes that differ from the photo. About 4 s per GLB of ~8000 triangles.
+shapes that differ from the photo. About 15 s per GLB of 8000-14000 triangles at res 512.
 
 Needs numpy and pillow. Self-test: sections.py --self-test
 """
@@ -115,14 +122,27 @@ def load_glb(path):
 
 
 # ---------------------------------------------------------------- slicing
-def slice_mask(tris, ax, c, u_ax, v_ax, u0, v0, du, nu, nv):
-    """Inside/outside raster of a closed mesh in the plane coordinate[ax] = c: rows = v (top = high v), cols = u."""
+def slice_area(t, q0, q1, u_ax, v_ax):
+    """Exact area of a closed mesh's section from its cut segments q0-q1 (shoelace), each oriented so
+    the triangle's outward normal lies on its right: no pixels, so no quantisation."""
+    import numpy as np
+    n = np.cross(t[:, 1] - t[:, 0], t[:, 2] - t[:, 0])
+    du, dv = q1[:, u_ax] - q0[:, u_ax], q1[:, v_ax] - q0[:, v_ax]
+    flip = (dv * n[:, u_ax] - du * n[:, v_ax]) < 0
+    a0 = np.where(flip[:, None], q1, q0); a1 = np.where(flip[:, None], q0, q1)
+    return float(0.5 * np.sum(a0[:, u_ax] * a1[:, v_ax] - a1[:, u_ax] * a0[:, v_ax]))
+
+
+def slice_mask(tris, ax, c, u_ax, v_ax, u0, v0, du, nu, nv, with_area=False):
+    """Inside/outside raster of a closed mesh in the plane coordinate[ax] = c: rows = v (top = high v), cols = u.
+    with_area: also return the section's exact area (slice_area)."""
     import numpy as np
     d = tris[:, :, ax] - c
     s = d > 0
     cross = s.any(1) & ~s.all(1)
+    empty = (np.zeros((nv, nu), bool), 0.0) if with_area else np.zeros((nv, nu), bool)
     if not cross.any():
-        return np.zeros((nv, nu), bool)
+        return empty
     t, dd = tris[cross], d[cross]
     K, P = [], []
     for a, b in ((0, 1), (1, 2), (2, 0)):
@@ -133,11 +153,12 @@ def slice_mask(tris, ax, c, u_ax, v_ax, u0, v0, du, nu, nv):
     K, P = np.array(K), np.array(P)                    # (3, M), (3, M, 3)
     ok = K.sum(0) == 2
     if not ok.any():
-        return np.zeros((nv, nu), bool)
+        return empty
     K, P = K[:, ok], P[:, ok]
     two = np.argsort(~K, axis=0, kind="stable")[:2]    # the two crossed edges of each triangle
     r = np.arange(K.shape[1])
     q0, q1 = P[two[0], r], P[two[1], r]
+    area = slice_area(t[ok], q0, q1, u_ax, v_ax) if with_area else None
     S = np.stack([q0[:, u_ax], q0[:, v_ax], q1[:, u_ax], q1[:, v_ax]], 1)
     vc = v0 + (np.arange(nv) + 0.5) * dv_(du)
     lo, hi = np.minimum(S[:, 1], S[:, 3]), np.maximum(S[:, 1], S[:, 3])
@@ -149,7 +170,7 @@ def slice_mask(tris, ax, c, u_ax, v_ax, u0, v0, du, nu, nv):
     cnt = np.zeros((nv, nu + 1), np.int32)
     np.add.at(cnt, (ri, k), 1)
     m = (np.cumsum(cnt, 1)[:, :nu] % 2) == 1
-    return m[::-1]
+    return (m[::-1], area) if with_area else m[::-1]
 
 
 def dv_(du):
@@ -210,23 +231,42 @@ class Grid:
         L = self.hi[ax] - self.lo[ax]
         self.st = self.lo[ax] + (np.arange(n) + 0.5) * L / n + 1e-7 * L
 
-    def mask(self, tris, c):
-        return slice_mask(tris, self.ax, c, self.u, self.v, self.u0, self.v0, self.px, self.nu, self.nv)
+    def mask(self, tris, c, with_area=False):
+        return slice_mask(tris, self.ax, c, self.u, self.v, self.u0, self.v0, self.px, self.nu, self.nv, with_area)
 
 
 def stations(parts, voids, grid, keep_masks=False):
+    """Areas are exact for each part (slice_area). The outer body (the union of the parts, holes
+    filled) is rastered, then corrected by each part's own raster error (exact minus raster area):
+    row-aligned edges, such as the faces of a thin wide wing, otherwise flip a whole pixel row at
+    once and read as steps."""
     import numpy as np
     rows, masks = [], []
     for c in grid.st:
-        ms = {nm: grid.mask(t, c) for nm, t in parts}
+        res = {nm: grid.mask(t, c, with_area=True) for nm, t in parts}
+        ms = {nm: m for nm, (m, _) in res.items()}
+        exact = {nm: max(a, 0.0) for nm, (_, a) in res.items()}
         env = np.zeros((grid.nv, grid.nu), bool)
         for m in ms.values():
             env |= m
         env = fill_holes(env)
-        r = dict(station=float(c), outer_area=float(env.sum() * grid.px ** 2), voids={})
+        corr = 0.0
+        for nm, m in ms.items():          # a part's raster error lies on its edge: count only the share
+            if not m.any():               # of its edge that is not inside another part (not on the union's edge);
+                corr += exact[nm]         # a sliver thinner than a pixel (a sharp trailing edge) counts whole
+                continue
+            e = m & ~(np.roll(m, 1, 0) & np.roll(m, -1, 0) & np.roll(m, 1, 1) & np.roll(m, -1, 1))
+            others = np.zeros_like(m)
+            for o, mo in ms.items():
+                if o != nm:
+                    others |= mo
+            share = float((e & ~others).sum()) / max(int(e.sum()), 1)
+            corr += share * (exact[nm] - m.sum() * grid.px ** 2)
+        outer = float(env.sum() * grid.px ** 2 + corr) if env.any() else 0.0
+        r = dict(station=float(c), outer_area=max(outer, 0.0), voids={})
         air = ~env
         for v in voids:
-            m = ms[v]; a = float(m.sum() * grid.px ** 2)
+            m = ms[v]; a = exact[v] if m.any() else 0.0
             e = dict(area=a)
             if a > 0:
                 ys, xs = np.nonzero(m)
@@ -444,7 +484,7 @@ def draw_area(st, series, fl, path):
 
 
 # ---------------------------------------------------------------- main
-def run(glb, out, axis="x", up="z", res=256, n=480, n_show=8, void_prefix="void_", exclude=(), do_flow=False, jump_min=1.0, quiet=False):
+def run(glb, out, axis="x", up="z", res=512, n=480, n_show=8, void_prefix="void_", exclude=(), do_flow=False, jump_min=1.0, quiet=False):
     import numpy as np
     parts = [(nm, t) for nm, t in load_glb(glb) if not any(nm.lower().startswith(x.lower()) for x in exclude)]
     if not parts:
@@ -534,7 +574,7 @@ def main():
     ap.add_argument("glb", nargs="?"); ap.add_argument("--out")
     ap.add_argument("--axis", default="x", choices="xyz", help="flow axis (stations are planes across it)")
     ap.add_argument("--up", default="z", choices="xyz", help="up axis, for the side section")
-    ap.add_argument("--res", type=int, default=256, help="raster pixels across the object")
+    ap.add_argument("--res", type=int, default=512, help="raster pixels across the object")
     ap.add_argument("--n", type=int, default=480, help="stations along the axis")
     ap.add_argument("--n-show", type=int, default=8, help="cross-sections drawn per void")
     ap.add_argument("--void-prefix", default="void_"); ap.add_argument("--exclude", default="", help="part-name prefixes to leave out")
