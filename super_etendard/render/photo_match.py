@@ -830,7 +830,7 @@ def main():
         print(f"{key}: fit {report[key]['n_fit']} rms {rms:.1f}px ({report[key]['fit_rms_pct_length']}% L)"
               f" hold {report[key]['hold_px']} worst {worst:.1f}px limit {lim:.1f}px | edges "
               + ", ".join(f"{e['edge']} {e['diff_deg']}" for e in edges)
-              + f" | gate lm {'OK' if lm_ok else 'FAIL'} edges {'OK' if ed_ok else 'FAIL'}  fov {q[6]:.3f}")
+              + f" | camera error: worst {worst:.1f} px, edges {', '.join(str(e['diff_deg']) for e in edges if e['gated'])}  fov {q[6]:.3f}")
         if "--solve-only" in sys.argv:
             continue
         # full frame, un-rolled: flat alpha + depth/ID (fast) and lit (fast)
@@ -879,8 +879,7 @@ def main():
         r = report[key]
         ImageDraw.Draw(sheet).text(
             (6, H + 26), f"fit: {r['n_fit']} landmarks, rms {r['fit_rms_px']} px = {r['fit_rms_pct_length']} % of length;"
-            f" held out {r['hold_px']} px = {r['hold_pct_length']} %;  gate: landmarks {'OK' if lm_ok else 'FAIL'},"
-            f" edges {'OK' if ed_ok else 'FAIL'}.   green = fit, magenta = held out, blue = shape check, red = model projection",
+            f" held out {r['hold_px']} px = {r['hold_pct_length']} % (camera error, not a pass/fail).   green = fit, magenta = held out, blue = shape check, red = model projection",
             fill=(0, 0, 0))
         sheet.save(os.path.join(OUT, f"photo_{key}_compare.png"))
         ov.save(os.path.join(OUT, f"photo_{key}_overlay.png"))
@@ -906,11 +905,12 @@ def main():
                " cyan = edge picked on the photo, magenta = model edge", fill=(0, 0, 0))
         d.text((W + 6, 6), f"{key}: RENDER (un-rolled render, rotated by the solved roll) + the same gizmo", fill=(0, 0, 0))
         y = H + 28
-        d.text((6, y), f"gate: {n_used} landmarks ({n_hold} held out; lens {'free' if lens_free else 'fixed'}{'' if lens_ok else ' WITH < 8 LANDMARKS'}), every fit/held landmark <= {lim:.1f} px (max of {GATE_PCT} % of the bbox diagonal {Lpx:.0f} px and 3 x marking sigma {'n/a' if sigma is None else f'{sigma:.2f}'} px): "
-               f"{'OK' if lm_ok else 'FAIL'} (worst {worst:.1f} px);  edges <= {GATE_DEG} deg: {'OK' if ed_ok else 'FAIL'};"
-               f"  renderer check <= 1 px (Jolteon-rendered anchor sphere centroid vs projection): "
+        resid_txt = ", ".join(f"{n} {r:.1f}{'*' if report[key]['kind'].get(n) == 'hold' else ''}" for n, r in report[key]["residual_px"].items() if report[key]["kind"].get(n) in ("fit", "hold"))
+        d.text((6, y), f"CAMERA ERROR (skill 4a.3, r4f: a measure, not a pass/fail): {n_used} landmarks, lens {'free' if lens_free else 'fixed'};"
+               f" residuals px (* = held out): {resid_txt};  fit rms {report[key]['fit_rms_px']} px = {report[key]['fit_rms_pct_length']} % of length;"
+               f"  renderer check (Jolteon sphere centroid vs projection): "
                + ", ".join(f"{a} {v.get('offset_px', v.get('error'))} px" for a, v in rc.items()),
-               fill=(0, 0, 0) if (lm_ok and ed_ok) else (200, 0, 0))
+               fill=(0, 0, 0))
         for e in edges:
             y += 16
             if e["diff_deg"] is None:

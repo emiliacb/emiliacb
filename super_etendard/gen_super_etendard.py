@@ -311,6 +311,14 @@ def canopy_sec(x, off, zbot, extend_down=0.0, n=2.25, m=40):
     return pts
 
 
+def ws_n(x):
+    """r4f: windscreen section exponent: a flat front panel with flat side panels at the
+    base (boxy superellipse, n = 5) easing into the round canopy section (2.25) at the bow."""
+    t = (x - P.CANOPY[0][0]) / (P.WS_BOW_X - P.CANOPY[0][0])
+    t = min(max(t, 0.0), 1.0)
+    return 5.0 + (2.25 - 5.0) * t ** 1.5
+
+
 def band_sec(x, o_out, o_in, zbot):
     outer = canopy_sec(x, o_out, zbot)
     inner = canopy_sec(x, o_in, zbot)
@@ -328,11 +336,34 @@ def canopy():
     g = M("se_glass")
     for name, x0, x1 in (("windscreen", P.CANOPY[0][0], P.WS_BOW_X - 0.0205),
                          ("canopy_glass", P.WS_BOW_X + 0.0205, P.CANOPY_GLASS_X1 - 0.0005)):
-        outer = [(x, yz_to_loft(canopy_sec(x, 0.0, zb))) for x in stations(x0, x1, 0.035)]
-        inner = [(x, yz_to_loft(canopy_sec(x, -T, zb, extend_down=0.08)))
+        nx = ws_n if name == "windscreen" else (lambda x: 2.25)
+        outer = [(x, yz_to_loft(canopy_sec(x, 0.0, zb, n=nx(x)))) for x in stations(x0, x1, 0.035)]
+        inner = [(x, yz_to_loft(canopy_sec(x, -T, zb, extend_down=0.08, n=nx(x))))
                  for x in stations(x0 + T, x1 - T, 0.035)]
         emit(f"_{name}_in = {xloft(inner)}")
         part(name, f"{xloft(outer)}\n  | {g} | cut(_{name}_in)", ["se_glass"])
+    # r4f: windscreen corner posts (flat front panel + two side panels, photos ara, parked,
+    # landing, underside): a 20 x 14 mm frame along each panel corner, 1.5 mm off the glass
+    for side, tag in ((1, "R"), (-1, "L")):
+        secs = []
+        for x in stations(P.CANOPY[0][0] + 0.02, P.WS_BOW_X - 0.022, 0.035):
+            n = ws_n(x)
+            a = fus_halfwidth(x, sill); h = CH(x)
+            # the front panel is a trapezoid narrowing upward: the posts run from 85 % of
+            # the half-width at the base to 55 % at the bow (photos: frames converge upward)
+            t = (x - P.CANOPY[0][0]) / (P.WS_BOW_X - P.CANOPY[0][0])
+            yc = a * (0.85 - 0.30 * t)
+            zr = h * max(1 - (yc / a) ** n, 1e-6) ** (1 / n)
+            gy, gz = (yc / a) ** (n - 1) / a, (zr / h) ** (n - 1) / h
+            gl = math.hypot(gy, gz); ny, nz_ = gy / gl, gz / gl
+            ty, tz = -nz_, ny                       # along the section, tangent
+            q = []
+            for dn, dt in ((0.0015, -0.010), (0.0155, -0.010), (0.0155, 0.010), (0.0015, 0.010)):
+                q.append((side * (yc + dn * ny + dt * ty), sill + zr + dn * nz_ + dt * tz))
+            if side < 0:
+                q = q[::-1]
+            secs.append((x, ccw([(-z, y) for y, z in q])))
+        part(f"windscreen_post_{tag}", f"{xloft(secs)} | {M('se_paint_grey')}", ["se_paint_grey"])
     # frames: windscreen arch and canopy rear arch (painted aluminium)
     for nm, x0, x1 in (("canopy_bow", P.WS_BOW_X - 0.02, P.WS_BOW_X + 0.02),
                        ("canopy_rear_frame", P.CANOPY_GLASS_X1, P.CANOPY_GLASS_X1 + 0.022)):
@@ -668,13 +699,16 @@ def engine():
     nz = Z0 + P.NOZZLE_Z
     r = P.NOZZLE_R
     # convergent nozzle ring: lips 2 cm proud of the tail, 1 mm clear of the bore
-    x0, x1 = P.FUS_END - 0.60, P.FUS_END
-    outer = [(0, x0), (r - 0.001, x0), (r - 0.001, x1 + 0.006), (r - 0.007, x1 + 0.025), (0, x1 + 0.025)]
-    bore = [(0, x0 - 0.1), (r - 0.022, x0 - 0.1), (r - 0.022, x1 - 0.04), (r - 0.013, x1 + 0.03), (0, x1 + 0.03)]
+    # r4f: the pipe runs PIPE_EXT past the skin and converges slightly (photos: a separate
+    # dark tube standing out of the rear fuselage, not a flush ring)
+    x0, xs, x1 = P.FUS_END - 0.60, P.FUS_END, P.FUS_END + P.PIPE_EXT
+    rt = r - 0.025                     # exit outer radius (convergent)
+    outer = [(0, x0), (r - 0.001, x0), (r - 0.001, xs), (rt, x1 - 0.004), (rt - 0.006, x1 + 0.012), (0, x1 + 0.012)]
+    bore = [(0, x0 - 0.1), (r - 0.022, x0 - 0.1), (r - 0.022, xs), (rt - 0.018, x1 - 0.03), (rt - 0.010, x1 + 0.03), (0, x1 + 0.03)]
     part("nozzle", f"revolve({pts2(outer)}, segs=96) | {M('se_nozzle')} | cut(revolve({pts2(bore)}, segs=96))"
          f" | rot(0, 90, 0) | move(0, 0, {f(nz)})", ["se_nozzle"])
     # turbine exhaust cone + flame-holder ring (soot)
-    e = P.FUS_END - 13.90      # revision-1 cone stations, re-anchored on the pipe exit
+    e = P.FUS_END - 13.90 + 0.5 * P.PIPE_EXT   # revision-1 cone stations, re-anchored on the pipe exit (r4f: half of the extension, deeper in the pipe)
     cone = [(0, 13.05 + e), (0.20, 13.05 + e), (0.20, 13.20 + e), (0.12, 13.50 + e), (0.04, 13.66 + e), (0, 13.68 + e)]
     part("exhaust_cone", f"revolve({pts2(cone)}, segs=64) | rot(0, 90, 0) | move(0, 0, {f(nz)}) | {M('se_soot')}",
          ["se_soot"])

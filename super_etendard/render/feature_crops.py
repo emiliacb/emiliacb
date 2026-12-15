@@ -2,8 +2,8 @@
 """Feature crops photo | render from the SAME solved camera (matching-reference-photos 4b).
 
 Each feature of refs/FEATURES.md is a 3D box in the level body frame. r4c:
-  * only photos that PASSED the alignment gate (photo_match.json gate_passed:
-    landmarks, held-out edges, renderer check, not too small to gate) are cropped;
+  * r4f: every photo whose camera error is under 1 % of the length is cropped (no pass/fail
+    gate any more); each crop prints the camera error near the part (nearest landmarks);
   * the crop window comes from the model pixels that are VISIBLE in that photo's solved
     view and whose 3D point (planar depth Z + Cryptomatte coverage from the EXR written by
     photo_match.py) lies inside the box: a feature hidden behind another is not cropped;
@@ -57,6 +57,24 @@ H_OUT = 380           # crop height in the sheets
 MIN_PX = 40           # smaller than this on the photo: not readable
 MIN_VIS = 150         # visible model pixels inside the box, else hidden / not in frame
 SPP = int(os.environ.get("CROP_SPP", 64))
+MAX_RMS_PCT = 1.0     # fit RMS above 1 % of the length: camera too far off to compare
+TAG = os.environ.get("CROP_TAG", "")
+
+
+def local_error(rep_k, ph, q, W, H, box):
+    """camera error near a crop: residuals (px) of the fitted / held-out landmarks whose
+    photo position is nearest the crop window (the 3 nearest), and the px per metre there."""
+    res = rep_k.get("residual_px", {}); kinds = rep_k.get("kind", {})
+    cu, cv = (box[0] + box[2]) / 2, (box[1] + box[3]) / 2
+    near = []
+    for n, r in res.items():
+        if kinds.get(n) not in ("fit", "hold") or n not in ph["pts"]:
+            continue
+        u, v = ph["pts"][n]
+        near.append((np.hypot(u - cu, v - cv), n, r))
+    near.sort()
+    near = near[:3]
+    return (max(r for _, _, r in near) if near else None), [n for _, n, _ in near]
 
 
 def inside(spec, Pw, frame):
@@ -83,11 +101,22 @@ def main():
     want = [a for a in sys.argv[1:] if not a.startswith("--")] or list(FEAT)
     only = [a[7:] for a in sys.argv[1:] if a.startswith("--photo")]
     index, skipped = {}, {}
-    passing = [k for k in PHOTOS if k in rep and rep[k].get("gate_passed")
-               and (not only or k in only)]
+    # r4f (skill 4a.3 as updated): no pass/fail gate. Every photo with a usable camera is
+    # compared, and each crop carries the camera error near the part; a difference counts
+    # as a model error only when clearly larger than that error.
+    passing = []
     for k in PHOTOS:
-        if k in rep and k not in passing:
-            skipped[k] = "failed the alignment gate: not compared"
+        if k not in rep or (only and k not in only):
+            continue
+        r = rep[k]
+        if r.get("too_small_to_gate"):
+            skipped[k] = "marking precision too coarse for this photo size: features and paint only"
+        elif r.get("n_fit", 0) < 4:
+            skipped[k] = f"{r.get('n_fit')} landmarks: no usable camera"
+        elif r.get("fit_rms_pct_length", 99) > MAX_RMS_PCT:
+            skipped[k] = f"camera error {r.get('fit_rms_pct_length')} % of length (> {MAX_RMS_PCT} %): every difference would be inside it"
+        else:
+            passing.append(k)
     cache = {}
     for feat in want:
         rows = []
@@ -136,14 +165,17 @@ def main():
             pair = Image.new("RGB", (3 * wo + 24, H_OUT + 22), (255, 255, 255))
             pair.paste(pc, (0, 22))
             pair.paste(rc, (wo + 12, 22))
-            pair.paste(Image.blend(pc, rc, 0.5), (2 * wo + 24, 22))
+            g1, g2 = pc.convert("L"), rc.convert("L")
+            pair.paste(Image.merge("RGB", (g1, g2, g2)), (2 * wo + 24, 22))
+            err, near = local_error(rep[key], ph, q, W, H, box)
+            ppm = rep[key].get("px_per_m_at_centre")
             d = ImageDraw.Draw(pair)
             d.text((4, 4), f"{feat} - photo {ph['file']} (de-rolled, window {box}, x{so:.1f})", fill=(0, 0, 0))
             d.text((wo + 16, 4), f"model, same camera ({key}), path traced {SPP} spp", fill=(0, 0, 0))
-            d.text((2 * wo + 28, 4), "50/50 blend", fill=(0, 0, 0))
-            pair.save(os.path.join(OUT, f"{feat}__{key}.png"))
+            d.text((2 * wo + 28, 4), f"photo RED / render CYAN; camera error near: {err} px ({', '.join(near)})" + (f" = {100 * err / ppm:.0f} cm" if err and ppm else ""), fill=(160, 0, 0))
+            pair.save(os.path.join(OUT, f"{feat}__{key}{TAG}.png"))
             rows.append(pair)
-            index.setdefault(feat, []).append(dict(photo=key, window=box, visible_px=int(m.sum())))
+            index.setdefault(feat, []).append(dict(photo=key, window=box, visible_px=int(m.sum()), camera_error_near_px=err, near_landmarks=near))
             print(feat, key, box, int(m.sum()), flush=True)
         if rows:
             Wm = max(r.size[0] for r in rows)
@@ -152,8 +184,8 @@ def main():
             for r in rows:
                 sheet.paste(r, (0, y))
                 y += r.size[1] + 8
-            sheet.save(os.path.join(OUT, f"{feat}.png"))
-    json.dump(dict(compared=index, not_compared=skipped), open(os.path.join(OUT, "index.json"), "w"), indent=1)
+            sheet.save(os.path.join(OUT, f"{feat}{TAG}.png"))
+    json.dump(dict(compared=index, not_compared=skipped), open(os.path.join(OUT, f"index{TAG}.json"), "w"), indent=1)
     print("not compared:", skipped)
 
 

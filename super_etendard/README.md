@@ -2,8 +2,8 @@
 
 A procedural model of the Super Étendard, parked nose-high on its gear, in the markings
 of Argentine Navy (COAN) aircraft 3-A-209. It is built with Sculta, gated in Python and
-rendered with Jolteon. One generator produces every output. This is **revision 4e**
-(geometry and matching only, with the alignment gate of the matching-reference-photos skill as updated for r4e: marking precision measured, sphere/Cryptomatte renderer check; **no photo passes it**, so nothing is compared and more photos are needed; **the finals in `out/final_*.png` are still the revision 3
+rendered with Jolteon. One generator produces every output. This is **revision 4f**
+(geometry and matching only. The matching-reference-photos skill as updated for r4f has no pass/fail gate: each camera's error is measured and a difference counts only when clearly larger than it. 4 photos are compared, and the jet pipe and windscreen were fixed with before/after crops, so nothing is compared and more photos are needed; **the finals in `out/final_*.png` are still the revision 3
 renders** and have not been re-rendered: the photo matches, the feature crops,
 `refs/DIFFS.md` and the sweep sheet are waiting for the user's review first).
 Revision 3 sources are in `out/before/params_r3.py` and `gen_r3.py`; the r2 build is in
@@ -41,17 +41,7 @@ solved cameras (see *Reference matching*).
    antenna fairing and tail light overhang the fin trailing edge by 0.09 m. Span 9.66 m
    (+0.6 %) includes the wing-tip nav lights.
 8. No game or print variant: the brief asked for renders only.
-9. **Alignment gate (r4e): no photo passes.** The skill now accepts parked or in-flight
-   photos of the exact variant (moving and bending parts get the photo's own pose or are
-   left out), and sets the tolerance to max(0.5 % of the projected bbox diagonal,
-   3 x the measured marking precision):
-   - `top` (c09) is too small to gate (3 sigma 8.1 px > 1 % of its diagonal, 7.1 px);
-   - `ara` (exact, 3-A-209) and `parked` (SEM) were marked 3 times and fail on residuals and edges;
-   - the other photos miss by more than 1 % of their diagonal on their best solve, so no marking precision can make them pass.
-
-   So **no photo comparison is valid**:
-   - every `refs/DIFFS.md` row is "not re-checked";
-   - lighting from shadows (skill 4a2) and the estimated-depth comparison (`depth_compare.py`) were not run.
+9. **Photo comparison (r4f).** Cameras are solved for 10 photos; 4 have a camera error under 1 % of the length and are compared (`ara`, `underside`: 3-A-209; `parked`, `landing`: SEM sister variant). Each crop prints the camera error near the part (`out/match/crops/*__before.png` / `__after.png`). Fixed this round: the jet pipe (now protrudes 0.40 m, dark) and the windscreen (flat panels with corner frames). Open: tank height, radome ring, nose-gear leg, probe tip, markings in the match renders, photo lighting (4a2) and `depth_compare.py` (see `refs/DIFFS.md`).
 
    **Needed from the user:** at least 3 sharp, high-resolution photos of an Argentine SuE (parked with wings spread, or in level flight): a side, a 3/4 and a top or underside view.
 
@@ -89,34 +79,17 @@ solved cameras (see *Reference matching*).
   200 m), mapped to the drawing at 60 px/m. Side and plan outlines agree within 1–2 drawing
   pixels (0.06–0.12 m, under 1 % of length) except the main-gear position (the photos
   were followed) and the canopy top (model 0.07 m lower).
-- **Solved-camera photo matches and the alignment gate** (`render/photo_match.py`, r4c, gate rules updated in r4d and r4e: see `refs/DIFFS.md`, *How the gate is measured*).
+- **Solved-camera photo matches and camera error** (`render/photo_match.py`; r4f: a measured camera error instead of a gate, see `refs/DIFFS.md`, *Cameras and camera error*).
   - **Camera solve**: a Levenberg-Marquardt solve of position, aim, roll and lens:
     - from 5-6 hand-picked landmarks (12x zoom tiles), measured on the GLB;
     - plus the straight edges, found automatically next to the projected model edges and fitted as angle residuals.
   - **Excluded as moving parts**: the all-moving tailplane and the gear in flight.
-  - **Gate (r4e)**:
-    - any sharp photo, parked or in flight; moving or bending parts are "check" points or use the photo's own pose;
-    - at least 6 constraints (landmarks plus measured edges in the fit), at least 1 landmark held out;
-    - every fit and held-out landmark within max(0.5 % of the model's on-screen bbox diagonal, 3 x the marking precision);
-    - the marking precision is measured: each landmark marked 3 times on fresh 8x tiles (`refs/marks.json`); if 3 x sigma > 1 % of the diagonal the photo is too small to gate;
-    - the lens is fixed unless 8 or more landmarks are used;
-    - at least 2 edges that are not in the fit, each within 1 deg;
-    - renderer check: a small named sphere at each anchor is rendered by Jolteon with `--exr`, and its Cryptomatte centroid must be within 1 px of the projection (`render/pm_<key>_spheres.jolt`).
-  - **Gizmo**: 2 m body axes at three anchors, drawn on the photo and on the render.
-  - **Outputs**:
-    - `out/match/photo_<key>_gate.png`: gizmo, edges, angle table, tolerance and sphere check;
-    - `photo_<key>_compare.png` (photo | render | red/cyan blend), `photo_<key>_redcyan.png` and `photo_<key>_overlay.png`;
-    - `photo_<key>_ids.npz`: Cryptomatte IDs and depth of the solved view.
-
-  **r4e: none of the 10 photos passes**, so none is compared. Why each fails is in the camera
-  table of `refs/DIFFS.md`. In short:
-  - `top` is too small to gate;
-  - `ara` (exact) and `parked` (SEM) miss the tolerance on landmarks and edges;
-  - every other photo misses by more than 1 % of its diagonal on its best solve (in-flight wing flex and tailplane trim, a parked stance different from the posed model, wide-angle lenses, a folded-wing hangar photo of 800 px).
-- **Feature crops** (`render/feature_crops.py`, `out/match/crops/<feature>__landing.png`), only from gate-passing photos:
+  - **Camera error (r4f)**: no pass/fail. Printed per photo on `out/match/photo_<key>_gate.png`: every landmark residual (held-out marked), the edge angles not in the fit, the gizmo, and the renderer check (a small named sphere at each anchor, rendered by Jolteon with `--exr`; its Cryptomatte centroid vs the projection: 0.01-0.40 px). Lens fixed unless 8 or more landmarks; marking precision measured where needed (`refs/marks.json`).
+  - **Outputs**: `photo_<key>_gate.png`, `photo_<key>_compare.png` (photo | render | red/cyan blend), `photo_<key>_redcyan.png`, `photo_<key>_overlay.png`, `photo_<key>_ids.npz`.
+- **Feature crops** (`render/feature_crops.py`, `out/match/crops/<feature>__<photo>__before|after.png`), from every photo with a camera error under 1 % of the length, with the camera error near the part printed on each crop:
   - **Window**: the model pixels that are visible in the solved view (depth + Cryptomatte from the EXR) and whose 3D point lies in the feature's box. A hidden feature is not cropped.
   - **Render**: path-traced (64 spp) through the same un-rolled camera, with `lens=` and `shift=` and no frame above 4096 px.
-  - **Panels**: the de-rolled photo | the render | a 50/50 blend.
+  - **Panels**: the de-rolled photo | the render | a red (photo) / cyan (render) blend.
   - **Findings**: `refs/DIFFS.md`.
 - **Depth images of the critical parts (r4d, skill 4d)**: `render/depth_views.py` writes `out/match/depth/<part>/`, model only. Each part has 3 close views (into / along / across) and the sweep views where it is seen, each as render | shaded relief | normal map | iso-depth contours. The parts are ranked in `refs/FEATURES.md`, the observations are in `refs/DIFFS.md`.
 - **Folded, clean variant (r4d)**: `gen_super_etendard.py --folded --clean` (`out/match/parked_fc_split.glb`): outer wings folded 100 deg, no pylons or tanks, as 3-A-204 in c13.

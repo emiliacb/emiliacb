@@ -65,10 +65,10 @@ LIB = {
     "se_chrome": dict(desc="hard-chrome oleo piston (F0 chromium 0.55 linear)",
                       color=lin2srgb((0.55, 0.555, 0.56)), metallic=1, rough=0.10, pt=dict()),
     # ---- engine ------------------------------------------------------------
-    "se_nozzle": dict(desc="heat-darkened stainless jet pipe (F0 stainless 0.58, warmed tint; "
-                           "ref photo missing)",
-                      color=lin2srgb((0.58, 0.55, 0.51)), metallic=1, rough=0.45,
-                      ref=None, pt=dict(aniso=0.2)),
+    "se_nozzle": dict(desc="heat-blackened jet pipe (r4f: the protruding pipe reads near black in "
+                           "user_photo_5 of 3-A-209 and in the SEM photos)",
+                      color=(0.075, 0.072, 0.068), metallic=0, rough=0.55,   # oxide/soot layer: a dielectric, not bare metal
+                      ref="refs/user/user_photo_5.png", pt=dict(ior=1.6)),
     "se_soot": dict(desc="sooted turbine exhaust cone / duct depth", color=(0.060, 0.056, 0.052),
                     metallic=0, rough=0.75, pt=dict(ior=1.5)),
     # ---- bits --------------------------------------------------------------

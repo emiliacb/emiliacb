@@ -57,6 +57,9 @@ The modelled variant is the **original Super Etendard as flown by the Armada Arg
 "Modernise" (SEM): its airframe outline is the same, but its markings and some antennas
 differ; it was used for shape only (stance, gear, intakes), not for markings.
 
+## Revision 4f: photos compared
+The skill no longer gates photos pass/fail: each camera's error is measured, and a photo is compared when that error is small enough to see shape differences (fit RMS under 1 % of the length here). Compared in r4f: `user/user_photo_3.png` (`ara`, 3-A-209), `user/user_photo_5.png` (`underside`, 3-A-209), `user/user_photo_4.png` (`parked`, SEM sister variant: shared shapes only) and `da_DA00018383_Si.jpg` (`landing`, SEM: shared shapes only). `commons/c09.jpg` (`top`) stays features and paint only (marking precision too coarse for its size). The r4e table below is kept for the marking precision.
+
 ## Revision 4e: photos for the gate (skill section 1 and 4a.3)
 
 The skill now accepts for the alignment gate **any sharp, high-resolution photo of the exact

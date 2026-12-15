@@ -71,7 +71,9 @@ CK_X0, CK_X1 = 1.91, 4.03   # [3V] cockpit opening (open-top cut)
 CK_TUB_X0, CK_TUB_X1 = 1.99, 3.71   # [A] tub front / aft bulkhead
 CANOPY_GLASS_X1 = 3.74  # [A] glass ends; opaque canopy aft fairing to CK_X1
 # canopy outer height above the sill at x (top at FRL+0.93, [3V])         r2
-CANOPY = [(1.912, 0.085), (2.04, 0.20), (2.29, 0.37), (2.54, 0.455), (2.89, 0.495),
+# r4f: windscreen front panel is FLAT, so its profile is a straight rake from the base to
+# the bow (photos): 2.04 / 2.29 moved onto the line (was 0.20 / 0.37)
+CANOPY = [(1.912, 0.085), (2.04, 0.174), (2.29, 0.348), (2.54, 0.455), (2.89, 0.495),
           (3.29, 0.505), (3.64, 0.500), (3.89, 0.49), (4.03, 0.485)]
 WS_BOW_X = 2.35       # [P] windscreen / canopy arch
 CANOPY_GLASS_T = 0.008  # [A] stretched acrylic
@@ -133,6 +135,10 @@ ELEV_F = 0.74         # [A]
 # ---- engine exhaust -------------------------------------------------------
 NOZZLE_R = 0.330      # [3V] Atar 8K-50 convergent nozzle exit radius        r2
 NOZZLE_Z = 0.170      # [3V] (FRL)
+PIPE_EXT = 0.40       # [P] r4f: the jet pipe protrudes 0.40 m aft of the rear-fuselage skin as a
+                      # separate tube (underside photo of 3-A-209: pipe exit 24 px = 0.36 m aft of
+                      # the model's at a camera error of 4-6 px near it; c04 side photo agrees, 0.28 m;
+                      # after 0.30 the underside still left 12.6 px aft, so 0.40)
 
 # ---- landing gear (parked, oleos at static compression) -------------------
 MAIN_X = 8.35         # [P,A] main axle (photo 7.6-8.1, 3-view 8.85)
