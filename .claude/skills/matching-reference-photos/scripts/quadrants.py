@@ -22,6 +22,11 @@ Usage:
     python3 quadrants.py --photo p.png --render r.png --grid 4x4 --exr r.exr --out q/
     python3 quadrants.py --photo p.png --render r.png --cell r1c2 --out q/  # split one cell of the
                                                                              # last grid into 2x2
+    python3 quadrants.py --photo p.png --render r.png --cam-err 5.1 --trace "326,239,0;334,249,-20" --out q/
+        follows each line that starts at x,y (full-size photo px; heading in deg on screen, 0 = right,
+        90 = up) in both images, prints each line's angle, bow and length, and writes trace_*.png with
+        both traces drawn on both images. A render line much shorter than the photo's ends or turns
+        where the photo's goes on.
 --exr (Jolteon --exr of the render): skips cells with almost none of the object in them.
 Needs numpy and pillow only.
 """
@@ -170,6 +175,66 @@ def unmatched(Pu, Ru, radius, angle_tol, obj=None):
     return im
 
 
+def trace(im, seed, heading, length, scale=4):
+    """Follow one line from `seed` (full-size px) in the direction closest to `heading` (deg on
+    screen, y up) for up to `length` px, on a crop enlarged `scale` times. Returns the polyline
+    in full-size px (y down, as in the image)."""
+    import numpy as np
+    from PIL import Image
+    half = int(length + 8)
+    x0, y0 = int(seed[0]) - half, int(seed[1]) - half
+    big = im.crop((x0, y0, x0 + 2 * half, y0 + 2 * half)).resize((2 * half * scale,) * 2, Image.LANCZOS)
+    line, m = line_field(big)
+    H, W = m.shape
+    ys, xs = np.nonzero(m)
+    if not len(xs):
+        return []
+    c = np.array([half * scale, half * scale], float)
+    k = np.argmin(np.hypot(xs - c[0], ys - c[1]))
+    if np.hypot(xs[k] - c[0], ys[k] - c[1]) > 3 * scale:
+        return []
+    p = np.array([xs[k], ys[k]], float)
+    h = np.array([np.cos(np.radians(heading)), -np.sin(np.radians(heading))])
+    h0 = h.copy()
+    pts, step, gap = [p.copy()], scale, 0
+    while len(pts) * step < length * scale and gap <= 3 * scale:
+        a = np.radians(line[int(p[1]), int(p[0])])
+        d = np.array([np.cos(a), -np.sin(a)])
+        if d @ h < 0:
+            d = -d
+        h = 0.7 * h + 0.3 * d; h /= np.linalg.norm(h)
+        if h @ h0 < 0:   # the line turned back: it is another line, stop here
+            break
+        q = p + step * h
+        n = np.array([-h[1], h[0]])
+        best = None
+        for t in np.arange(-2 * scale, 2 * scale + 1):   # snap across the line to the nearest edge pixel
+            r = q + t * n
+            xi, yi = int(round(r[0])), int(round(r[1]))
+            if 0 <= xi < W and 0 <= yi < H and m[yi, xi] and (best is None or abs(t) < abs(best[0])):
+                best = (t, r)
+        if best is None:
+            p = q; gap += step
+        else:
+            p = best[1]; gap = 0; pts.append(p.copy())
+        if not (0 <= p[0] < W and 0 <= p[1] < H):
+            break
+    return [(x0 + x / scale, y0 + y / scale) for x, y in pts]
+
+
+def slope(pl):
+    """Angle on screen (deg, y up) of the chord of a polyline, and its sag: how far the middle
+    sits above (+) or below (-) the chord, in px."""
+    import numpy as np
+    if len(pl) < 3:
+        return None
+    a, b = np.array(pl[0]), np.array(pl[-1])
+    ang = np.degrees(np.arctan2(-(b[1] - a[1]), b[0] - a[0]))
+    mid = np.array(pl[len(pl) // 2]); d = b - a
+    sag = -((mid - a)[0] * d[1] - (mid - a)[1] * d[0]) / (np.linalg.norm(d) + 1e-9)
+    return ang, sag, float(np.linalg.norm(d))
+
+
 def sheet(P, R, cid, box, scale, cam_err=None, angle_tol=10.0, obj=None):
     import numpy as np
     from PIL import Image, ImageDraw
@@ -212,6 +277,10 @@ def main():
     ap.add_argument("--cam-err", type=float, help="this photo's camera error in px (SKILL.md 4a step 3): the radius within which a "
                     "render line counts as the same line as a photo line in the unmatched-lines panel")
     ap.add_argument("--angle-tol", type=float, default=10.0, help="two lines run the same way within this angle (deg)")
+    ap.add_argument("--trace", help="'x,y,heading;...' in full-size photo pixels: follow the line that starts at x,y (heading in deg on "
+                    "screen, 0 = right, 90 = up) in the photo and in the render, print each line's angle and bow, and write one "
+                    "trace_*.png per line with both traces drawn on both images")
+    ap.add_argument("--trace-len", type=float, default=60.0, help="how far to follow each traced line (full-size px)")
     a = ap.parse_args()
     try:
         import numpy as np  # noqa: F401
@@ -223,6 +292,39 @@ def main():
     if P.size != R.size:
         sys.exit(f"photo {P.size} and render {R.size} must be the same size and aligned (SKILL.md 4a)")
     W, H = P.size
+    if a.trace:
+        from PIL import ImageDraw
+        os.makedirs(a.out, exist_ok=True)
+        print("start           heading   photo line: angle, bow, length        render line: angle, bow, length   (deg on screen, y up; "
+              "bow = middle above (+) / below (-) the chord, px)")
+        for n, t in enumerate(a.trace.split(";")):
+            v = [float(u) for u in t.split(",")]
+            (sx, sy), hd = v[:2], (v[2] if len(v) > 2 else 0.0)
+            ln = a.trace_len
+            pp, rr = trace(P, (sx, sy), hd, ln), trace(R, (sx, sy), hd, ln)
+            f = lambda pl: (lambda s: f"{s[0]:6.1f} deg {s[1]:+5.1f} px {s[2]:5.0f} px" if s else "no line found here      ")(slope(pl))
+            dif = ""
+            if slope(pp) and slope(rr):
+                da = slope(pp)[0] - slope(rr)[0]
+                dif = "  DIFFERS" if abs(da) > a.angle_tol or abs(slope(pp)[1] - slope(rr)[1]) > max(2.0, a.cam_err or 2.0) else ""
+            print(f"({sx:5.0f},{sy:5.0f})  {hd:6.1f}    {f(pp)}      {f(rr)}{dif}")
+            # sheet: photo | render crops, enlarged, both traces on both (photo red, render cyan)
+            half = int(ln + 20); box = (int(sx) - half, int(sy) - half, int(sx) + half, int(sy) + half); sc = max(1, 700 // (2 * half))
+            panels = []
+            for im in (P, R):
+                c = im.crop(box).resize((2 * half * sc,) * 2, Image.LANCZOS); d = ImageDraw.Draw(c)
+                for pl, col in ((pp, (235, 50, 50)), (rr, (40, 220, 230))):
+                    if len(pl) > 1:
+                        d.line([((x - box[0]) * sc, (y - box[1]) * sc) for x, y in pl], fill=col, width=3)
+                d.ellipse([((sx - box[0]) * sc) - 5, ((sy - box[1]) * sc) - 5, ((sx - box[0]) * sc) + 5, ((sy - box[1]) * sc) + 5], outline="yellow", width=2)
+                panels.append(c)
+            sh = Image.new("RGB", (2 * panels[0].size[0] + 10, panels[0].size[1] + 40), "white"); dr2 = ImageDraw.Draw(sh)
+            for i, c in enumerate(panels):
+                sh.paste(c, (i * (c.size[0] + 10), 40))
+            dr2.text((4, 4), f"trace from ({sx:.0f},{sy:.0f}) heading {hd:.0f} deg | red = photo line, cyan = render line, on both | photo: {f(pp)} | render: {f(rr)}", fill="black")
+            dr2.text((4, 20), "left: photo   right: render", fill="black")
+            sh.save(os.path.join(a.out, f"trace_{n:02d}_{int(sx)}_{int(sy)}.png"))
+        return
     mask = read_mask(a.exr) if a.exr else None
     os.makedirs(a.out, exist_ok=True)
     idx_path = os.path.join(a.out, "index.json")
