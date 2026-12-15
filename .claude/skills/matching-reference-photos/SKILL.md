@@ -55,6 +55,7 @@ For each key photo (at least the side, the top or a three-view, and two 3/4 view
 1. Estimate the photo's lens and **fix it**: a telephoto shot (flat perspective, distant subject) needs a narrow lens, a close wide shot a wide one. Lens and distance trade off against each other, so solving for both at once drifts; free the lens only when the landmarks are well spread in depth, and keep it fixed in a near-flat view (profile, top).
 2. **Solve the camera, don't iterate by hand.** Mark landmarks on the photo, spread in depth and more than the fit has unknowns: tips, wheel centres, a canopy frame, a corner. Project the same 3D points from the GLB and fit `pos/target` by least squares (Gauss–Newton or Levenberg–Marquardt in numpy). Hold 1–2 landmarks out as a check. Use the same aspect and crop as the photo.
    - Take each landmark's 3D position **from the GLB** (vertex or part bounds), not from a data sheet: the drawing's tip or corner is often not the model's.
+   - Name each landmark so it is the same physical point in both: the point you mark in the photo must be the point you take from the GLB (outer lip or inner joint, tip or root). A mismatch gives a false residual.
    - Mark landmarks on the photo on enlarged crops.
    - Too few landmarks: add measured edges (below) to the fit, or use another photo.
    - Report the fit as RMS residual in px and in % of the object's length.
@@ -120,6 +121,7 @@ Above it, a table of the solved cameras: photo, variant, landmarks used, fit and
   - a panel line shows an edge.
 - **3D cause:** the geometry that would produce what the photo shows. For example, for a kettle: "the spout is a separate tapered tube joined to the body by a fillet, its tip is cut at 30° and flared, the inside goes dark within 2 cm". A cause is never "the outline is off".
 - **Fix** the generator, re-render the **same** crops, and look again. A row is closed only when the crops look alike, and you say so in the "Re-checked" column.
+- **A number never closes what you can see.** If the crops show a different form (an edge thicker or rounder, an opening deeper, another section, a part standing off), a matching point, a small residual or a triangulated position does not close the row: where a part is and what shape it has are separate checks. Close it only when the crops and the depth images look alike.
 - **Fix in the same round what you can see.** Every difference clearly larger than the camera error is yours to fix now, starting with the critical parts: don't stop at listing it, and don't wait for a perfect photo or for the user. Work through the rows until the crops look alike or you can't tell what the 3D shape is; only then leave a row open, and say why. Report what you changed, with before and after crops, not only what you saw.
 - Render the crops with the **path tracer** at enough samples to read glass and dark cavities. A fast or raster engine lights cavities and darkens glass, and the comparison lies.
 - Project each crop box through the solved camera **with occlusion** (depth test against the model): don't crop a feature that is hidden behind another in that photo.
@@ -172,6 +174,7 @@ Photos of the exact variant beat drawings: three-views are often redrawn, low-re
 - Invented paint or markings, or a light underside when the photos show it dark.
 - Moving the camera until each part lines up on its own: the overlay then proves nothing.
 - Comparing only silhouettes or outline overlays: they check the camera, not the shape.
+- Explaining away a difference the crops show with a measurement of where one point is.
 - Comparing crops from a camera that is a few percent off: every difference you then see is the camera's, not the model's.
 - Listing a difference as a number ("40 px lower") without saying what the real shape is and what geometry makes it.
 - Fixing a difference and not re-rendering the same crop to look again.
