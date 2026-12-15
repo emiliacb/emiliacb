@@ -20,6 +20,9 @@ What it does, on the window --box (a critical part):
 Outputs in --out: sheet.png (rows: photo estimate, render estimate, render true Z; columns:
 image, shaded relief, iso-depth contours) + diff.png (significant differences over the photo:
 red = the real surface is closer to the camera than the model, blue = farther) + report.json.
+--photo-mask (photo_mask.py): where the model covers background in the photo (sky, ground), a
+depth difference means nothing. Those pixels are left out of the photo's fit and of the
+differences, and drawn yellow in diff.png: an outline difference, to read in the masks.
 
 Usage (same environment as depth_estimate.py):
     python depth_compare.py --photo p.png --render r.png --exr r.exr --vfov 12.5 \
@@ -130,6 +133,7 @@ def main():
     ap.add_argument("--box", help="x0,y0,x1,y1 in the full image (default: whole image)")
     ap.add_argument("--exclude", default="", help="Cryptomatte names (prefixes) that are not the object: set,floor")
     ap.add_argument("--min-width", type=int, default=1000, help="upscale the window to at least this width (display only)")
+    ap.add_argument("--photo-mask", help="photo silhouette PNG from photo_mask.py (white = object)")
     ap.add_argument("--cache", help="folder for whole-frame estimates (default: <out>/../.depth_cache)")
     ap.add_argument("--out", required=True)
     a = ap.parse_args()
@@ -162,6 +166,12 @@ def main():
     zt = up(Z, Image.NEAREST)
     m = np.asarray(Image.fromarray(obj[y0:y1, x0:x1].astype(np.uint8) * 255).resize(size, Image.NEAREST)) > 0
     me = erode(m, 4)
+    pmw = np.ones_like(m)
+    if a.photo_mask:
+        pm = Image.open(a.photo_mask).convert("L")
+        if pm.size != (W, H):
+            sys.exit(f"--photo-mask {pm.size} must be the photo's size {(W, H)}")
+        pmw = np.asarray(pm.crop((x0, y0, x1, y1)).resize(size, Image.NEAREST)) > 127
     if me.sum() < 500:
         sys.exit("too few object pixels in the window: check --box and --exclude")
     f = (H / 2) / np.tan(np.radians(a.vfov) / 2) * s
@@ -187,12 +197,14 @@ def main():
         zr_ = fit_to(est(a.render, render, name), zt, me)
         tried[name] = (float(np.median(np.abs(zr_ - zt)[me])), zr_)
     framing = min(tried, key=lambda k: tried[k][0]); zr = tried[framing][1]
-    zp = fit_to(est(a.photo, photo, framing), zt, me)
+    mp = me & pmw if (me & pmw).sum() >= 500 else me      # fit the photo only where it shows the object
+    zp = fit_to(est(a.photo, photo, framing), zt, mp)
     ext = float(np.ptp(zt[me]))
     floor_map = box_blur(np.where(me, np.abs(zr - zt), 0), 15) / np.maximum(box_blur(me.astype(float), 15), 1e-6)
     floor_p90 = float(np.percentile(np.abs(zr - zt)[me], 90))
     D = zp - zr                                     # >0: real surface farther than the model
-    sig = me & (np.abs(D) > np.maximum(1.5 * floor_map, floor_p90))
+    sig = mp & (np.abs(D) > np.maximum(1.5 * floor_map, floor_p90))
+    outline = me & ~pmw                             # model over photo background: not a depth difference
 
     os.makedirs(a.out, exist_ok=True)
     rows = [("PHOTO (estimated depth)", P, zp), ("RENDER (estimated depth)", R, zr), ("RENDER (true Z)", R, zt)]
@@ -204,16 +216,18 @@ def main():
         dr.text((6, y + 6), f"{lab} | {MODEL}", fill="black")
     sheet.save(os.path.join(a.out, "sheet.png"))
     g = np.asarray(P.convert("L"), float) * 0.7; c = np.stack([g] * 3, -1)
-    c[sig & (D < 0)] = [230, 40, 40]; c[sig & (D > 0)] = [40, 90, 230]
+    c[sig & (D < 0)] = [230, 40, 40]; c[sig & (D > 0)] = [40, 90, 230]; c[outline] = [235, 200, 0]
     dimg = Image.fromarray(c.astype(np.uint8)); key = Image.new("RGB", (dimg.width, dimg.height + 20), "white")
     key.paste(dimg, (0, 20))
-    ImageDraw.Draw(key).text((4, 4), "red = real surface closer to camera than model, blue = farther", fill="black")
+    ImageDraw.Draw(key).text((4, 4), "red = real surface closer to camera than model, blue = farther"
+                             + (", yellow = model over photo background (outline)" if a.photo_mask else ""), fill="black")
     key.save(os.path.join(a.out, "diff.png"))
     rep = dict(model=MODEL, box=[x0, y0, x1, y1], framing=framing,
                floor_median_m_by_framing={k: v[0] for k, v in tried.items()}, object_depth_range_m=ext,
                floor_median_m=float(np.median(np.abs(zr - zt)[me])), floor_p90_m=floor_p90,
                floor_p90_pct_of_range=100 * floor_p90 / ext,
                significant_pct_of_object=100 * float(sig.sum()) / float(me.sum()),
+               model_over_photo_background_pct=100 * float(outline.sum()) / float(me.sum()),
                photo_vs_render_median_m=float(np.median(np.abs(D)[me])))
     json.dump(rep, open(os.path.join(a.out, "report.json"), "w"), indent=1)
     print(json.dumps(rep, indent=1))

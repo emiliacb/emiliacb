@@ -28,6 +28,9 @@ Usage:
         both traces drawn on both images. A render line much shorter than the photo's ends or turns
         where the photo's goes on.
 --exr (Jolteon --exr of the render): skips cells with almost none of the object in them.
+--photo-mask (photo_mask.py): the object as the photo shows it. Lines are then kept on or next
+to the photo's object as well as the render's, so a part that sticks out of the render's outline
+(a tank hanging lower, a longer probe) keeps its unmatched lines instead of being cut off.
 Needs numpy and pillow only.
 """
 import argparse
@@ -272,6 +275,7 @@ def main():
     ap.add_argument("--grid", default="3x3", help="ROWSxCOLS (default 3x3)")
     ap.add_argument("--cell", help="split this cell of the previous run (index.json in --out) into 2x2, e.g. r1c2")
     ap.add_argument("--exr", help="render EXR: skip cells where the object covers < --min-cover")
+    ap.add_argument("--photo-mask", help="photo silhouette PNG from photo_mask.py (white = object), added to the render's")
     ap.add_argument("--min-cover", type=float, default=0.01)
     ap.add_argument("--min-width", type=int, default=700, help="each panel is enlarged to at least this width")
     ap.add_argument("--cam-err", type=float, help="this photo's camera error in px (SKILL.md 4a step 3): the radius within which a "
@@ -283,7 +287,7 @@ def main():
     ap.add_argument("--trace-len", type=float, default=60.0, help="how far to follow each traced line (full-size px)")
     a = ap.parse_args()
     try:
-        import numpy as np  # noqa: F401
+        import numpy as np
         from PIL import Image, ImageDraw
     except ImportError:
         sys.exit("needs numpy and pillow: python3 -m venv .venv && .venv/bin/pip install numpy pillow")
@@ -326,6 +330,11 @@ def main():
             sh.save(os.path.join(a.out, f"trace_{n:02d}_{int(sx)}_{int(sy)}.png"))
         return
     mask = read_mask(a.exr) if a.exr else None
+    if a.photo_mask:
+        pm = np.asarray(Image.open(a.photo_mask).convert("L")) > 127
+        if pm.shape != (H, W):
+            sys.exit(f"--photo-mask {pm.shape[::-1]} must be the photo's size {P.size}")
+        mask = pm if mask is None else (mask | pm)
     os.makedirs(a.out, exist_ok=True)
     idx_path = os.path.join(a.out, "index.json")
 
