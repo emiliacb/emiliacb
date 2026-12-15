@@ -168,7 +168,14 @@ Read sizes and positions as pixel coordinates in the aligned full-size image, ne
 
 A row of `DIFFS.md` closes only when every method that can see that part agrees. Any method that shows a difference reopens it.
 
-**Rounds.** One round = all methods on all aligned photos → fix every difference larger than the camera error → re-render → all methods again → reviewer. Keep going round after round. Stop only when, two rounds in a row, the reviewer finds no form difference in the critical parts that you haven't fixed or shown to be the camera's. Write each round's changes and the reviewer's top-5 in `DIFFS.md`.
+**Rounds.** Each round, in this order:
+1. The rows left open last round, first: fix each one, or show the change you tried, with before and after crops that show it makes another photo worse (4b, "Fix in the same round").
+2. Every row of the last review's tables, answered in `DIFFS.md` as 7 says. Where a row disagrees with your measurement or with an earlier review, measure it in the aligned full-size image (pixel coordinates, never a zoom) and answer with that measurement and its image. Neither note decides it.
+3. All seven methods on every aligned photo, from the current model. Trace every line of differing direction on a critical part (`--trace`), write its two angles and bows in its row, and trace it again after each fix.
+4. Fix every difference larger than the camera error, re-render, and run the methods again on what you changed.
+5. A fresh reviewer (7).
+
+Keep going round after round. Stop only when, two rounds in a row, the reviewer finds no form difference in the critical parts that you haven't fixed or shown to be the camera's. Write each round's changes and the reviewer's top-5 in `DIFFS.md`.
 
 If you can't start a subagent yourself, end each round with the line `REVIEW NEEDED` followed by the image files, and stop there: that is the end of the round, not 4c. Whoever runs you will run `reviewer.md` on them and give you its tables; then answer them and start the next round. Show the user (4c) only after the rounds are over.
 
