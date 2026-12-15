@@ -18,9 +18,20 @@ it must already be the photo's size. --exr: the aligned render's EXR (object mas
 
 Prints the sun as Jolteon sun_light(az=, el=), the sun-to-sky ratio, the fit (R2) and the spread
 of the directions that fit almost as well; writes light/sheet.png (photo | the model lit by that
-sun and sky, fitted per part | residual) and light/fit.json. Re-render with that sun and a sky at
-the printed ratio, and compare only renders lit this way (SKILL.md 4a2). A wide spread means the
+sun and sky, fitted per part | residual) and light/fit.json. Re-render with that sun, set the exposure,
+sky and ground with key_fill.py, and compare only renders lit this way (SKILL.md 4a2). A wide spread means the
 photo's shading does not pin the sun down: say so.
+
+What it measured on two test "photos" rendered with a known sun (640x480, about 200 candidate
+renders, 4-core machine):
+  - time: 202-215 s with --jobs 1; 183-192 s with --jobs 2; 282 s with --jobs 4 (each Jolteon
+    render already uses several cores). --scale 0.5: 90 s; 0.25: 48 s, but the answer moves:
+    sun 1 (true az 300, el 40) came out 16.5 deg off at full size (printed spread 3 deg), 26.7 deg
+    at 0.5, 18.1 deg at 0.25; sun 2 about 4.5 deg off at full size, 7-8 deg at 0.5 and 0.25.
+    So the printed spread can be smaller than the real error.
+  - the sun/sky ratio is not a light setting: it came out 12 (the top of its grid) and 1.0 where
+    both photos had 0.87. Set the sky with key_fill.py instead, and the exposure with
+    incident(facing=<the sun>) then key_fill.py (SKILL.md 4a2).
 Needs numpy, pillow and Jolteon (JOLTEON or ~/src/jolteon/target/release/jolteon).
 """
 import argparse
@@ -33,9 +44,10 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 
 
-def lit_scene(src, light, scale=1.0):
+def lit_scene(src, light, scale=1.0, dark_set=False):
     """The scene with every material matte grey and only `light` (Jolteon lines) as lighting,
-    rendered at `scale` times the scene's resolution."""
+    rendered at `scale` times the scene's resolution. dark_set: the scene's own primitives (ground,
+    set) turn black, so nothing but the imported object reflects light (no bounce from the ground)."""
     keep = []
     for ln in open(src).read().splitlines():
         t = ln.strip()
@@ -46,6 +58,8 @@ def lit_scene(src, light, scale=1.0):
             ln = m.group(1) + os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(src)), m.group(2))) + m.group(3)
         if re.match(r"(import|box|sphere|cyl|torus|plane)\s*\(", t):
             ln = ln + ' | mat("matte_grey", base=(0.5,0.5,0.5), rough=1, metallic=0)'
+        if dark_set and not t.startswith("import") and re.search(r"\b(box|sphere|cyl|torus|plane)\s*\(", t):
+            ln = ln + ' | mat("set_black", base=(0,0,0), rough=1, metallic=0)'
         if re.match(r"render\s*\(", t):
             res = re.search(r"res\s*=\s*\(\s*(\d+)\s*,\s*(\d+)\s*\)", t)
             w, h = (int(res.group(1)), int(res.group(2))) if res else (1024, 1024)
@@ -55,7 +69,7 @@ def lit_scene(src, light, scale=1.0):
     return "clear_lights()\n" + "\n".join(keep) + "\n" + light + "\n"
 
 
-def render_lin(scene_src, light, a, tag):
+def render_lin(scene_src, light, a, tag, dark_set=False):
     """Render the matte scene under `light`, align it, return linear luminance."""
     import numpy as np
     import subprocess
@@ -63,7 +77,7 @@ def render_lin(scene_src, light, a, tag):
     d = os.path.join(a.out, "renders"); os.makedirs(d, exist_ok=True)
     jf, raw, out = (os.path.join(d, tag + x) for x in (".jolt", "_raw.png", ".png"))
     if not os.path.exists(out):
-        open(jf, "w").write(lit_scene(scene_src, light, a.scale))
+        open(jf, "w").write(lit_scene(scene_src, light, a.scale, dark_set))
         r = subprocess.run([JOLT, "eval", jf, "--no-strict", "--out", raw], capture_output=True, text=True)
         if r.returncode:
             sys.exit(r.stdout[-600:] + r.stderr[-600:])
