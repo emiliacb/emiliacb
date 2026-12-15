@@ -10,7 +10,8 @@ Each cell sheet has two rows of panels, all enlarged the same:
     the other changes colour even where the two lines sit in the same place.
     unmatched lines: every line of the photo with no render line running the same way within
     the camera error (--cam-err), red, and the reverse, cyan. The matching is done by the
-    script, so a line can't be paired by eye with a neighbour that happens to agree.
+    script, so a line can't be paired by eye with a neighbour that happens to agree. With --exr
+    the panel keeps only lines on or next to the object (sky grain and JPEG blocks drop out).
 plus `grid.png` (the photo with the grid and cell ids) and `index.json`.
 
 Go through the cells one by one, in order, and write for each what differs (SKILL.md 4b).
@@ -130,7 +131,7 @@ def direction(img):
     return out
 
 
-def unmatched(Pu, Ru, radius, angle_tol):
+def unmatched(Pu, Ru, radius, angle_tol, obj=None):
     """Lines of one image with no line of the same direction within `radius` px in the other.
 
     Each line is matched automatically, so a photo line can't be paired by eye with a nearby
@@ -154,6 +155,11 @@ def unmatched(Pu, Ru, radius, angle_tol):
             ok |= sel & cand
         return ok
 
+    if obj is not None:   # only lines on or next to the object: sky grain and JPEG blocks are not form
+        from PIL import Image as _I
+        o = np.asarray(_I.fromarray(obj.astype(np.uint8) * 255).resize(Pu.size, _I.NEAREST)) > 0
+        o = near(o)
+        mp = mp & o; mr = mr & o
     okp = has_partner(lp, mp, lr, mr); okr = has_partner(lr, mr, lp, mp)
     out = np.full(mp.shape + (3,), 18, np.uint8)
     out[(mp & okp) | (mr & okr)] = [90, 90, 90]
@@ -164,7 +170,7 @@ def unmatched(Pu, Ru, radius, angle_tol):
     return im
 
 
-def sheet(P, R, cid, box, scale, cam_err=None, angle_tol=10.0):
+def sheet(P, R, cid, box, scale, cam_err=None, angle_tol=10.0, obj=None):
     import numpy as np
     from PIL import Image, ImageDraw
     w, h = P.size
@@ -186,7 +192,7 @@ def sheet(P, R, cid, box, scale, cam_err=None, angle_tol=10.0):
     tol = (cam_err if cam_err is not None else 2.0) * scale
     row2 = [(direction(Pu), "photo: line direction (colour = which way each line runs)"),
             (direction(Ru), "render: line direction, same colours"),
-            (unmatched(Pu, Ru, tol, angle_tol), "unmatched lines (radius = camera error" + ("" if cam_err else ", NOT GIVEN: 2 px") + ")")]
+            (unmatched(Pu, Ru, tol, angle_tol, obj), "unmatched lines (radius = camera error" + ("" if cam_err else ", NOT GIVEN: 2 px") + ")")]
     for i, (pn, nm) in enumerate(row2):
         out.paste(pn, (i * (size[0] + 10), y2 + 26))
         dr.text((i * (size[0] + 10) + 4, y2 + 6), f"{cid} {nm}", fill="black")
@@ -245,7 +251,8 @@ def main():
                 continue
             scale = max(1.0, a.min_width / (box[2] - box[0]))
             fn = f"cell_{cid}.png"
-            sheet(P.crop(box), R.crop(box), cid, box, scale, a.cam_err, a.angle_tol).save(os.path.join(a.out, fn))
+            obj = mask[box[1]:box[3], box[0]:box[2]] if mask is not None else None
+            sheet(P.crop(box), R.crop(box), cid, box, scale, a.cam_err, a.angle_tol, obj).save(os.path.join(a.out, fn))
             index["cells"][cid] = {"box": list(box), "cover": cover, "sheet": fn, "notes": ""}
     g.save(os.path.join(a.out, f"grid{('_' + a.cell) if a.cell else ''}.png"))
     json.dump(index, open(idx_path, "w"), indent=1)
