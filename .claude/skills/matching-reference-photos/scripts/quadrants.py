@@ -4,8 +4,9 @@
 Each cell sheet has two rows of panels, all enlarged the same:
     photo | render | blend (red where the photo is brighter, cyan where the render is; grey where
     they agree) | edges (photo edges red, render edges cyan, both white)
-    photo line direction | render line direction: every edge, highlight and shadow line coloured
-    by which way it runs on screen (legend in the panel). A line that rises in one and falls in
+    photo line direction | render line direction: every edge, highlight and shadow line, faint
+    ones included (local contrast is normalised first), coloured by which way it runs on screen
+    (legend in the panel). A line that rises in one and falls in
     the other changes colour even where the two lines sit in the same place.
 plus `grid.png` (the photo with the grid and cell ids) and `index.json`.
 
@@ -65,6 +66,19 @@ def edges(img):
     return g > max(t, 8)
 
 
+def soft_edges(img, pct=80):
+    """Edge pixels after local contrast normalisation: keeps the faint lines (a crease, a
+    highlight band, a shadow edge on a dark or evenly lit surface) that a global threshold drops
+    next to strong outlines."""
+    import numpy as np
+    a = box_blur(np.asarray(img.convert("L"), float), 1)
+    gx = np.zeros_like(a); gy = np.zeros_like(a)
+    gx[:, 1:-1] = a[:, 2:] - a[:, :-2]; gy[1:-1] = a[2:] - a[:-2]
+    g = np.hypot(gx, gy)
+    n = g / (box_blur(g, max(3, img.size[0] // 40)) + 2.0)
+    return (n > np.percentile(n, pct)) & (g > 1.0)
+
+
 def box_blur(a, r):
     import numpy as np
     k = 2 * r + 1
@@ -94,7 +108,7 @@ def direction(img):
     jxx, jyy, jxy = box_blur(gx * gx, r), box_blur(gy * gy, r), box_blur(gx * gy, r)
     grad = 0.5 * np.degrees(np.arctan2(2 * jxy, jxx - jyy))
     line = (grad + 90.0) % 180.0
-    m = edges(img)
+    m = soft_edges(img)
     hsv = np.zeros(line.shape + (3,), np.uint8)
     hsv[..., 0] = (line / 180.0 * 255).astype(np.uint8); hsv[..., 1] = 230; hsv[..., 2] = 255 * m
     rgb = np.asarray(Image.fromarray(hsv, "HSV").convert("RGB")).copy()
