@@ -152,13 +152,14 @@ A beauty render and an outline both hide form: a flat panel and a curved one can
 - What it can't see: details smaller than the floor (usually 2–5 % of the part's depth range), glass, polished metal, thin parts against the sky. Paint and lettering can show up as relief: that is why the render needs the same markings. Flat side views are the weakest.
 - A difference found only here is a lead, not a fix: confirm it in the photo's shading or in another photo before changing the model.
 
-## 4e. Compare with at least five methods, in rounds
-Each method sees different errors, and each one alone lets you fool yourself. Use **all** of these on every aligned photo, every round:
+## 4e. Compare with all seven methods, in rounds
+Each method sees different errors, and each one alone lets you fool yourself. Every round runs **all seven**, on every aligned photo, none skipped. In `DIFFS.md`, each round has a table: photo × method, each cell the output file. A round with an empty cell is not a round: run the missing method before fixing anything.
 1. **Blind description.** Before you look at the render, write what the photo shows for each critical part (4b, "What the photo shows").
 2. **Part crops**, photo | render, path-traced (4b).
-3. **Quadrants.** `scripts/quadrants.py` cuts the photo and the render into a grid and writes one sheet per cell: photo, render, blend, edge maps. Read every cell, in order, and write a note for each in its `index.json`, including "nothing differs" and what you checked. Split any cell whose difference you can't read at that size (`--cell`).
+3. **Quadrants.** `scripts/quadrants.py` cuts the photo and the render into a grid and writes one sheet per cell: photo, render, blend, edge maps, and the two **line-direction** panels (every edge, highlight and shadow line coloured by which way it runs on screen). Read every cell, in order, and write a note for each in its `index.json`, including "nothing differs" and what you checked. Split any cell whose difference you can't read at that size (`--cell`).
+   **Required step, every cell:** follow each line in the photo's direction panel from where it starts to where it fades, and find the same line in the render's panel. Write down every line whose colour differs on any stretch, with the cell and the stretch: there the line runs another way, so the surface under it has another form, even where the two lines start at the same point and the outline matches. Each such line is a row of `DIFFS.md`.
 4. **Blend and edges**: the red/cyan blend and the edge panel of each cell. Lines that run apart are forms that differ.
-5. **Drawing.** `scripts/draw_overlay.py` (Clipen). Draw the form lines of each critical part on the photo first: outlines, edges, section lines, where shading turns and where shadows start. Then draw the same lines on the render without copying the first drawing, and lay the two drawings over each other (`--pair`). Where red and cyan part, the shapes differ.
+5. **Drawing.** `scripts/draw_overlay.py` (Clipen). Draw the form lines of each critical part on the photo first: outlines, edges, section lines, where shading turns and where shadows start, and every line that runs across the surface (a crease, a highlight band, a shadow edge) for as far as it can be followed. Then draw the same lines on the render without copying the first drawing, and lay the two drawings over each other (`--pair`). Where red and cyan part, the shapes differ.
 6. **Depth** of the model and of the photo (4d).
 7. **Adversarial review.** Re-render every image from the current model first: never send images of an earlier state. Give `reviewer.md` and the images only (crops, cell sheets, drawings, depth) to a **fresh** reviewer each round. The sheets use different colour keys (silhouette, blend, depth): every sheet you make yourself must print its key in the image, as the scripts' sheets do. Never tell it what you found or fixed. Answer every row of its tables in `DIFFS.md`: fixed, with before and after crops, or why not, shown with an image. A number is never an answer.
 
@@ -178,7 +179,7 @@ Photos of the exact variant beat drawings: three-views are often redrawn, low-re
 
 ## 5. Done when
 - Every critical part has its close comparison and its depth images (4d), with the form described in `DIFFS.md`.
-- Every aligned photo went through all the methods of 4e, and the last two reviewer rounds found no unfixed form difference in the critical parts.
+- Every round's photo × method table in `DIFFS.md` is full (all seven methods, every aligned photo), every quadrant cell lists its lines of differing direction, and the last two reviewer rounds found no unfixed form difference in the critical parts.
 - Every compared photo has its lighting solved from its shadows (4a2), or the reason it couldn't be.
 - Every feature in `FEATURES.md` has been compared photo | render from at least two angles, and every row of `DIFFS.md` is closed or listed as remaining.
 - Every view of the sweep has a photo next to it, or the gap is written down.

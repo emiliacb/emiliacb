@@ -1,9 +1,12 @@
 #!/usr/bin/env python3
 """Cut an aligned photo and render into a grid and write one comparison sheet per cell.
 
-Each cell sheet has four panels, all enlarged the same:
+Each cell sheet has two rows of panels, all enlarged the same:
     photo | render | blend (red where the photo is brighter, cyan where the render is; grey where
     they agree) | edges (photo edges red, render edges cyan, both white)
+    photo line direction | render line direction: every edge, highlight and shadow line coloured
+    by which way it runs on screen (legend in the panel). A line that rises in one and falls in
+    the other changes colour even where the two lines sit in the same place.
 plus `grid.png` (the photo with the grid and cell ids) and `index.json`.
 
 Go through the cells one by one, in order, and write for each what differs (SKILL.md 4b).
@@ -62,6 +65,48 @@ def edges(img):
     return g > max(t, 8)
 
 
+def box_blur(a, r):
+    import numpy as np
+    k = 2 * r + 1
+    p = np.pad(a, r, mode="edge")
+    c = p.cumsum(0); c = np.vstack([np.zeros((1, c.shape[1])), c]); a = (c[k:] - c[:-k]) / k
+    c = a.cumsum(1); c = np.hstack([np.zeros((c.shape[0], 1)), c]); return (c[:, k:] - c[:, :-k]) / k
+
+
+LEGEND = [(0, "horizontal"), (20, "rising a little"), (45, "rising to the right"), (90, "vertical"),
+          (135, "falling to the right"), (160, "falling a little")]
+
+
+def hue_rgb(deg):
+    """Line angle on screen (0..180, counter-clockwise from horizontal) -> RGB, one turn of hue."""
+    import colorsys
+    return tuple(int(255 * v) for v in colorsys.hsv_to_rgb((deg % 180) / 180.0, 0.9, 1.0))
+
+
+def direction(img):
+    """Edge pixels coloured by the direction of the line they belong to (structure tensor)."""
+    import numpy as np
+    from PIL import Image, ImageDraw
+    a = box_blur(np.asarray(img.convert("L"), float), 1)
+    gx = np.zeros_like(a); gy = np.zeros_like(a)
+    gx[:, 1:-1] = a[:, 2:] - a[:, :-2]; gy[1:-1] = -(a[2:] - a[:-2])   # y up on screen
+    r = max(2, round(img.size[0] / 250))
+    jxx, jyy, jxy = box_blur(gx * gx, r), box_blur(gy * gy, r), box_blur(gx * gy, r)
+    grad = 0.5 * np.degrees(np.arctan2(2 * jxy, jxx - jyy))
+    line = (grad + 90.0) % 180.0
+    m = edges(img)
+    hsv = np.zeros(line.shape + (3,), np.uint8)
+    hsv[..., 0] = (line / 180.0 * 255).astype(np.uint8); hsv[..., 1] = 230; hsv[..., 2] = 255 * m
+    rgb = np.asarray(Image.fromarray(hsv, "HSV").convert("RGB")).copy()
+    rgb[~m] = 18
+    out = Image.fromarray(rgb); dr = ImageDraw.Draw(out)
+    for n, (deg, nm) in enumerate(LEGEND):
+        cx, cy = 22, 16 + n * 18; dx, dy = 9 * np.cos(np.radians(deg)), -9 * np.sin(np.radians(deg))
+        dr.line([(cx - dx, cy - dy), (cx + dx, cy + dy)], fill=hue_rgb(deg), width=3)
+        dr.text((cx + 18, cy - 6), nm, fill=hue_rgb(deg))
+    return out
+
+
 def sheet(P, R, cid, box, scale):
     import numpy as np
     from PIL import Image, ImageDraw
@@ -75,11 +120,16 @@ def sheet(P, R, cid, box, scale):
     e[ep] = [235, 50, 50]; e[er] = [40, 220, 230]; e[ep & er] = [240, 240, 240]
     panels = [Pu, Ru, blend, Image.fromarray(e)]
     names = ["photo", "render", "blend: red = photo brighter, cyan = render brighter", "edges: photo red / render cyan / both white"]
-    out = Image.new("RGB", (4 * size[0] + 30, size[1] + 26), "white")
+    out = Image.new("RGB", (4 * size[0] + 30, 2 * (size[1] + 26)), "white")
     dr = ImageDraw.Draw(out)
     for i, (pn, nm) in enumerate(zip(panels, names)):
         out.paste(pn, (i * (size[0] + 10), 26))
         dr.text((i * (size[0] + 10) + 4, 6), f"{cid} {nm}", fill="black")
+    y2 = size[1] + 26
+    for i, (pn, nm) in enumerate(((direction(Pu), "photo: line direction (colour = which way each line runs)"),
+                                  (direction(Ru), "render: line direction, same colours"))):
+        out.paste(pn, (i * (size[0] + 10), y2 + 26))
+        dr.text((i * (size[0] + 10) + 4, y2 + 6), f"{cid} {nm}", fill="black")
     dr.text((4 * (size[0] + 10) - 300, 6), f"box {box}", fill="black")
     return out
 

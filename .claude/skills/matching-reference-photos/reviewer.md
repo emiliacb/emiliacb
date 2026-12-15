@@ -18,7 +18,8 @@ For each image file, open it and look at it in full and enlarged. Then:
 1. Describe the photo first, in words, as if you had to rebuild the object from it alone: for
    each part, where it starts and ends, its section (round, oval, flat-sided, square, a channel), how thick
    its edges are and whether they are sharp or rounded, how far it stands off what is behind
-   it, how deep any hollow goes, where highlights and shadows fall.
+   it, how deep any hollow goes, where highlights and shadows fall, and which way each line on the
+   surface runs (rising, falling, curving up or down) along its whole length.
 2. Then look at the render and list **every** place where it differs in **form**: shape,
    thickness, depth, section, curvature, a part missing or extra. Ignore paint and lighting
    unless they hide a form.
