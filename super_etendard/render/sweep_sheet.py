@@ -76,7 +76,7 @@ def main():
     js = os.path.join(OUT, "photo_match.json")
     if os.path.exists(js):
         for k, d in json.load(open(js)).items():
-            gate[d["file"]] = ("PASSED gate" if d.get("gate_passed") else ("in flight: features only" if not d.get("gate_eligible", True) else "failed gate"))
+            gate[d["file"]] = ("PASSED gate" if d.get("gate_passed") else ("too small to gate: features only" if d.get("too_small_to_gate") else "failed gate"))
     cells = []
     for m in meta:
         fn = os.path.join(OUT, f"{m['name']}.png")

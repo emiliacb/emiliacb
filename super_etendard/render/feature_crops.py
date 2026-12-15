@@ -3,7 +3,7 @@
 
 Each feature of refs/FEATURES.md is a 3D box in the level body frame. r4c:
   * only photos that PASSED the alignment gate (photo_match.json gate_passed:
-    landmarks, held-out edges, renderer check, photo eligible) are cropped;
+    landmarks, held-out edges, renderer check, not too small to gate) are cropped;
   * the crop window comes from the model pixels that are VISIBLE in that photo's solved
     view and whose 3D point (planar depth Z + Cryptomatte coverage from the EXR written by
     photo_match.py) lies inside the box: a feature hidden behind another is not cropped;

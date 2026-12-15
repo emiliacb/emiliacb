@@ -57,19 +57,37 @@ The modelled variant is the **original Super Etendard as flown by the Armada Arg
 "Modernise" (SEM): its airframe outline is the same, but its markings and some antennas
 differ; it was used for shape only (stance, gear, intakes), not for markings.
 
-## Revision 4d: gate-eligible photos (skill section 1)
+## Revision 4e: photos for the gate (skill section 1 and 4a.3)
 
-The updated skill accepts for the alignment gate only photos of the aircraft **parked, on the
-ground, at rest**, and asks for at least 3 of the **exact variant**. Of the photos above:
-- **Exact variant at rest:** only `commons/c13.jpg` (3-A-204, wings folded, 800 px) and `commons/c10.jpg` (nose close-up).
-- **Sister variant (SEM) at rest:** `user/user_photo_4.png`, `aatlse_sem_04.jpg`, `aatlse_sem_01.jpg`.
-- **Everything else is in flight or touching down:** features and paint only.
+The skill now accepts for the alignment gate **any sharp, high-resolution photo of the exact
+variant, parked or in flight**. Parts that move or bend (gear, flaps, the all-moving
+tailplane, wing tips under load in flight) get the photo's own pose or are left out of the
+fit. At least 3 gate-passing photos of the exact variant are required.
 
-None passes the gate (see `DIFFS.md`).
+New in r4e, **marking precision** (4a.3): every landmark of a photo is marked 3 times on
+fresh 8x tiles with a random window offset (`refs/marks.json`). The tolerance is
+max(0.5 % of the projected bbox diagonal, 3 x sigma). If 3 x sigma is more than 1 % of the
+diagonal, the photo is **too small to gate**.
 
-Searches in r4d for more photos:
+| Photo | Variant | Marked 3x | sigma | 3 sigma / 1 % diag | Status |
+|---|---|---|---|---|---|
+| `commons/c09.jpg` (`top`) | exact, 3-A-204 in flight | yes | 2.71 px | 8.1 / 7.1 px | **too small to gate: features and paint only** |
+| `user/user_photo_3.png` (`ara`) | exact, 3-A-209 in flight | yes | 1.41 px | 4.2 / 7.0 px | gate candidate, fails (see `DIFFS.md`) |
+| `user/user_photo_4.png` (`parked`) | SEM (sister), parked | yes | 0.81 px | 2.4 / 11.0 px | gate candidate, fails |
+| `user/user_photo_5.png` (`underside`), `commons/c04.jpg` (`side`), `commons/c01.jpg` (`rear34`), `commons/c13.jpg` (`c13`), `aatlse_sem_04.jpg` (`museum34`) | exact / SEM | no | - | - | fail on their best solve by more than 1 % of the diagonal, so no marking precision can make them pass |
+| `da_DA00018383_Si.jpg` (`landing`) | SEM (sister), in flight | no | - | - | fails; its fit uses the wing tips, which are under load in flight |
+
+Note on `parked`: the earlier landmark "main_wheel_contact_stbd" was the nose wheel (the
+starboard main wheel is hidden behind the starboard tank); it was removed in r4e.
+
+**No photo passes the gate.** Only sister-variant photos came close, and those could not
+close the replica anyway (skill, *When references disagree*).
+
+Searches for more photos (r4d, unchanged in r4e):
 - **Wikimedia** (API and upload server): HTTP 429 all session.
 - **airhistory.net and airfighters.com:** HTTP 403. They have static-display photos of 3-A-202 (0752) at Base Comandante Espora.
 - **argentina.gob.ar:** only the 3-A-209 flight photo already here.
 
-**Needed from the user:** at least 3 high-resolution photos of an Argentine Super Etendard parked with its wings spread: a side view, a 3/4 front or rear view, and a top or underside view.
+**Needed from the user:** at least 3 sharp, high-resolution photos (ideally 2000 px or more
+across) of an Argentine Super Etendard, parked with wings spread or in level flight: a side
+view, a 3/4 front or rear view, and a top or underside view.

@@ -138,32 +138,35 @@ GEAR_WORLD = _gear_world()
 PHOTOS = {
     # Argentine Navy 3-A-209 (argentina.gob.ar; also sent by the user as user_photo_3.png,
     # pixel-identical), 3/4 front-left, banked, gear up
-    "ara": dict(not_eligible="in flight, banked turn", variant="SuE, Armada Argentina 3-A-209 (exact)", gear="up", anchors=("nose_tip", "wing_tip_le_port", "fin_tip_le"), file="user/user_photo_3.png", fov=None, fov_range=(1.0, 20.0), init=(60.0, -190.0, -40.0, 75.0, 12.0, 20.0, 4.1),
-                hold=("tp_tip_stbd",), closer=(("wing_tip_te_port", "wing_tip_le_stbd"),),
+    "ara": dict(variant="SuE, Armada Argentina 3-A-209 (exact)", gear="up", anchors=("nose_tip", "wing_tip_le_port", "fin_tip_le"), file="user/user_photo_3.png", fov=2.0, fov_why="fixed (skill 4a: <8 landmarks): best rms of a 2-10 deg scan, r4e", init=(60.0, -190.0, -40.0, 75.0, 12.0, 20.0, 4.1),
+                # r4e: wing tips under load (banked pull) and the trimmed tailplane are left out of the fit
+                hold=("fin_tip_te",), check=("wing_tip_te_port", "wing_tip_le_stbd"), closer=(("wing_tip_te_port", "wing_tip_le_stbd"),),
                 # r4c re-pick on 12x tiles; stbd wing tip = the far tip at the image top left
                 pts={"nose_tip": (184.5, 264.5), "fin_tip_le": (550.5, 157), "fin_tip_te": (575.5, 155),
                      "tp_tip_port": (640.5, 292.5), "tp_tip_stbd": (424.5, 205.5), "wing_tip_te_port": (719.5, 431.5),
                      "wing_tip_le_stbd": (157.5, 203.5),
-                     "intake_top_port": (317, 248), "intake_bot_port": (307, 297)},
-                edges=("wing_le_in_port", "fin_le"), edge_check=("wing_le_out_port",),
+                     "intake_top_port": (317, 248), "intake_bot_port": (307, 297),
+                     "windscreen_front": (241.2, 233.8), "canopy_top": (291.1, 207.7)},
+                fit_edges=("fin_le",),
+                edges=("wing_le_in_port", "fin_te"), edge_check=("wing_le_out_port",),
                 edge_check_why="outer wing flexes up in this banked, pulling turn",
                 edge_w=10.0),
     # aerospaceweb gallery (paulnann.com), port profile from slightly below, gear down.
     # Only 4 airframe extremities are visible in a profile: fov fixed, nothing held out.
-    "profile": dict(not_eligible="in flight", edges=("fin_le", "fin_te"), no_edge_fit=True, variant="SuE, Aeronavale (same airframe as the Argentine SuE)", gear="down", anchors=("nose_tip", "fin_tip_le", "tp_tip_port"), file="aw_photo_02.jpg", fov=2.8, init=(7.0, -200.0, -10.0, 90.0, 3.0, 0.0, 2.8), pts={
+    "profile": dict(edges=("fin_le", "fin_te"), no_edge_fit=True, variant="SuE, Aeronavale (same airframe as the Argentine SuE)", gear="down", anchors=("nose_tip", "fin_tip_le", "tp_tip_port"), file="aw_photo_02.jpg", fov=2.8, init=(7.0, -200.0, -10.0, 90.0, 3.0, 0.0, 2.8), pts={
         "nose_tip": (35, 171), "fin_tip_le": (500, 121), "fin_tip_te": (529, 116),
         "tp_tip_port": (528, 168), "pipe_exit": (483, 200),
         "intake_top_port": (148, 155), "intake_bot_port": (148, 197), "windscreen_base": (105, 160)}),
     # sent by the user: Super Etendard Modernise PARKED on its gear, low 3/4 front-left.
     # Solved against the POSED model (world frame): wheel contacts test the static attitude.
-    "parked": dict(edges=("fin_le", "fin_te", "wing_le_out_port"), variant="SEM (sister variant)", anchors=("nose_tip", "fin_tip_le", "tp_tip_port"), file="user/user_photo_4.png", frame="world", fov=None, fov_range=(2.5, 50.0),
+    "parked": dict(fit_edges=("fin_le",), edges=("fin_te", "wing_le_out_port"), variant="SEM (sister variant)", anchors=("nose_tip", "fin_tip_le", "tp_tip_port"), file="user/user_photo_4.png", frame="world", fov=7.5, fov_why="fixed (skill 4a: <8 landmarks): best rms of a 3-40 deg scan, r4e",
                    init=(-14.0, -14.0, -0.5, 40.0, 3.0, 0.0, 28.0), hold=("fin_tip_te",),
                    pts={"nose_tip": (64, 251), "fin_tip_le": (543, 70), "fin_tip_te": (575, 72),
                         "tp_tip_port": (752, 228), "nose_wheel_contact": (225, 477),
-                        "main_wheel_contact_port": (597, 467), "main_wheel_contact_stbd": (233, 470),
+                        "main_wheel_contact_port": (597, 467),
                         "intake_top_port": (280, 195), "intake_bot_port": (295, 290)}),
     # sent by the user: Argentine Navy 3-A-209 from below, starboard side, gear up
-    "underside": dict(not_eligible="in flight, banking", edges=("fin_le", "wing_le_out_stbd", "wing_le_in_stbd"), variant="SuE, Armada Argentina 3-A-209 (exact)", gear="up", anchors=("nose_tip", "wing_tip_le_stbd", "fin_tip_le"), file="user/user_photo_5.png", fov=3.9, init=(-40.0, 120.0, -80.0, -70.0, 30.0, 0.0, 3.9),
+    "underside": dict(edges=("fin_le", "wing_le_out_stbd", "wing_le_in_stbd"), variant="SuE, Armada Argentina 3-A-209 (exact)", gear="up", anchors=("nose_tip", "wing_tip_le_stbd", "fin_tip_le"), file="user/user_photo_5.png", fov=3.9, init=(-40.0, 120.0, -80.0, -70.0, 30.0, 0.0, 3.9),
                       hold=("wing_tip_te_port",),
                       pts={"nose_tip": (820, 277), "fin_tip_le": (300, 142), "fin_tip_te": (237, 140),
                            "wing_tip_le_stbd": (605, 482), "wing_tip_te_stbd": (510, 485),
@@ -179,7 +182,7 @@ PHOTOS = {
                           "main_wheel_contact_stbd": (276, 505), "main_wheel_contact_port": (522, 497)}),
     # Dassault Aviation: Super Etendard Modernise landing on a carrier, 3/4 FRONT-RIGHT, long
     # lens, gear and hook down (in flight: no tyre contacts, body frame)
-    "landing": dict(not_eligible="in flight (landing approach)", edge_w=10.0, edges=("fin_le", "wing_le_out_stbd"), edge_check=("wing_le_in_stbd",), edge_check_why="detection snakes along the slat / fence steps (no clean straight edge)", variant="SEM (sister variant)", gear="down", anchors=("nose_tip", "fin_tip_le", "wing_tip_le_port"), file="da_DA00018383_Si.jpg", fov=None, fov_range=(1.2, 8.0), init=None,
+    "landing": dict(edge_w=10.0, edges=("fin_le", "wing_le_out_stbd"), edge_check=("wing_le_in_stbd",), edge_check_why="detection snakes along the slat / fence steps (no clean straight edge)", variant="SEM (sister variant)", gear="down", anchors=("nose_tip", "fin_tip_le", "wing_tip_le_port"), file="da_DA00018383_Si.jpg", fov=None, fov_range=(1.2, 8.0), init=None,
                     hold=("fin_tip_le",), closer=(("nose_tip", "fin_tip_te"), ("wing_tip_te_stbd", "wing_tip_le_port")),
                     # camera front-RIGHT: the starboard (near) wing and tailplane are on the
                     # image LEFT, the port wing tip on the right
@@ -190,7 +193,7 @@ PHOTOS = {
     # Commons (PD, US Navy): 3-A-207 (exact variant, Armada Argentina) passing a carrier deck,
     # PORT side from slightly below, gear and hook down, drop tanks. The far (starboard)
     # main wheel and tank appear LOWER (camera below the aircraft).
-    "side": dict(not_eligible="in flight (deck pass)", edges=("fin_le", "fin_te"), variant="SuE, Armada Argentina 3-A-207 (exact)", gear="down", anchors=("nose_tip", "fin_tip_le", "pipe_exit"),
+    "side": dict(edges=("fin_le", "fin_te"), variant="SuE, Armada Argentina 3-A-207 (exact)", gear="down", anchors=("nose_tip", "fin_tip_le", "pipe_exit"),
                  file="commons/c04.jpg", fov=None, fov_range=(1.0, 80.0), init=None,
                  hold=(), check=("nose_hub_L", "main_hub_stbd"), fit_pipe=True, closer=(("tp_tip_port", "tp_tip_stbd"),),
                  pts={"nose_tip": (148.5, 318.5), "fin_tip_le": (849, 273), "fin_tip_te": (943, 267),
@@ -198,7 +201,7 @@ PHOTOS = {
                       "nose_hub_L": (323.5, 429), "main_hub_stbd": (598.5, 460)}),
     # Commons "Etendard en 1982" (PD): 3-A-204 (upper aircraft) from ABOVE, flying image-right;
     # the only planform view. Starboard wing = image bottom. Fin tip seen obliquely.
-    "top": dict(not_eligible="in flight", edges=("wing_le_out_port", "wing_le_out_stbd", "wing_le_in_port", "wing_le_in_stbd"), variant="SuE, Armada Argentina 3-A-204, 1982", gear="up", anchors=("nose_tip", "wing_tip_le_stbd", "wing_tip_le_port"), file="commons/c09.jpg", fov=None, fov_range=(2.0, 40.0), init=None,
+    "top": dict(edges=("wing_le_out_port", "wing_le_out_stbd", "wing_le_in_port", "wing_le_in_stbd"), variant="SuE, Armada Argentina 3-A-204, 1982", gear="up", anchors=("nose_tip", "wing_tip_le_stbd", "wing_tip_le_port"), file="commons/c09.jpg", fov=None, fov_range=(2.0, 40.0), init=None,
                 hold=("fin_tip_te",), closer=(("fin_tip_te", "pipe_exit"),),
                 pts={"nose_tip": (1208, 147), "wing_tip_te_port": (681, 11), "wing_tip_le_port": (780, 11),
                      "wing_tip_te_stbd": (692, 317), "wing_tip_le_stbd": (790, 312),
@@ -206,7 +209,7 @@ PHOTOS = {
     # Commons (PD, US Navy): 3-A-211 touching down on USS Abraham Lincoln, 3/4 REAR-RIGHT, high.
     # Nose on the image right seen from behind => camera on the STARBOARD side: the near wing
     # (image bottom right) is the starboard one, the far tip on the image left is port.
-    "rear34": dict(not_eligible="touch-and-go (in flight / under load)", edges=("fin_le", "fin_te", "wing_le_out_stbd"), variant="SuE, Armada Argentina 3-A-211", gear="down", anchors=("nose_tip", "fin_tip_le", "wing_tip_le_stbd"), file="commons/c01.jpg", fov=None, fov_range=(2.0, 40.0), init=None,
+    "rear34": dict(edges=("fin_le", "fin_te", "wing_le_out_stbd"), variant="SuE, Armada Argentina 3-A-211", gear="down", anchors=("nose_tip", "fin_tip_le", "wing_tip_le_stbd"), file="commons/c01.jpg", fov=None, fov_range=(2.0, 40.0), init=None,
                    hold=("wing_tip_te_stbd",),
                    closer=(("wing_tip_le_stbd", "wing_tip_le_port"), ("fin_tip_te", "nose_tip")),
                    pts={"nose_tip": (1036, 466), "fin_tip_te": (314, 459), "fin_tip_le": (405, 461),
@@ -677,6 +680,24 @@ def renderer_check(ph, q, W, H, ids, names, Z):
 
 
 _VERTS = {}
+MARKS = os.path.join(ROOT, "refs", "marks.json")
+
+
+def marking_sigma(key, ph):
+    """skill 4a.3: every landmark marked 3 times on fresh 8x crops (refs/marks.json:
+    {key: {landmark: [[u, v], [u, v], [u, v]]}}); sigma = RMS over landmarks of the
+    per-axis standard deviation. None if not measured."""
+    if not os.path.exists(MARKS):
+        return None
+    m = json.load(open(MARKS)).get(key)
+    if not m:
+        return None
+    sd = []
+    for n, pts in m.items():
+        a = np.array(pts, float)
+        if len(a) >= 3:
+            sd += list(a.std(axis=0, ddof=1))
+    return float(np.sqrt(np.mean(np.square(sd)))) if sd else None
 
 
 def model_vertices(ph):
@@ -696,6 +717,52 @@ def bbox_diag_px(ph, q, W, H):
     return float(np.hypot(*(uv.max(0) - uv.min(0))))
 
 
+def sphere_check(ph, q, W, H):
+    """skill 4a.1 (r4e): small named spheres at the anchors (about 3 px across), rendered by
+    Jolteon alone through the same un-rolled camera; each sphere's Cryptomatte centroid is
+    compared with project(). Tests the projection against the renderer, not against itself."""
+    from exr_read import read_exr, crypto_ids
+    q0 = unroll(q)
+    frame = ph.get("frame", "body")
+    f, _, _ = basis(q0[3], q0[4])
+    Fp = (H / 2) / math.tan(math.radians(q0[6]) / 2)
+    lens = 18.0 / math.tan(math.radians(q0[6]) / 2)
+    tgt = np.array(q0[:3]) + f * 10.0
+    lines, names = [], []
+    for i, a in enumerate(ph.get("anchors", ())):
+        p = lm_pos(a, frame)
+        r = 1.5 * float((p - q0[:3]) @ f) / Fp        # 1.5 px radius on screen
+        nm = f"anchor{i}"
+        names.append((nm, a, p))
+        lines.append(f"{nm} = sphere({r:.5f}, segs=24, at=({p[0]:.5f}, {p[1]:.5f}, {p[2]:.5f}))")
+    scene = os.path.join(HERE, f"pm_{ph['_key']}_spheres.jolt")
+    open(scene, "w").write("\n".join(lines) + '\nrig = env("studio_soft", ev=0.6)\n'
+                           f"camera(lens={lens:.5f}, shift=(0.0, 0.0), pos=({q0[0]:.5f}, {q0[1]:.5f}, {q0[2]:.5f}), "
+                           f"target=({tgt[0]:.5f}, {tgt[1]:.5f}, {tgt[2]:.5f}))\n"
+                           f'render(engine="fast", res=({W}, {H}), spp=4, tone="agx", ev=0.4, transparent=true)\n')
+    png = os.path.join(OUT, f"_{ph['_key']}_spheres.png")
+    exr = png.replace(".png", ".exr")
+    subprocess.run([JOLT, "eval", scene, "--no-strict", "--out", png, "--exr", exr], cwd=HERE,
+                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=True)
+    ch, meta = read_exr(exr)
+    ids, idn = crypto_ids(ch, meta)
+    os.remove(exr); os.remove(png)
+    out = {}
+    for nm, a, p in names:
+        if nm not in idn:
+            out[a] = dict(error="sphere not rendered")
+            continue
+        ys, xs = np.nonzero(ids == idn.index(nm))
+        if not len(xs):
+            out[a] = dict(error="sphere not visible")
+            continue
+        c = np.array([xs.mean() + 0.5, ys.mean() + 0.5])
+        uv = project(q0, np.array([p]), W, H)[0]
+        out[a] = dict(centroid=[round(float(c[0]), 2), round(float(c[1]), 2)], projected=[round(float(uv[0]), 2), round(float(uv[1]), 2)],
+                      offset_px=round(float(np.linalg.norm(c - uv)), 3), sphere_px=int(len(xs)))
+    return out
+
+
 def main():
     os.makedirs(OUT, exist_ok=True)
     keys = [a for a in sys.argv[1:] if not a.startswith("--")] or list(PHOTOS)
@@ -704,6 +771,9 @@ def main():
     report = {k: v for k, v in report.items() if k in PHOTOS}
     for key in keys:
         ph = PHOTOS[key]
+        if os.path.exists(MARKS):     # r4e: fit on the mean of the 3 independent marks
+            mk = json.load(open(MARKS)).get(key, {})
+            ph["pts"] = {n: (tuple(np.mean(mk[n], axis=0)) if n in mk and len(mk[n]) >= 3 else v) for n, v in ph["pts"].items()}
         img = Image.open(os.path.join(ROOT, "refs", ph["file"])).convert("RGB")
         W, H = img.size
         q, rms = solve(ph, W, H)
@@ -722,13 +792,17 @@ def main():
         # r4d (skill 4a.3): limit = 0.5 % of the object's largest extent ON SCREEN, i.e. the
         # diagonal of the projected bounding box of the model, in px
         Lpx = bbox_diag_px(ph, q, W, H)
-        lim = GATE_PCT / 100 * Lpx
+        sigma = marking_sigma(key, ph)
+        lim = max(GATE_PCT / 100 * Lpx, 3 * sigma) if sigma is not None else GATE_PCT / 100 * Lpx
+        too_small = sigma is not None and 3 * sigma > 0.01 * Lpx
         n_used = sum(kind(ph, n) in ("fit", "hold") for n in ph["pts"])
         n_hold = sum(kind(ph, n) == "hold" for n in ph["pts"])
         lens_free = ph.get("fov") is None
         lens_ok = (not lens_free) or n_used >= 8      # skill 4.1: free the lens only with >= 8 landmarks
         # 6 or more landmarks, every fit and held-out one within the limit, >= 1 held out
-        lm_ok = n_used >= 6 and n_hold >= 1 and lens_ok and all(resid[n] <= lim for n in ph["pts"] if kind(ph, n) in ("fit", "hold"))
+        # skill 4.2: 6 or more landmarks; with fewer rigid ones, measured edges in the fit make up
+        n_constraints = n_used + len(ph.get("fit_edges", ()))
+        lm_ok = sigma is not None and n_constraints >= 6 and n_used >= 4 and n_hold >= 1 and lens_ok and all(resid[n] <= lim for n in ph["pts"] if kind(ph, n) in ("fit", "hold"))
         edges = edge_angles(ph, q, W, H, img)
         ge = [e for e in edges if e["gated"]]          # edges NOT in the camera fit
         ed_ok = sum(e["diff_deg"] is not None for e in ge) >= 2 and all(e["diff_deg"] is not None and abs(e["diff_deg"]) <= GATE_DEG for e in ge)
@@ -747,7 +821,11 @@ def main():
                            gate_limit_px=round(lim, 2), edges=edges,
                            gate_landmarks=lm_ok, gate_edges=ed_ok, n_landmarks_used=n_used, n_held_out=n_hold,
                            lens="free (%d landmarks)" % n_used if lens_free else "fixed %.3f deg vfov" % q[6], lens_rule_ok=lens_ok,
-                           bbox_diag_px=round(Lpx, 1), fit_edges=list(ph.get("fit_edges", ())))
+                           bbox_diag_px=round(Lpx, 1), fit_edges=list(ph.get("fit_edges", ())),
+                           n_fit_edges=len(ph.get("fit_edges", ())),
+                           marking_sigma_px=None if sigma is None else round(sigma, 2),
+                           tolerance_rule="max(0.5 % bbox diag, 3 x marking sigma)" if sigma is not None else "0.5 % bbox diag (marking precision NOT measured)",
+                           too_small_to_gate=bool(too_small))
         worst = max((v for n, v in resid.items() if kind(ph, n) in ("fit", "hold")), default=0)
         print(f"{key}: fit {report[key]['n_fit']} rms {rms:.1f}px ({report[key]['fit_rms_pct_length']}% L)"
               f" hold {report[key]['hold_px']} worst {worst:.1f}px limit {lim:.1f}px | edges "
@@ -762,13 +840,12 @@ def main():
         ids, names = crypto_ids(ch, meta)
         np.savez_compressed(os.path.join(OUT, f"photo_{key}_ids.npz"), ids=ids, Z=ch["Z"], names=np.array(names))
         os.remove(exr)
-        rc = renderer_check(ph, q, W, H, ids, names, ch["Z"])
+        ph["_key"] = key
+        rc = sphere_check(ph, q, W, H)
         report[key]["renderer_check"] = rc
-        rc_ok = bool(rc) and all(v["pixel_offset_px"] <= 1.0 and v["surface_point_to_anchor_m"] <= 0.10 for v in rc.values())
+        rc_ok = bool(rc) and all(v.get("offset_px", 99) <= 1.0 for v in rc.values())
         report[key]["gate_renderer"] = rc_ok
-        report[key]["gate_eligible"] = not ph.get("not_eligible")
-        report[key]["not_eligible_why"] = ph.get("not_eligible", "")
-        report[key]["gate_passed"] = bool(lm_ok and ed_ok and rc_ok and not ph.get("not_eligible"))
+        report[key]["gate_passed"] = bool(lm_ok and ed_ok and rc_ok and not too_small)
         lit, _ = render_window(f"{key}_lit", ph, unroll(q), W, H, engine="fast", spp=24, lit=True)
         aff = roll_affine(q, W, H, True)
         flat_p = flat.transform((W, H), Image.AFFINE, aff, resample=Image.BICUBIC)
@@ -823,16 +900,16 @@ def main():
         gs = Image.new("RGB", (W * 2, H + 40 + 16 * (len(edges) + 3)), (255, 255, 255))
         gs.paste(gp, (0, 24)); gs.paste(gr, (W, 24))
         d = ImageDraw.Draw(gs)
-        if ph.get("not_eligible"):
-            d.text((6, H + 28 + 16 * (len(edges) + 1)), f"NOT ELIGIBLE FOR THE GATE (skill 1): {ph['not_eligible']} - used for features and paint only", fill=(200, 0, 0))
+        if too_small:
+            d.text((6, H + 28 + 16 * (len(edges) + 1)), f"TOO SMALL TO GATE (skill 4a.3): 3 x marking precision {3 * sigma:.1f} px > 1 % of the bbox diagonal ({0.01 * Lpx:.1f} px) - features and paint only", fill=(200, 0, 0))
         d.text((6, 6), f"{key}: PHOTO + gizmo (red fwd, green starboard, blue up, {GIZMO_LEN} m) at the anchors;"
                " cyan = edge picked on the photo, magenta = model edge", fill=(0, 0, 0))
         d.text((W + 6, 6), f"{key}: RENDER (un-rolled render, rotated by the solved roll) + the same gizmo", fill=(0, 0, 0))
         y = H + 28
-        d.text((6, y), f"gate: {n_used} landmarks ({n_hold} held out; lens {'free' if lens_free else 'fixed'}{'' if lens_ok else ' WITH < 8 LANDMARKS'}), every fit/held landmark <= {lim:.1f} px ({GATE_PCT} % of the on-screen bbox diagonal {Lpx:.0f} px): "
+        d.text((6, y), f"gate: {n_used} landmarks ({n_hold} held out; lens {'free' if lens_free else 'fixed'}{'' if lens_ok else ' WITH < 8 LANDMARKS'}), every fit/held landmark <= {lim:.1f} px (max of {GATE_PCT} % of the bbox diagonal {Lpx:.0f} px and 3 x marking sigma {'n/a' if sigma is None else f'{sigma:.2f}'} px): "
                f"{'OK' if lm_ok else 'FAIL'} (worst {worst:.1f} px);  edges <= {GATE_DEG} deg: {'OK' if ed_ok else 'FAIL'};"
-               f"  renderer check <= 1 px (anchor -> nearest rendered model pixel / its depth point): "
-               + ", ".join(f"{a} {v['pixel_offset_px']} px / {v['surface_point_to_anchor_m']} m" for a, v in rc.items()),
+               f"  renderer check <= 1 px (Jolteon-rendered anchor sphere centroid vs projection): "
+               + ", ".join(f"{a} {v.get('offset_px', v.get('error'))} px" for a, v in rc.items()),
                fill=(0, 0, 0) if (lm_ok and ed_ok) else (200, 0, 0))
         for e in edges:
             y += 16

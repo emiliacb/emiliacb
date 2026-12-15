@@ -1,15 +1,12 @@
-# Photo vs render differences (revision 4d, updated alignment gate)
+# Photo vs render differences (revision 4e, alignment gate with measured marking precision)
 
-Skill: matching-reference-photos, as updated for r4d. The skill now asks for:
-- gate-passing photos parked, on the ground and at rest, of the exact variant, at least 3 of them (section 1);
-- a lens fixed unless 8 or more landmarks (4.1);
-- gating only on edges not in the camera fit (4a.2);
-- a limit of 0.5 % of the on-screen bbox diagonal (4a.3);
-- lighting solved from shadows (4a2);
-- depth images per critical part (4d).
+Skill: matching-reference-photos, as updated for r4e. Changes against r4d:
+- gate photos may be parked **or in flight** (section 1); moving or bending parts (gear, all-moving tailplane, wing tips under load) get the photo's own pose or are left out of the fit;
+- tolerance = max(0.5 % of the projected bbox diagonal, 3 x marking precision), with the precision **measured** by marking every landmark 3 times on fresh 8x crops; a photo with 3 x sigma > 1 % of its diagonal is too small to gate (4a.3);
+- renderer check with small named spheres rendered by Jolteon and their Cryptomatte centroids (4a.1), not through rendered depth;
+- `depth_compare.py` now picks its own framing.
 
-**Result of r4d: no photo passes the gate.** As the skill requires, **no photo is compared**:
-- the r4c crops of `landing` are superseded (moved to `out/match/crops/_superseded_r4c/`);
+**Result of r4e: no photo passes the gate.** As the skill requires, **no photo is compared**:
 - `out/match/crops/index.json` lists every photo as "not compared";
 - every photo-based row below is **not re-checked**.
 
@@ -17,69 +14,75 @@ The replica is **not done**. What would close it is listed under *Photos needed*
 
 ## How the gate is measured (`render/photo_match.py`)
 - **Landmarks:**
-  - Picked on 8-12x zoom tiles.
-  - Their 3D position is measured on the GLB the photo is rendered with:
-    - level or level gear-up for in-flight photos;
-    - posed for parked ones;
-    - `out/match/parked_fc_split.glb` for c13: posed, outer wings folded 100 deg, no pylons or tanks.
-  - Parts in another pose are "check" points, not fitted: the all-moving tailplane and the gear in flight.
-- **Lens:** fixed unless 8 or more landmarks (fit + held out) are used. A photo that frees it with fewer fails.
-- **Edges** (wing LE inboard/outboard of the dogtooth, fin LE above the fillet, fin TE):
-  - detected automatically next to the projected model edge;
-  - 24 sub-pixel gradient-peak samples and a robust line fit;
-  - **no edge is in the camera fit in r4d**, so every listed edge is an independent check;
-  - at least 2 edges within 1 deg are needed.
-- **Limit:** 0.5 % of the diagonal of the model's projected bounding box with the solved camera (`bbox_diag_px` in `out/match/photo_match.json`).
-- **Renderer check:**
-  - each anchor is projected;
-  - the nearest rendered model pixel and its depth point are compared with the anchor;
-  - required: at most 1 px and at most 0.10 m.
-  - It passes on every photo (0.08-0.92 px) except `profile` (degenerate camera) and `underside` (one anchor at 1.07 px). So the projection is the renderer's.
+  - 3D position measured on the GLB the photo is rendered with (level, level gear-up, posed, or `parked_fc` for c13).
+  - Marked 3 times per landmark on fresh 8x tiles with a random window offset and no earlier marks shown (`refs/marks.json`); the fit uses the mean, sigma = RMS of the per-axis standard deviations. Measured for `top`, `ara` and `parked` (see below for why not the others).
+  - "check" points (not fitted): the all-moving tailplane in flight, the gear in flight, shape points (intake lip, windscreen base).
+- **Lens:** fixed unless 8 or more landmarks are used. r4e fixes `ara` at 2.0 deg and `parked` at 7.5 deg vfov, the best RMS of a lens scan (`fov_why` in the photo table).
+- **Fit size:** landmarks plus edges in the fit >= 6, at least 1 landmark held out.
+- **Edges** (wing LE inboard/outboard of the dogtooth, fin LE, fin TE): 24 sub-pixel gradient-peak samples and a robust line fit next to the projected model edge. An edge in the fit (`fit_edges`) is not gated; at least 2 other edges within 1 deg are needed.
+- **Tolerance:** max(0.5 % of `bbox_diag_px`, 3 x `marking_sigma_px`) in `out/match/photo_match.json`.
+- **Renderer check (new):** `render/pm_<key>_spheres.jolt` puts a sphere about 3 px across at each anchor; Jolteon renders it with `--exr`; the Cryptomatte centroid of each sphere is compared with the projection. Result: 0.01-0.39 px on 9 photos; on `profile` two spheres are hidden from its degenerate camera. All values are in `photo_match.json` (`renderer_check`).
 - **Sheets:**
-  - `out/match/photo_<key>_gate.png`: gizmo on photo and render, the edge table, eligibility.
-  - `out/match/photo_<key>_compare.png`: photo | render | **red/cyan blend**, photo red and render cyan, grey where they agree.
+  - `out/match/photo_<key>_gate.png`: gizmo on photo and render, edge table, tolerance rule, sphere check;
+  - `out/match/photo_<key>_compare.png`: photo | render | red/cyan blend (photo red, render cyan, grey where they agree);
   - `out/match/photo_<key>_redcyan.png`: the blend alone.
 
 ## Cameras and the gate
 
-| Key | Photo | Variant / state | Eligible (sec. 1) | Landmarks fit + held | Lens | Fit RMS | Held out | Limit (0.5 % of bbox diag) | Worst | Edges (photo - model, deg) | Gate |
-|---|---|---|---|---|---|---|---|---|---|---|---|
-| `c13` (new) | `commons/c13.jpg`, 800 x 478 | **exact SuE 3-A-204, parked in a hangar, wings folded** | yes | 7 + 1 | free (8) | 21.8 px | fin_tip_te 16.1 | 3.9 px | 33.9 (canopy_top) | fin_le -2.21, fin_te -5.20, wing_le_in_port +1.20 | **FAILED** (see below) |
-| `parked` | `user/user_photo_4.png` | SEM (sister), parked, telephoto | yes | 6 + 1 | free with 7: not allowed | 7.4 px | fin_tip_te 9.7 | 5.5 px | 9.7 | fin_le +0.72, fin_te -1.82, wing LE not found | **FAILED** |
-| `museum34` | `aatlse_sem_04.jpg` | SEM museum (sister), night, wide angle | yes | 6 + 1 | free with 7: not allowed | 17.9 px | main_wheel_contact_port 40.6 | 4.6 px | 40.6 | fin_le -1.06, wing_le_out_stbd +1.99 | **FAILED** |
-| `landing` | `da_DA00018383_Si.jpg` | SEM (sister), landing | **no**: in flight | 5 + 1 | free with 6 | 3.3 px | fin_tip_le 8.8 | 7.4 px | 8.8 | fin_le -0.07, wing_le_out_stbd +1.15 | FAILED (passed in r4c with the old 0.5 %-of-length limit and fitted edges) |
-| `ara` | `user/user_photo_3.png` | exact 3-A-209, banked turn | **no**: in flight | 5 + 0 | free with 5 | 1.9 px | none | 3.1 px | 2.9 | wing_le_in_port -1.09, fin_le -1.69 | FAILED |
-| `underside` | `user/user_photo_5.png` | exact 3-A-209, banking | **no**: in flight | 5 + 1 | fixed 3.9 | 4.3 px | wing_tip_te_port 57.6 | 4.1 px | 57.6 | fin_le -2.33, wing_le_out_stbd -3.36, wing_le_in_stbd -1.16 | FAILED |
-| `top` | `commons/c09.jpg` | exact (3-A-204, 1982), in flight | **no** | 5 + 1 | free with 6 | 5.0 px | fin_tip_te 6.9 | 3.5 px | 6.9 | +4.61, +6.73, +1.35, +1.45 | FAILED |
-| `rear34` | `commons/c01.jpg` | exact (3-A-211), touch-and-go | **no** | 5 + 1 | free with 6 | 12.6 px | 18.6 | 4.8 px | 19.2 | fin_le +0.61, fin_te -15.43 (flag band), wing_le_out_stbd +1.16 | FAILED |
-| `side` | `commons/c04.jpg` | exact (3-A-207), deck pass | **no** | 5 + 0 | free with 5 | 14.3 px | none | 4.0 px | 25.8 | fin_le -0.18, fin_te -4.66 | FAILED |
-| `profile` | `aw_photo_02.jpg` | SuE (Aeronavale), in flight | **no** | 3 + 0 | fixed 2.8 | - | - | 3.6 px | - | fin_le -1.14, fin_te +15.9 | FAILED (3 landmarks) |
+**A bound that follows from the tolerance rule.** The tolerance is never more than 1 % of the diagonal (above that the photo is too small to gate). So a photo whose best solve leaves a residual above 1 % of its diagonal cannot pass, whatever its marking precision. That rules out `underside`, `museum34`, `rear34`, `side` and `c13` (worst residual 19-58 px against 7.8-9.5 px), so only `top`, `ara` and `parked` were marked 3 times. `landing` is under the bound but cannot be gated honestly (below). `profile` has 3 landmarks.
 
-**Why c13 fails** (the only exact-variant photo of an aircraft at rest that shows more than the nose):
-- **It is too small to pick to the limit.** At 800 x 478 px the limit is 3.9 px; the fin-tip and canopy picks are good to about 2-3 px only.
-- **The wings are folded**, so no wing-tip landmarks. A folded variant of the model was built for it (`--folded --clean`).
-- **The main gear is hidden** in shadow behind bomb trolleys.
-- **The tyre contacts and the nose hub do not fit a level camera.** The camera roll is held at 0 because the hangar wall seams are vertical. The fit then leaves 25-34 px on the nose wheel, windscreen and canopy. So the posed stance (4 deg nose-up, nose leg length) does not match this airframe at rest, or the floor is not level.
-- **Airframe only, in the body frame,** with the gear excluded (gear pose = a moving part): rms 6.5 px. The canopy top is still 12 px (about 0.25 m) **higher in the photo** than on the model, and the fin-tip rear 14 px. These are **leads, not fixes**: the camera did not pass.
+| Key | Photo | Variant / state | Landmarks fit + held (+ fit edges) | Lens | Fit RMS | Held out | sigma | Tolerance | 1 % diag | Worst | Gated edges (photo - model, deg) | Gate |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| `ara` | `user/user_photo_3.png` | exact 3-A-209, banked turn | 4 + 1 (+1) | fixed 2.000 deg vfov | 3.84 px | [2.5] | 1.41 px | 4.23 px | 7.0 px | 5.9 (windscreen_front) | wing_le_in_port -2.18, fin_te +0.98 | FAILED |
+| `profile` | `aw_photo_02.jpg` | SuE (Aeronavale), in flight | 3 + 0 (+0) | fixed 2.800 deg vfov | 0.0 px | [] | not measured | 3.62 px | 7.2 px | 0.0 (nose_tip) | fin_le -1.14, fin_te +15.87 | FAILED |
+| `parked` | `user/user_photo_4.png` | SEM (sister), parked | 5 + 1 (+1) | fixed 7.500 deg vfov | 7.93 px | [2.3] | 0.81 px | 5.51 px | 11.0 px | 12.7 (nose_wheel_contact) | fin_te -0.79, wing_le_out_port not found | FAILED |
+| `underside` | `user/user_photo_5.png` | exact 3-A-209, banking, from below | 5 + 1 (+0) | fixed 3.900 deg vfov | 4.33 px | [57.6] | not measured | 4.05 px | 8.1 px | 57.6 (wing_tip_te_port) | fin_le -2.33, wing_le_out_stbd -3.36, wing_le_in_stbd -1.16 | FAILED |
+| `museum34` | `aatlse_sem_04.jpg` | SEM museum, night, wide angle | 6 + 1 (+0) | free (7 landmarks) | 17.95 px | [40.6] | not measured | 4.62 px | 9.2 px | 40.6 (main_wheel_contact_port) | fin_le -1.06, wing_le_out_stbd +1.99 | FAILED |
+| `landing` | `da_DA00018383_Si.jpg` | SEM (sister), landing | 5 + 1 (+0) | free (6 landmarks) | 3.26 px | [8.8] | not measured | 7.35 px | 14.7 px | 8.8 (fin_tip_le) | fin_le -0.07, wing_le_out_stbd +1.15 | FAILED |
+| `top` | `commons/c09.jpg` | exact 3-A-204, in flight, from above | 5 + 1 (+0) | free (6 landmarks) | 5.51 px | [30.1] | 2.71 px | 8.12 px | 7.1 px | 30.1 (fin_tip_te) | wing_le_out_port +1.23, wing_le_out_stbd -1.66, wing_le_in_port -3.68, wing_le_in_stbd +6.24 | **too small to gate** |
+| `rear34` | `commons/c01.jpg` | exact 3-A-211, touch-and-go | 5 + 1 (+0) | free (6 landmarks) | 12.62 px | [18.6] | not measured | 4.75 px | 9.5 px | 19.2 (fin_tip_le) | fin_le +0.61, fin_te -15.43, wing_le_out_stbd +1.16 | FAILED |
+| `side` | `commons/c04.jpg` | exact 3-A-207, deck pass | 5 + 0 (+0) | free (5 landmarks) | 14.26 px | [] | not measured | 4.04 px | 8.1 px | 25.8 (fin_tip_le) | fin_le -0.18, fin_te -4.66 | FAILED |
+| `c13` | `commons/c13.jpg` | exact 3-A-204, hangar, wings folded | 7 + 1 (+0) | free (8 landmarks) | 21.8 px | [16.1] | not measured | 3.92 px | 7.8 px | 33.9 (canopy_top) | fin_le -2.21, fin_te -5.20, wing_le_in_port +1.20 | FAILED |
 
-Other exact-variant photos looked at in r4d:
-- `commons/c05.jpg` (3-A-213 on USS Ronald Reagan) is a touch-and-go: nose wheel off the deck, smoke at the main wheels. Not eligible.
-- `commons/c10.jpg` (Espora, ground) is a wide-angle nose close-up with too few rigid landmarks spread in depth.
-- Wikimedia (API and upload server) answered HTTP 429 for the whole session.
-- airhistory.net and airfighters.com (static-display photos of 3-A-202 / 0752 at Espora) answered 403.
+**Why `parked` fails** (SEM sister variant, the closest photo):
+- at the fixed lens the fit leaves 12.7 px on the nose wheel contact, 7.6 on the nose tip and 6.6 on the port main wheel; the tolerance is 5.5 px;
+- the gear is a moving part: leaving it out leaves 3 rigid landmarks plus 1 edge, below the 6 the skill needs. The canopy and windscreen points could not be marked repeatably on this photo;
+- the outer wing LE (`wing_le_out_port`) is not found as a clean edge (it runs into the tank and the fold);
+- even if it passed, it is a sister variant: the replica would still not be done.
+
+**Why `landing` is not gated** (SEM sister variant, carrier approach): its fit uses both wing tips, which are under load in flight; the skill now leaves those out. What remains rigid is the nose tip and the two fin-tip points (the all-moving tailplane is trimmed): 3 landmarks plus 2 usable edges, below 6. Its fit (with the tips) still misses the held-out fin tip LE by 8.8 px against 7.35.
+
+**Why `ara` fails** (exact variant, 3-A-209 in a banked turn): with the wing tips and the tailplane left out (under load / trimmed), it has 4 rigid landmarks plus the fin LE edge. The windscreen front stays at 5.9 px at every lens from 2 to 8 deg (tolerance 4.2, 1 % of the diagonal 7.0), and the gated wing LE inboard flips sign as the lens changes (-2.2 at 2 deg, +5.9 at 3 deg).
+
+**Why `top` is too small:** its marking precision is 2.71 px, so 3 sigma (8.1 px) is above 1 % of its diagonal (7.1 px). It also leaves 30 px on the held-out fin tip and frees the lens with 6 landmarks.
+
+**Why `c13` fails** (exact, 3-A-204 in a hangar, wings folded): at 800 x 478 px, with the roll held at 0 by the vertical hangar seams, the stance leaves 22-34 px on the nose wheel, windscreen and canopy. Airframe-only (gear left out): rms 6.5 px, canopy top 12 px (about 0.25 m) higher in the photo, fin tip rear 14 px. Leads, not fixes.
+
+Other exact-variant photos looked at (r4d): `commons/c05.jpg` is a touch-and-go (nose wheel off the deck); `commons/c10.jpg` is a wide-angle nose close-up with too few rigid landmarks. Wikimedia answered HTTP 429 all session; airhistory.net and airfighters.com answered 403.
+
+## Leads from the failed `parked` solve (SEM, not a comparison)
+These come from a camera that did **not** pass, on a sister variant. They are recorded as leads to check against gate-passing photos, never as fixes:
+- **Intake (c2), the clearest lead:** the two shape-check points of the port intake lip land 29 px (top) and 26 px (bottom) from the photo, about 0.22-0.25 m, far more than the fit residuals. Side by side (`out/match/photo_parked_compare.png`, intake area):
+  - photo: a large half-D mouth facing forward and out, going **black within a few cm** (a deep duct); a thick rounded lip, painted red and white, standing proud of the fuselage; a flat splitter plate stood off the fuselage side with a visible gap; the lip front about level with the windscreen's rear frame;
+  - render: a light grey, shallow concave face, no dark duct; the lip nearly flush with the fuselage and about 0.25 m further aft than the splitter; no visible stand-off gap.
+  - 3D cause (to confirm on a gate-passing photo): the duct is modelled as a shallow cup instead of a tube that runs aft and inboard; the lip is a thin edge on the fuselage skin instead of a rounded torus-like rim on a cowl that stands off by the boundary-layer gap; INT_X0 is too far aft relative to the splitter.
+  - The depth images (c2 below) and r4c row 3 point the same way.
+- **Auxiliary slot behind the intake:** the photo shows a dark louvred slot on the trunk above the "6", behind the intake; the render has nothing there.
+- **Canopy:** the photo's canopy is lower and more compact, with a framed, raked windscreen; the render's hood is taller and fuller with a long light rear section (c13 suggested the opposite, a higher canopy top: the two leads disagree, so neither is acted on).
+- **Nose gear:** the model's nose wheels sit lower and further apart than the photo's (nose wheel contact 12.7 px, about 0.11 m).
 
 ## Photos needed (skill: ask the user)
-At least **3 sharp, high-resolution photos of an Argentine Navy Super Etendard parked on its gear, wings spread**. Ideally:
+At least **3 sharp, high-resolution photos of an Argentine Navy Super Etendard** (ideally 2000 px or more across, so that 3 x the marking precision stays far under 1 % of the aircraft's diagonal). Parked with the wings spread is best; level flight also works now, but then the wing tips and the tailplane are left out of the fit. Ideally:
 1. a straight or near **side view**;
 2. a **3/4 front** or **3/4 rear** view from about 1.5-2 m height;
 3. a **top or underside** view, for example from a tower, a ladder or a crane.
 
-Static-display photos of 3-A-202 at Base Comandante Espora (Naval Aviation Day) or of museum airframes would do. Photos with the whole aircraft in frame and the wing tips, fin tip, wheels and jet pipe visible are best.
+Static-display photos of 3-A-202 at Base Comandante Espora (Naval Aviation Day) or of museum airframes would do. The whole aircraft in frame, with the wing tips, fin tip, canopy frame, wheels and jet pipe visible, is best. The original files with EXIF (focal length) would let the lens be fixed from data instead of a scan.
 
 ## Lighting from the photo (4a2)
 Not solved. The skill solves the light only for photos that passed the gate, and none did.
 
-`depth_compare.py` (4d, estimated photo depth) was not run for the same reason. Its environment is set up and tested: Depth-Anything-V2-Large on CPU, in a scratch venv.
+`depth_compare.py` (4d, estimated photo depth) was not run for the same reason: it needs a gate-passing photo, a render lit like it (4a2) and that render's EXR. Its environment is set up and tested: Depth-Anything-V2-Large on CPU, in a scratch venv.
 
 ## Depth images of the critical parts (4d), model only
 `out/match/depth/<part>/`, generated by `render/depth_views.py`. Each part has:
@@ -103,6 +106,9 @@ What the depth images show of the model's form. These are **model observations, 
 | c9 nose gear | A plain vertical cylinder strut with a horizontal cross tube, a straight diagonal link and flat door plates. The bay is a deep dark cut. | The real leg is a trailing-link unit with a slimmer, stepped leg and a lightened door. Not re-checked. |
 | c10 tank / pylon | The pylon is a thin flat plate with no aerofoil fairing. The tank (a long ogive with a tapered tail) hangs with a clear gap under the wing, and that plate is the only link. | The r4c (SEM) crop showed the tank close under the wing on a short faired pylon. Not re-checked. |
 
+## Model changes in r4e
+None to the geometry: with no gate-passing photo, the skill gives no valid comparison to act on, and the leads above disagree with each other (canopy) or come from a sister variant on a failed camera (intake). r4e changed only the gate (`render/photo_match.py`: sphere/Cryptomatte renderer check, marking precision, tolerance rule, fixed lenses for `ara` and `parked`, the mislabelled `parked` starboard main wheel removed) and the sheets.
+
 ## Model changes in r4d
 | Change | Why | Effect on the default model |
 |---|---|---|
@@ -112,7 +118,7 @@ The r4c fin changes (LE 65 deg, tip rise 0.10 m) were measured on cameras that d
 - -1.06 to +0.72 deg on parked / museum34;
 - -2.2 deg on c13.
 
-## r4c and r4 rows now not re-checked
+## r4c and r4 rows still not re-checked
 All rows of the r4c table (from the `landing` crops) and the r4 rows listed in r4c return to **not re-checked**: their photos are not eligible or fail the gate. They remain the best current descriptions and are kept below as open items:
 1. Radome base ring and disk too large / too bright (SEM crop).
 2. Canopy glass dark and speckled at 64 spp, frames thick (material issue, path tracer).
