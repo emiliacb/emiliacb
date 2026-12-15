@@ -23,6 +23,11 @@ pairs (camera error 0.2-0.7 % of the length):
     so the numbers don't show it: only the sheet does); the canopy glass took the frame with it.
 About 9-11 s per photo for all parts together on CPU.
 
+Hollows and openings: give the inside faces of each one their own material in the model, split
+the GLB by material for the comparison render (split_by_material.py: node__material names), and
+pass that name to --parts. The crop then shows the opening's whole outline in photo and render.
+On a dark hollow with a box prompt SAM followed the opening's edge (score 0.86).
+
 Setup: as photo_mask.py (same model, same cache). Self-test: part_masks.py --self-test
 
 Licence: SAM 2.1 code and weights Apache-2.0 (Meta); no non-commercial or military-use clause.
@@ -79,6 +84,38 @@ def segment(photo, parts):
     return [(masks[k][int(np.argmax(sc[k]))], float(sc[k].max())) for k in range(len(boxes))]
 
 
+def edges(m, mk):
+    """How far each side of the photo's mask sits from the render's (photo minus render, px):
+    top and bottom (+ = lower in the image), left and right (+ = further right)."""
+    import numpy as np
+    if not mk.any():
+        return None
+    def bb(a):
+        ys, xs = np.nonzero(a); return ys.min(), ys.max(), xs.min(), xs.max()
+    r, p = bb(m), bb(mk)
+    return dict(top=int(p[0] - r[0]), bottom=int(p[1] - r[1]), left=int(p[2] - r[2]), right=int(p[3] - r[3]))
+
+
+def crops(photo, parts, segs, folder):
+    """One enlarged crop per part: the photo with the render part's outline (cyan) and the photo
+    mask's (red), so the whole shape of the part, or of a hollow, can be compared at once."""
+    import numpy as np
+    from PIL import Image, ImageDraw
+    from scipy import ndimage as ndi
+    a0 = np.asarray(photo.convert("RGB"))
+    for (name, m), (mk, _) in zip(parts.items(), segs):
+        u = m | mk; ys, xs = np.nonzero(u); pad = 12 + int(0.25 * max(np.ptp(xs), np.ptp(ys)))
+        box = (max(0, xs.min() - pad), max(0, ys.min() - pad), min(a0.shape[1], xs.max() + pad + 1), min(a0.shape[0], ys.max() + pad + 1))
+        sc = max(1, 600 // max(box[2] - box[0], box[3] - box[1]))
+        big = lambda arr: np.kron(arr[box[1]:box[3], box[0]:box[2]], np.ones((sc, sc), bool))
+        c = np.asarray(Image.fromarray(a0[box[1]:box[3], box[0]:box[2]]).resize(((box[2] - box[0]) * sc, (box[3] - box[1]) * sc), Image.NEAREST)).copy()
+        for msk, col in ((big(m), (40, 220, 230)), (big(mk), (235, 40, 40))):
+            c[ndi.binary_dilation(msk & ~ndi.binary_erosion(msk), iterations=1)] = col
+        im = Image.fromarray(c); out = Image.new("RGB", (im.width, im.height + 20), "white"); out.paste(im, (0, 20))
+        ImageDraw.Draw(out).text((4, 4), f"{name}: cyan = render part, red = the same part segmented in the photo  (photo px {box[0]},{box[1]} - {box[2]},{box[3]})", fill="black")
+        out.save(os.path.join(folder, f"crop_{name}.png"))
+
+
 def table(parts, segs, extent):
     import numpy as np
     from scipy import ndimage as ndi
@@ -86,7 +123,8 @@ def table(parts, segs, extent):
     for (name, m), (mk, score) in zip(parts.items(), segs):
         cy0, cx0 = ndi.center_of_mass(m)
         off = float(np.hypot(*(np.array(ndi.center_of_mass(mk)) - (cy0, cx0)))) if mk.any() else float("nan")
-        rows.append(dict(part=name, render_px=int(m.sum()), sam_px=int(mk.sum()), area_ratio=round(float(mk.sum() / m.sum()), 2),
+        ed = edges(m, mk)
+        rows.append(dict(part=name, render_px=int(m.sum()), sam_px=int(mk.sum()), area_ratio=round(float(mk.sum() / m.sum()), 2), edges_px=ed,
                          IoU=round(float((m & mk).sum() / max((m | mk).sum(), 1)), 3), offset_px=round(off, 1),
                          offset_pct=round(100 * off / extent, 2), sam_score=round(score, 3)))
     return sorted(rows, key=lambda r: -r["offset_pct"] if r["offset_pct"] == r["offset_pct"] else 0)
@@ -148,6 +186,9 @@ def main():
     photo = Image.open(a.photo).convert("RGB"); ch, hdr = read_exr(a.exr)
     if ch["Z"].shape != (photo.height, photo.width):
         sys.exit(f"photo {photo.size} and EXR {ch['Z'].shape[::-1]} must be the same size and aligned (SKILL.md 4a)")
+    if not np.any(ch["CryptoObject00.R"]):
+        sys.exit("this EXR's Cryptomatte ids are all zero. If you warped the render onto the photo, warp the Cryptomatte "
+                 "channels with nearest-neighbour (never bilinear) and keep the header's manifest")
     parts = part_masks(ch, hdr, [x for x in a.exclude.split(",") if x], a.min_px, a.parts.split(",") if a.parts else None)
     if not parts:
         sys.exit("no part has --min-px pixels in the render")
@@ -161,10 +202,13 @@ def main():
     os.makedirs(a.out, exist_ok=True)
     json.dump(dict(photo=a.photo, exr=a.exr, object_extent_px=extent, parts=rows), open(os.path.join(a.out, "parts.json"), "w"), indent=1)
     sheet(photo, parts, segs).save(os.path.join(a.out, "parts_sheet.png"))
-    print(f"{'part':28s} {'IoU':>5s} {'offset px':>9s} {'% size':>6s} {'area x':>6s} {'score':>5s}")
+    crops(photo, parts, segs, a.out)
+    print(f"{'part':28s} {'IoU':>5s} {'offset px':>9s} {'% size':>6s} {'area x':>6s} {'score':>5s}   edges photo-render px (top bottom left right)")
     for r in rows:
-        print(f"{r['part'][:28]:28s} {r['IoU']:5.2f} {r['offset_px']:9.1f} {r['offset_pct']:6.2f} {r['area_ratio']:6.2f} {r['sam_score']:5.2f}")
-    print(f"wrote {os.path.join(a.out, 'parts.json')} and parts_sheet.png")
+        e = r["edges_px"] or {}
+        print(f"{r['part'][:28]:28s} {r['IoU']:5.2f} {r['offset_px']:9.1f} {r['offset_pct']:6.2f} {r['area_ratio']:6.2f} {r['sam_score']:5.2f}   "
+              + " ".join(f"{e.get(k, 0):+4d}" for k in ("top", "bottom", "left", "right")))
+    print(f"wrote {os.path.join(a.out, 'parts.json')}, parts_sheet.png and one crop_<part>.png per part")
 
 
 if __name__ == "__main__":
