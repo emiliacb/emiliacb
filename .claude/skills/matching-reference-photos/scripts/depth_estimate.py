@@ -11,6 +11,8 @@ Setup, once (CPU is fine; ~1-4 s per image):
     .venv-depth/bin/pip install torch --index-url https://download.pytorch.org/whl/cpu
     .venv-depth/bin/pip install transformers numpy pillow
 On a Mac: plain `pip install torch` (Metal is used automatically).
+The first run downloads the model weights (~1.3 GB) to the Hugging Face cache (~/.cache by
+default). To keep them inside the project, set HF_HOME=<project>/.cache/hf before running.
 
 Usage:
     .venv-depth/bin/python depth_estimate.py IMAGE [IMAGE ...] --out DIR

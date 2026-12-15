@@ -62,9 +62,12 @@ For each key photo (at least the side, the top or a three-view, and two 3/4 view
    - A pure profile or top view has only ~4 extreme points: add inner landmarks (canopy corners, wheel centres, a door corner, a panel corner).
    - Near-orthographic lenses allow a **mirrored or depth-inverted** solution that still matches the outline. Check that the solved camera is on the side the photo shows (which wing is nearer, which side the markings read on) and constrain the depth order of landmarks if needed.
    - **Name sides from the object:** port and starboard (left and right as seen from inside, facing forward), top and bottom. In a 3/4 view, work out from the nose direction which side the camera is on before you label anything, and recheck labels against markings that are only on one side.
+   - Use landmarks off the centreline too (wing tips, tailplane tips, wheels, a port and a starboard point): with points on the centreline only, the yaw is free.
+   - Check every solution for a mirror or depth flip automatically: project a port and a starboard landmark and a near and a far one, and require each to land on its own side and depth order in the photo.
+   - After any change to the geometry, re-extract the landmark positions from the new GLB before you read residuals again.
    - Fit each photo with its own pose of moving parts (gear down or up, flaps, a flight attitude) or exclude those landmarks.
    - Jolteon's camera has no roll: render wider, then rotate and crop in post to match a tilted photo.
-3. Check the camera with an outline overlay. If the landmarks used to place it line up, the camera is right, and **every remaining difference is a model error**. Fix the model, not the camera: don't move the camera per feature to hide a mismatch. An outline match says nothing about what is inside it. A blend of photo and render, on the other hand, shows inner features out of place: use it in the crops below. Tint the two layers so you can tell which is which: photo in red, render in cyan (where they agree the image turns grey).
+3. Check the camera with an outline overlay. If the landmarks used to place it line up, the camera is right, and **every remaining difference is a model error**. Fix the model, not the camera: don't move the camera per feature to hide a mismatch. An outline match says nothing about what is inside it. A blend of photo and render, on the other hand, shows inner features out of place: use it in the crops below. Tint the two layers so you can tell which is which: red where the photo is brighter, cyan where the render is brighter, grey where they agree. A dark object on a light sky therefore shows its photo-only parts cyan and its render-only parts red: check the sign once on a part you know.
    ```bash
    python3 -c "from PIL import Image; a=Image.open('refs/side.jpg').convert('L'); b=Image.open('match/side.png').convert('L').resize(a.size); Image.merge('RGB',(a,b,b)).save('match/side_overlay.png')"
    ```
@@ -163,7 +166,7 @@ A row of `DIFFS.md` closes only when every method that can see that part agrees.
 
 **Rounds.** One round = all methods on all aligned photos → fix every difference larger than the camera error → re-render → all methods again → reviewer. Keep going round after round. Stop only when, two rounds in a row, the reviewer finds no form difference in the critical parts that you haven't fixed or shown to be the camera's. Write each round's changes and the reviewer's top-5 in `DIFFS.md`.
 
-If you can't start a subagent yourself, end each round with the line `REVIEW NEEDED` followed by the image files, and stop: whoever runs you will run `reviewer.md` on them and give you its tables. Then go on with the next round.
+If you can't start a subagent yourself, end each round with the line `REVIEW NEEDED` followed by the image files, and stop there: that is the end of the round, not 4c. Whoever runs you will run `reviewer.md` on them and give you its tables; then answer them and start the next round. Show the user (4c) only after the rounds are over.
 
 ## 4c. Show the user before finals
 When the rounds of 4e are over, send the sweep sheet, the photo matches, the feature crops, the cell notes, the drawings and `DIFFS.md` to the user, with the differences you still see, and **wait for feedback** before final renders. The user sees errors that the numbers hide. If you are a subagent, returning your report with those paths **is** the wait: stop there.

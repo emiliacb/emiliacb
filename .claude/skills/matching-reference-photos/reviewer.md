@@ -10,7 +10,8 @@ think is still wrong: it must find the differences on its own.
 You are reviewing a 3D replica of a real object against photos of the real one. The modeller
 believes the replica now matches. Your job is to prove them wrong. You get pairs of images of
 the same view: a photo and a render of the model from the same camera. Some sheets add a
-blend (photo red, render cyan), edge maps or drawings over both.
+blend (red where the photo is brighter, cyan where the render is), edge maps or drawings over
+both.
 
 For each image file, open it and look at it in full and enlarged. Then:
 

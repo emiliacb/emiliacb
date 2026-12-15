@@ -2,7 +2,8 @@
 """Cut an aligned photo and render into a grid and write one comparison sheet per cell.
 
 Each cell sheet has four panels, all enlarged the same:
-    photo | render | blend (photo red, render cyan; grey where they agree) | edges (photo red, render cyan)
+    photo | render | blend (red where the photo is brighter, cyan where the render is; grey where
+    they agree) | edges (photo edges red, render edges cyan, both white)
 plus `grid.png` (the photo with the grid and cell ids) and `index.json`.
 
 Go through the cells one by one, in order, and write for each what differs (SKILL.md 4b).
@@ -73,7 +74,7 @@ def sheet(P, R, cid, box, scale):
     e = np.full((size[1], size[0], 3), 20, np.uint8)
     e[ep] = [235, 50, 50]; e[er] = [40, 220, 230]; e[ep & er] = [240, 240, 240]
     panels = [Pu, Ru, blend, Image.fromarray(e)]
-    names = ["photo", "render", "blend: photo red / render cyan", "edges: photo red / render cyan / both white"]
+    names = ["photo", "render", "blend: red = photo brighter, cyan = render brighter", "edges: photo red / render cyan / both white"]
     out = Image.new("RGB", (4 * size[0] + 30, size[1] + 26), "white")
     dr = ImageDraw.Draw(out)
     for i, (pn, nm) in enumerate(zip(panels, names)):
@@ -90,7 +91,7 @@ def main():
     ap.add_argument("--grid", default="3x3", help="ROWSxCOLS (default 3x3)")
     ap.add_argument("--cell", help="split this cell of the previous run (index.json in --out) into 2x2, e.g. r1c2")
     ap.add_argument("--exr", help="render EXR: skip cells where the object covers < --min-cover")
-    ap.add_argument("--min-cover", type=float, default=0.05)
+    ap.add_argument("--min-cover", type=float, default=0.01)
     ap.add_argument("--min-width", type=int, default=700, help="each panel is enlarged to at least this width")
     a = ap.parse_args()
     try:
@@ -127,7 +128,7 @@ def main():
             cover = float(mask[box[1]:box[3], box[0]:box[2]].mean()) if mask is not None else 1.0
             dr.rectangle(box, outline=(255, 230, 0), width=2); dr.text((box[0] + 4, box[1] + 4), cid, fill=(255, 230, 0))
             if cover < a.min_cover:
-                index["cells"][cid] = {"box": list(box), "cover": cover, "sheet": None}
+                index["cells"][cid] = {"box": list(box), "cover": cover, "sheet": None, "notes": "skipped: no object"}
                 continue
             scale = max(1.0, a.min_width / (box[2] - box[0]))
             fn = f"cell_{cid}.png"
