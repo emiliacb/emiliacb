@@ -5,9 +5,11 @@ example the inside faces of an opening, given their own material in the model).
 
     python3 split_by_material.py in.glb out.glb
 
-Geometry, transforms and materials are unchanged: a render of out.glb looks the same as one of
-in.glb; only the Cryptomatte names differ. Use out.glb for the comparison renders whose EXR goes
-to part_masks.py. Needs only the Python standard library. Self-test: --self-test
+Geometry, transforms and materials are unchanged: checked with Jolteon, a render of out.glb is
+byte-identical to one of in.glb, also with a translated parent node; only the Cryptomatte names
+differ. The split node keeps no mesh: a .jolt that names it (body | mat(...)) must name its
+children instead. Use out.glb for the comparison renders whose EXR goes to part_masks.py.
+Needs only the Python standard library. Self-test: --self-test
 """
 import argparse, json, os, struct, sys, tempfile
 

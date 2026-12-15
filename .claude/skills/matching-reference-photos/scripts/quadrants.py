@@ -30,7 +30,7 @@ Usage:
 --exr (Jolteon --exr of the render): skips cells with almost none of the object in them.
 --photo-mask (photo_mask.py): the object as the photo shows it. Lines are then kept on or next
 to the photo's object as well as the render's, so a part that sticks out of the render's outline
-(a tank hanging lower, a longer probe) keeps its unmatched lines instead of being cut off.
+(a part hanging lower, a longer protrusion) keeps its unmatched lines instead of being cut off.
 Needs numpy and pillow only.
 """
 import argparse

@@ -8,17 +8,17 @@ The box around the render's object pixels (from its EXR, grown 2 %) is the promp
 brightness threshold follows the paint and the sky. Writes:
   p_mask.png        white = object in the photo, same size as the photo;
   p_mask_check.png  the photo with the mask's edge in red and the render's in cyan. Open it and
-                    look before you use the mask: gaps, sky or ground taken in, a pylon missed.
+                    look before you use the mask: gaps, sky or ground taken in, a thin part missed.
 Prints the IoU with the render's silhouette (small camera error: most of 1 - IoU is the outline
 difference you are looking for, not SAM's error).
 quadrants.py and depth_compare.py take the mask with --photo-mask.
 
-Measured on the 4 aligned Super Etendard pairs (IoU with the render silhouette):
-                         ara     parked  underside  landing
+Measured on 4 aligned photo-render pairs of an aircraft (IoU with the render silhouette):
+                         view 1  view 2  view 3     view 4
     threshold (Otsu)     0.544   0.403   0.763      0.224
     SAM 2.1-tiny         0.602   0.826   0.816      0.745     8-11 s per photo on CPU
-Checked over the photos: wings, tail, tanks, gear and hook followed; small gaps next to the fin
-and the canopy; on the parked photo the dark area of the gear is taken in.
+Checked over the photos: thin and protruding parts were followed; small gaps next to thin
+parts and glass; on one photo a dark area under the object was taken in.
 
 Without the model (no torch/transformers, or --method threshold) it falls back to that Otsu
 threshold inside the same box, with the polarity that best matches the render, and says so.

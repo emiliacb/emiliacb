@@ -12,21 +12,32 @@ SAM mask's area over the render's, and SAM's own score. Writes parts/parts.json,
 sorted by offset (largest first) and parts/parts_sheet.png: the photo with each render part's
 edge in cyan and SAM's in red. Open the sheet and zoom on each part near the top of the table.
 
-The table is a list of places to look, not a verdict. Measured on 3 aligned Super Etendard
-pairs (camera error 0.2-0.7 % of the length):
-  - Works on parts with an edge of their own: tanks, wheels, radome. A tank matched on one photo
-    (IoU 0.94, offset 0.18 %) and stood out on another (IoU 0.22, offset 2.7 %, camera error
-    0.53 %): there the render's tank and pylon really sit lower than the photo's.
-  - Fails on continuous surfaces: SAM doesn't stop at the wing root, so a wing's mask is 3-6x
-    the render's and its IoU 0.12-0.29.
-  - Fails where paint splits a part: a fin's mask stopped at its painted rudder (area ratio 1.03,
-    so the numbers don't show it: only the sheet does); the canopy glass took the frame with it.
+The table is a list of places to look, not a verdict. Measured on 3 aligned photo-render pairs
+of an aircraft (camera error 0.2-0.7 % of the length):
+  - Works on parts with an edge of their own (a store, a wheel, a cap): one such part matched on
+    one photo (IoU 0.94, offset 0.18 %) and stood out on another (IoU 0.22, offset 2.7 %, camera
+    error 0.53 %), where the part really sat elsewhere in the model.
+  - Fails on surfaces that run on into the body: SAM doesn't stop at the root, so such a part's
+    mask was 3-6x the render's and its IoU 0.12-0.29.
+  - Fails where paint splits a part: a mask stopped at a paint line (area ratio 1.03, so the
+    numbers don't show it: only the sheet does); a glass part took its frame with it.
 About 9-11 s per photo for all parts together on CPU.
 
-Hollows and openings: give the inside faces of each one their own material in the model, split
-the GLB by material for the comparison render (split_by_material.py: node__material names), and
-pass that name to --parts. The crop then shows the opening's whole outline in photo and render.
-On a dark hollow with a box prompt SAM followed the opening's edge (score 0.86).
+Openings and hollows (SKILL.md 4f): pass the void solid's name to --parts, with the EXR of a
+render of the model that has the void solids in place (they fill their holes, so each one's
+mask is the whole opening as that camera sees it), or the node__material name of the inside
+faces from split_by_material.py (the same outline when nothing sits inside the opening). Run it on
+every aligned photo with the same void: a 3D shape that is right gives the right opening in all.
+Measured on rendered test "photos" of a duct mouth whose true outline is known:
+  - SAM on a hollow segments the dark patch, not the opening: where lit inner walls or a shadowed
+    body next to the mouth meet the dark inside, it follows the light, not the rim. With the
+    model equal to the truth, IoU 0.61-0.88 and area ratio 0.92-0.98 over 3 views (the edges
+    off by up to 7 px): that is the method's own error on an opening, not a shape error.
+  - A mouth 12 % narrower and 15 deg less raked gave area ratios 1.19, 1.03 and 1.74 in the
+    same 3 views (true 1.26, 1.16, 1.75); IoU barely moved in one view (0.88 -> 0.86). Read the
+    area ratio and the edges from every view, and the crop, not one view's IoU.
+  - SAM on the model's own render did not predict its error on the photo (area 1.38 on the
+    render, 0.01 off on the photo, same view): don't use it as a correction.
 
 Setup: as photo_mask.py (same model, same cache). Self-test: part_masks.py --self-test
 
@@ -187,8 +198,16 @@ def main():
     if ch["Z"].shape != (photo.height, photo.width):
         sys.exit(f"photo {photo.size} and EXR {ch['Z'].shape[::-1]} must be the same size and aligned (SKILL.md 4a)")
     if not np.any(ch["CryptoObject00.R"]):
-        sys.exit("this EXR's Cryptomatte ids are all zero. If you warped the render onto the photo, warp the Cryptomatte "
-                 "channels with nearest-neighbour (never bilinear) and keep the header's manifest")
+        sys.exit("this EXR's Cryptomatte ids are all zero. If you warped the render onto the photo, warp the EXR with "
+                 "warp_exr.py (nearest neighbour, header and manifest kept)")
+    keys = [k for k in hdr if k.endswith("/manifest")]
+    if keys:
+        known = [np.uint32(int(h, 16)).view(np.float32) for h in json.loads(hdr[keys[0]][1].decode()).values()]
+        nz = ch["CryptoObject00.R"][ch["CryptoObject00.R"] != 0]
+        bad = 1 - float(np.isin(nz, known).mean()) if nz.size else 0.0
+        if bad > 0.001:
+            print(f"warning: {100 * bad:.1f} % of the Cryptomatte ids are not in the manifest: the EXR was resampled "
+                  "(bilinear blends ids at part edges, which shrinks every mask). Warp it with warp_exr.py", file=sys.stderr)
     parts = part_masks(ch, hdr, [x for x in a.exclude.split(",") if x], a.min_px, a.parts.split(",") if a.parts else None)
     if not parts:
         sys.exit("no part has --min-px pixels in the render")

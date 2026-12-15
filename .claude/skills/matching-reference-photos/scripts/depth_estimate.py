@@ -31,10 +31,10 @@ Usage:
     .venv-depth/bin/python depth_estimate.py IMAGE [IMAGE ...] --out DIR
     -> DIR/<name>.invdepth.npy for each image
 
-Measured against true Z on the 4 aligned Super Etendard renders (ara, parked, underside,
-landing; 800-1600 px wide), median depth error as % of the object's depth range / median
+Measured against true Z on 4 aligned renders of an aircraft (views 1-4: two 3/4, one from
+below, one low side; 800-1600 px wide), median depth error as % of the object's depth range / median
 normal error (4 px blur, mask eroded 6 px), CPU seconds per image on a loaded 4-core machine:
-                             licence        ara          parked       underside    landing      mean           s/image
+                             licence        view 1       view 2       view 3       view 4       mean           s/image
     DA3MONO-LARGE            Apache-2.0     2.84 / 12.1  4.75 / 12.4  3.82 / 15.5  5.08 / 13.2  4.12 % / 13.3   60-140  <- default
     Depth-Anything-V2-Small  Apache-2.0     3.57 / 20.6  3.20 / 18.8  6.49 / 39.2  5.21 / 21.7  4.62 % / 25.1   ~12
     Depth-Anything-V2-Base   CC-BY-NC-4.0   2.73 / 16.0  3.72 / 16.3  4.91 / 19.0  5.16 / 16.0  4.13 % / 16.8   ~128

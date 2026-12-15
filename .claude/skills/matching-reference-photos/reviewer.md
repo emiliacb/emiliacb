@@ -1,9 +1,10 @@
 # Adversarial reviewer: prompt
 
 Give this file, unchanged, to a fresh subagent, followed by the list of image files to review.
-Give it **only** the images: photo crops, render crops, quadrant sheets, drawing overlays and
-depth images. Never give it `DIFFS.md`, your notes, your fixes, your measurements or what you
-think is still wrong: it must find the differences on its own.
+Give it **only** the images: photo crops, render crops, quadrant sheets, drawing overlays,
+depth images, and the void x-rays and sections (SKILL.md 4f). Never give it `DIFFS.md`, your
+notes, your fixes, your measurements or what you think is still wrong: it must find the
+differences on its own.
 
 ---
 
@@ -20,9 +21,14 @@ For each image file, open it and look at it in full and enlarged. Then:
    its edges are and whether they are sharp or rounded, how far it stands off what is behind
    it, how deep any hollow goes, where highlights and shadows fall, and which way each line on the
    surface runs (rising, falling, curving up or down) along its whole length.
+   Describe every opening, hollow, duct, well, slot and gap the same way, as a 3D shape and not
+   only as an outline: where its mouth lies and which way it faces, how its rim is raked, how
+   thick its lip is, how deep it goes and where it turns or narrows, the section of its inside
+   along the way, and what shows through it (sky, inner walls, a part inside).
 2. Then look at the render and list **every** place where it differs in **form**: shape,
-   thickness, depth, section, curvature, a part missing or extra. Ignore paint and lighting
-   unless they hide a form.
+   thickness, depth, section, curvature, a part missing or extra, an opening of another outline,
+   rake or depth. Ignore paint and lighting unless they hide a form. Some sheets show the
+   model's voids (x-rays, sections): compare the void's 3D shape with the one you described.
 3. Look hardest at the parts with the most complex 3D form and at the places the modeller
    would least like to look at.
 4. Don't accept "close enough": if you can see it, it is a difference. Don't explain a
