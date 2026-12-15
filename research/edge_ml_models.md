@@ -44,6 +44,8 @@ Lo que **no** entra en la lista, y por qué:
    - la [VGGT License](https://github.com/facebookresearch/vggt/blob/main/LICENSE.txt), con su política de uso aceptable.
 
    **No usarlas en esos proyectos**, aunque permitan otros usos comerciales. SAM 2 y SAM 2.1 son Apache-2.0 y no tienen esa cláusula ([LICENSE](https://github.com/facebookresearch/sam2/blob/main/LICENSE)). DINOv2 también es Apache-2.0 ([LICENSE](https://github.com/facebookresearch/dinov2/blob/main/LICENSE)).
+
+   **Corrección (15/12/2026):** estos proyectos son para un videojuego, y modelar un avión militar para un juego no es un uso militar; estas licencias no quedan excluidas por esa cláusula. La regla es solo que el valor por defecto permita el uso comercial; la cláusula se sigue anotando en el docstring de cada script para proyectos que no sean juegos.
 3. **ZJU3DV "Project Registration License" (PRL v1.0).** Cubre [MatchAnything](https://github.com/zju3dv/MatchAnything/blob/main/LICENSE), [EfficientLoFTR](https://github.com/zju3dv/EfficientLoFTR/blob/main/LICENSE) e InfiniDepth. Es gratis incluso para uso comercial, pero un proyecto de empresa debe registrarse *antes* de usarlo. Las copias en HF ([zju-community/matchanything_eloftr](https://huggingface.co/zju-community/matchanything_eloftr)) están etiquetadas como Apache-2.0. Ante la duda, se registra.
 4. **Etiquetas de HF que no cuadran con su origen.**
    - [Distill-Any-Depth-Large-hf](https://huggingface.co/xingyang1/Distill-Any-Depth-Large-hf) lleva la etiqueta MIT, pero el artículo dice que el alumno se inicializa con los pesos de DA-V2-Large, que son NC ([arXiv 2502.19204](https://arxiv.org/abs/2502.19204)). Tratarlo como NC. La versión Small parte de DA-V2-Small (Apache), pero se entrena con etiquetas de un profesor NC: el riesgo es bajo o moderado.
@@ -866,3 +868,15 @@ Cada afirmación lleva su enlace en el texto. Esta lista reúne las fuentes de l
   - README de Jolteon, sección MetalRR ([wrong-nebula/jolteon](https://github.com/wrong-nebula/jolteon))
 - **Licencias**
   - Los archivos `LICENSE` enlazados en la §1, y las fichas de Hugging Face de cada modelo, para la licencia de los pesos.
+
+---
+
+## Aplicado (15 de diciembre de 2026)
+
+Los 5 cambios del resumen están en los skills, un commit por cambio:
+
+1. **OIDN**: [`rendering-with-jolteon/scripts/oidn_denoise.py`](../.claude/skills/rendering-with-jolteon/scripts/oidn_denoise.py) denoisa el EXR de un render con `denoise="off"` y reproduce la exposición, el AgX y el dither de Jolteon (diferencia media con su PNG: 0,01 niveles de 255). Medido de nuevo en *parked* sobre los PNG finales, FLIP del objeto frente a 2048 spp: 16 spp 0,044 sin filtrar / 0,051 À-Trous / 0,035 OIDN; 64 spp 0,027 / 0,046 / 0,024; 256 spp 0,018 / 0,044 / 0,017. El albedo de Jolteon empeora en todas; el EXR solo trae `normal.Z`. El fondo sin objeto se deja sin filtrar (OIDN multiplicaba su FLIP por 4–5). Subfotogramas 4 × 4 spp: promediar y denoisar una vez 0,039, OIDN en cada uno 0,045, À-Trous en cada uno 0,055.
+2. **Profundidad**: el valor por defecto de `depth_estimate.py` es ahora DA3MONO-LARGE (Apache-2.0): 4,12 % / 13,3° en las 4 vistas, frente a 4,62 % / 25,1° de DA-V2-Small y 4,13 % / 16,8° de DA-V2-Base (NC). DA-V2-Large queda tras `--non-commercial`.
+3. **Máscara de la foto**: `matching-reference-photos/scripts/photo_mask.py` (SAM 2.1-tiny, umbral como respaldo); `quadrants.py` y `depth_compare.py` la leen con `--photo-mask`.
+4. **Máscaras por pieza**: `matching-reference-photos/scripts/part_masks.py`, paso nuevo en el método 2 de §4e.
+5. **FLIP**: `verifying-renders-before-delivery/scripts/flip_diff.py`, usado en la validación del denoiser, en la comparación con la versión anterior y en la prueba de grano (16 spp, dos semillas: 8,1 niveles sin filtrar, 3,3 À-Trous, 2,1 OIDN).
