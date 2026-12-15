@@ -120,6 +120,7 @@ Above it, a table of the solved cameras: photo, variant, landmarks used, fit and
   - a panel line shows an edge.
 - **3D cause:** the geometry that would produce what the photo shows. For example, for a kettle: "the spout is a separate tapered tube joined to the body by a fillet, its tip is cut at 30° and flared, the inside goes dark within 2 cm". A cause is never "the outline is off".
 - **Fix** the generator, re-render the **same** crops, and look again. A row is closed only when the crops look alike, and you say so in the "Re-checked" column.
+- **Fix in the same round what you can see.** Every difference clearly larger than the camera error is yours to fix now, starting with the critical parts: don't stop at listing it, and don't wait for a perfect photo or for the user. Work through the rows until the crops look alike or you can't tell what the 3D shape is; only then leave a row open, and say why. Report what you changed, with before and after crops, not only what you saw.
 - Render the crops with the **path tracer** at enough samples to read glass and dark cavities. A fast or raster engine lights cavities and darkens glass, and the comparison lies.
 - Project each crop box through the solved camera **with occlusion** (depth test against the model): don't crop a feature that is hidden behind another in that photo.
 - Above 4096 px Jolteon clamps the resolution silently: for a 2× telephoto crop, render the window with `shift=` and a narrower lens instead of a bigger frame.
