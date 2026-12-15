@@ -18,8 +18,11 @@ gets no normals. --albedo passes the albedo AOV: measured worse than colour alon
 
 Check the tone map first on any render: --no-denoise --check shot_raw.png tone-maps the EXR as
 it is and prints the difference to Jolteon's own PNG of that render. Measured: mean 0.01 level of
-255, p99 0; ~0.02 % of pixels differ more (up to ~40 levels) because Jolteon's half-float encoder
-(f32_to_f16) loses the rounding carry and writes a few values at half their size.
+255, p99 0. Jolteon's half-float encoder (f32_to_f16) loses the rounding carry and writes a few
+values at half their size; in a smooth sky they lie on iso-lines of the gradient and show as dotted
+1-px dark lines. read_exr repairs them (repair_half): on a 480x360 render over a sky gradient, the
+background pixels more than 3 levels off Jolteon's PNG went from 28 (on two dotted arcs) to 0, the
+object's from 67 to 10 (noise hides some there; OIDN smooths those).
 
 Self-test (no files needed): python3 oidn_denoise.py --self-test
 
@@ -39,8 +42,10 @@ import struct
 import sys
 
 
-def read_exr(path):
-    """Uncompressed scanline OpenEXR (Jolteon --exr) -> dict of float32 channels."""
+def read_exr(path, repair=True, fixed=None):
+    """Uncompressed scanline OpenEXR (Jolteon --exr) -> dict of float32 channels.
+    repair: undo the half-float carry bug in R, G, B (repair_half); counts go into `fixed`."""
+    fixed = {} if fixed is None else fixed
     import numpy as np
     d = open(path, "rb").read()
     if d[:4] != b"v/1\x01":
@@ -65,7 +70,31 @@ def read_exr(path):
         for n, pt in chans:
             dt, sz = {0: (np.uint32, 4), 1: (np.float16, 2), 2: (np.float32, 4)}[pt]
             out[n][y - y0] = np.frombuffer(d, dt, W, q); q += sz * W
+    if repair:
+        for n, pt in chans:
+            if pt == 1 and n in ("R", "G", "B"):
+                out[n], k = repair_half(out[n])
+                fixed[n] = fixed.get(n, 0) + k
     return out
+
+
+def repair_half(v):
+    """Undo Jolteon's half-float rounding bug (f32_to_f16 ORs the mantissa carry into the exponent):
+    a value that rounds up to 2^(e+1) is written as 2^e when e's field is odd. In a smooth sky those
+    pixels lie on iso-lines of the gradient and show as dotted 1-px lines at half brightness.
+    Doubles every half value with a zero mantissa and an odd exponent field whose 3x3 neighbours'
+    median is 1.8-2.2 times it. Returns (repaired array, pixels changed)."""
+    import numpy as np
+    h = v.astype(np.float16).view(np.uint16)
+    cand = ((h & 0x3FF) == 0) & (((h >> 10) & 0x1F) % 2 == 1) & (v > 0)
+    if not cand.any():
+        return v, 0
+    p = np.pad(v, 1, mode="edge"); H, W = v.shape
+    nb = np.stack([p[1 + dy:1 + dy + H, 1 + dx:1 + dx + W] for dy in (-1, 0, 1) for dx in (-1, 0, 1) if dy or dx], 0)
+    med = np.median(nb, 0)
+    bad = cand & (med >= 1.8 * v) & (med <= 2.2 * v)
+    out = v.copy(); out[bad] *= 2.0
+    return out, int(bad.sum())
 
 
 # ---- Jolteon's display transform (crates/jolteon-cpu/src/postfx.rs), reproduced -------------
@@ -183,6 +212,16 @@ def self_test():
     lv = to_rgba8(np.full((H, W, 3), 0.18, np.float32), a)[0, 0, :3]
     print(f"denoise: MSE {e0:.5f} -> {e1:.5f}; AgX of linear 0.18 at ev=0 -> sRGB {lv.tolist()}")
     assert e1 < 0.25 * e0, "OIDN did not reduce the noise"
+    # Jolteon's f32_to_f16 carry bug on a smooth sky gradient, and its repair
+    sky = np.linspace(0.02, 0.9, W, dtype=np.float32)[None].repeat(H, 0) * np.linspace(0.8, 1.0, H, dtype=np.float32)[:, None]
+    b = sky.view(np.uint32); ex = ((b >> 23) & 0xFF).astype(np.int64) - 112; mant = (b & 0x7FFFFF).astype(np.int64)
+    hb = (ex << 10) | ((mant + 0x1000) >> 13)                     # OR, as Jolteon does, instead of +
+    bug = hb.astype(np.uint16).view(np.float16).astype(np.float32)
+    rep, k = repair_half(bug)
+    ref = sky.astype(np.float16).astype(np.float32)
+    nb, nr = int((np.abs(bug - ref) > 0.25 * ref).sum()), int((np.abs(rep - ref) > 0.25 * ref).sum())
+    print(f"half-float carry bug: {nb} pixels at half value on a sky gradient, {nr} after repair ({k} changed)")
+    assert nb > 0 and nr == 0 and k == nb, "repair_half did not undo the carry bug exactly"
     assert out.shape == noisy.shape and np.isfinite(out).all()
     print("self-test OK")
 
@@ -218,7 +257,10 @@ def main():
     for k in ("ev", "tone", "auto_ev", "transparent"):
         if getattr(a, k) is not None:
             st[k] = getattr(a, k)
-    chs = [read_exr(p) for p in a.exr]       # several EXRs (motion-blur sub-frames): averaged in linear light
+    fixed = {}
+    chs = [read_exr(p, fixed=fixed) for p in a.exr]       # several EXRs (motion-blur sub-frames): averaged in linear light
+    if any(fixed.values()):
+        print(f"repaired {sum(fixed.values())} half-float values written at half size by Jolteon's EXR encoder ({fixed})")
     if len({c["R"].shape for c in chs}) > 1:
         sys.exit("the EXRs are not all the same size")
     mean = lambda k: np.mean([c[k] for c in chs], 0)
