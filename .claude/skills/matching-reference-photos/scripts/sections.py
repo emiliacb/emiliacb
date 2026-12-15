@@ -539,7 +539,7 @@ def main():
     ap.add_argument("--n-show", type=int, default=8, help="cross-sections drawn per void")
     ap.add_argument("--void-prefix", default="void_"); ap.add_argument("--exclude", default="", help="part-name prefixes to leave out")
     ap.add_argument("--flow", action="store_true", help="area distribution check (jump, pinch, gap)")
-    ap.add_argument("--jump-min", type=float, default=1.0, help="smallest jump to report, % of the largest area")
+    ap.add_argument("--jump-min", type=float, default=1.0, help="smallest jump to report, %% of the largest area")
     ap.add_argument("--self-test", action="store_true")
     a = ap.parse_args()
     try:
