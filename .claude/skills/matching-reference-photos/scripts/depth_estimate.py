@@ -213,6 +213,13 @@ class _NanoBanana3:
         return json.loads(self._post("/upload/image", body, f"multipart/form-data; boundary={b}"))["name"]
 
     def __call__(self, im):
+        import numpy as np
+        rgb = self.edit(im, self.PROMPT)
+        return rgb @ np.array([0.299, 0.587, 0.114], np.float32)  # bright = near: already inverse-depth-like
+
+    def edit(self, im, prompt, label="depth"):
+        """One paid image edit: `im` redrawn by the model as `prompt` asks, float32 RGB in [0, 1], same size as `im`.
+        photo_clay.py uses it for its clay edit."""
         import hashlib
         import io
         import time
@@ -232,13 +239,13 @@ class _NanoBanana3:
         py, px = (H - sh) // 2, (W - sw) // 2                        # pad by edge copies: the content is not resampled
         a = np.pad(a, ((py, H - sh - py), (px, W - sw - px), (0, 0)), mode="edge")
         buf = io.BytesIO(); Image.fromarray(a).save(buf, "PNG"); png = buf.getvalue()
-        name = self._upload(png, f"depth_in_{hashlib.sha1(png).hexdigest()[:16]}.png")
+        name = self._upload(png, f"{label}_in_{hashlib.sha1(png).hexdigest()[:16]}.png")
         wf = {"1": {"class_type": "LoadImage", "inputs": {"image": name}},
               "2": {"class_type": "GeminiNanoBanana3", "inputs": {
-                  "images.image_1": ["1", 0], "prompt": self.PROMPT, "resolution": "custom",
+                  "images.image_1": ["1", 0], "prompt": prompt, "resolution": "custom",
                   "resolution.width": W, "resolution.height": H, "background": "opaque",
                   "thinking_level": "MEDIUM", "seed": int(time.time() * 1000) % 2 ** 31, "response_modalities": "IMAGE"}},
-              "3": {"class_type": "SaveImage", "inputs": {"images": ["2", 0], "filename_prefix": "depth_estimate/nb3"}}}
+              "3": {"class_type": "SaveImage", "inputs": {"images": ["2", 0], "filename_prefix": "depth_estimate/nb3" if label == "depth" else f"{label}/nb3"}}}
         body = json.dumps({"prompt": wf, "client_id": uuid_hex(), "extra_data": {"api_key_comfy_org": self.key}})
         try:
             pid = json.loads(self._post("/prompt", body.encode(), "application/json"))["prompt_id"]
@@ -265,11 +272,11 @@ class _NanoBanana3:
         if res.size != (W, H):                                        # never seen; a resize can move edges
             print(f"nano-banana-3: asked {W}x{H}, got {res.size[0]}x{res.size[1]}; resized, check alignment", file=sys.stderr)
             res = res.resize((W, H), Image.BICUBIC)
-        g = np.asarray(res, np.float32) @ np.array([0.299, 0.587, 0.114], np.float32) / 255.0
-        g = g[py:py + sh, px:px + sw]
+        g = np.asarray(res, np.float32)[py:py + sh, px:px + sw] / 255.0
         if s < 1:
-            g = np.asarray(Image.fromarray(g).resize((w, h), Image.BICUBIC), np.float32)
-        return g                                                     # bright = near: already inverse-depth-like
+            g = np.stack([np.asarray(Image.fromarray(g[..., c]).resize((w, h), Image.BICUBIC), np.float32)
+                          for c in range(3)], -1)
+        return g
 
 
 def uuid_hex():
