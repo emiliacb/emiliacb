@@ -212,6 +212,11 @@ def fuselage():
     y_lip = float(FW(P.INT_X0)) + P.INT_OUT
 
     def intake_sec(x, side, inner_gap, shrink, closed_inner=True):
+        # r5: a TRUE D. The flat inboard side is the splitter plane (fuselage side + bleed
+        # gap) and the outer lip is a half-superellipse bulging out FROM that plane, so the
+        # lip curves back to the splitter at its top and bottom (parked, landing, ara crops).
+        # r4f built the half-ellipse from a centre deep inside the fuselage: only its flat
+        # apex stood outside the skin and the mouth read as a flat-sided slot.
         t = (x - P.INT_X0) / (P.INT_X1 - P.INT_X0)
         t = min(max(t, 0.0), 1.0)
         z0 = P.INT_Z0 + (0.10 * t ** 1.3)
@@ -219,19 +224,28 @@ def fuselage():
         zc = (z0 + z1) / 2 + Z0
         B = (z1 - z0) / 2 - shrink
         ymid = fus_halfwidth(x, zc)
-        off0 = y_lip - fus_halfwidth(P.INT_X0, (P.INT_Z0 + P.INT_Z1) / 2 + Z0)
-        y_out = min(ymid + off0 * intake_fade(t), y_lip) - shrink
+        y_s = ymid + P.SPLITTER_GAP                       # splitter plane
+        off0 = y_lip - (fus_halfwidth(P.INT_X0, (P.INT_Z0 + P.INT_Z1) / 2 + Z0) + P.SPLITTER_GAP)
+        y_out = y_s + off0 * intake_fade(t) - shrink
         if inner_gap is None:
-            y_in = min(fus_halfwidth(x, z0 + Z0), fus_halfwidth(x, z1 + Z0)) - 0.05
+            # cowl solid: from the splitter plane at the lip, widening inboard into the
+            # fuselage behind it (the bleed-gap diverter wedge)
+            deep = min(fus_halfwidth(x, z0 + Z0), fus_halfwidth(x, z1 + Z0)) - 0.05
+            # r5b: the bleed slot behind the splitter stays open (dark) for 0.25 m, then the
+            # wedge closes it by 0.70 m (landing photo: a dark slot the full height of the lip)
+            k = min(max((x - P.INT_X0 - 0.25) / 0.45, 0.0), 1.0)
+            y_in = (y_s - 0.010) + (deep - (y_s - 0.010)) * (k * k * (3 - 2 * k))
+            y_d = y_s - 0.010
         else:
-            y_in = ymid + inner_gap
-        A = max(y_out - y_in, 0.01)
-        n = 2.0   # D section: flat inboard (splitter), half-ellipse outer lip (photos) r4
+            y_in = y_s + inner_gap - P.SPLITTER_GAP
+            y_d = y_in
+        A = max(y_out - y_d, 0.01)
+        n = 2.6   # r5c: fuller D (top corner at the splitter nearly square, landing drawing); D section: flat inboard (splitter), near-semicircular outer lip (photos)
         pts = []
         for i in range(25):
             th = -math.pi / 2 + math.pi * i / 24
             c, s = math.cos(th), math.sin(th)
-            pts.append((y_in + A * c ** (2 / n), zc + B * math.copysign(abs(s) ** (2 / n), s)))
+            pts.append((y_d + A * c ** (2 / n), zc + B * math.copysign(abs(s) ** (2 / n), s)))
         pts = [(y_in, zc + B)] + pts[::-1] + [(y_in, zc - B)]
         pts = pts[1:-1] if not closed_inner else pts
         return [(-z, side * y) for y, z in pts]
@@ -246,7 +260,9 @@ def fuselage():
         for x in stations(P.INT_X0 - 0.10, xd1, 0.10):
             xe = max(x, P.INT_X0)
             s = intake_sec(xe, side, P.SPLITTER_GAP + 0.003, P.INT_LIP_T)
-            k = max(0.0, (x - P.INT_X0) / (xd1 - P.INT_X0))
+            # r5c: the mouth keeps its full D for 0.35 m behind the lip before the duct
+            # shrinks and turns inboard (landing drawing: the mouth is open to its top corner)
+            k = max(0.0, (x - P.INT_X0 - 0.35) / (xd1 - P.INT_X0 - 0.35))
             yz = [(side * sy, -sx) for sx, sy in s]           # back to (|y|, z)
             yc = sum(p[0] for p in yz) / len(yz)
             zc = sum(p[1] for p in yz) / len(yz)
@@ -809,7 +825,7 @@ def undercarriage():
 # ------------------------------------------------------------------ details
 def details(fin_le, fin_te):
     # radome tip: lightning-protection cap (the Super Etendard has no nose boom) [P]
-    part("radome_tip", f"sphere(0.016, segs=24) | move(0.008, 0, {f(Z0 - 0.22)}) | {M('se_steel')}", ["se_steel"])
+    part("radome_tip", f"sphere(0.016, segs=24) | move(0.008, 0, {f(Z0 + P.FUS[0][4])}) | {M('se_steel')}", ["se_steel"])
     # chin pitot, ahead of the nose-gear bay [P: refs/da_DA00019997_Si.jpg]
     zc_ = Z0 + FZB(1.15) + 0.01
     part("pitot", f"union([tube({pts3([(1.20, 0.10, zc_ + 0.02), (1.17, 0.10, zc_ - 0.10), (1.02, 0.10, zc_ - 0.12)])}, r=0.009),"
@@ -843,7 +859,7 @@ def details(fin_le, fin_te):
         zlo, zhi = zt - 0.06, za(u)
         if zhi < zlo + 0.02:
             zhi = zlo + 0.02
-        web.append((u, ccw([(-zlo, -r * 1.55), (-zlo, r * 1.55), (-zhi, r * 0.97), (-zhi, -r * 0.97)])))
+        web.append((u, ccw([(-zlo, -r * 0.75), (-zlo, r * 0.75), (-zhi, r * 0.45), (-zhi, -r * 0.45)])))   # r5: slim web, the tube stands clear (parked crop)
     tube = (f"revolve({pts2([(0, 0)] + prof + [(0, L_)])}, segs=48) | rot(0, 90, 0) | rot(0, {f(-tilt)}, 0)"
             f" | move({f(x0)}, 0, {f(zf)})")
     part("probe_fairing", f"union([{tube}, {xloft(web)}]) | {M('se_paint_grey')}", ["se_paint_grey"])
@@ -852,10 +868,10 @@ def details(fin_le, fin_te):
          f" | {M('se_paint_black')}", ["se_paint_black"])
     # radome base ring (bare metal band, visible in every close photo) r4
     ring = []
-    for u in (P.RADOME_END - 0.004, P.RADOME_END + 0.012, P.RADOME_END + 0.028, P.RADOME_END + 0.040):
+    for u in (P.RADOME_END - 0.004, P.RADOME_END + 0.004, P.RADOME_END + 0.014, P.RADOME_END + 0.022):
         pts = [fus_point(u, 2 * math.pi * i / NF) for i in range(NF)]
         zw = FZW(u) + Z0
-        g = 0.006 if 0.0 < u - P.RADOME_END < 0.035 else -0.002
+        g = 0.0015 if 0.0 < u - P.RADOME_END < 0.018 else -0.002   # r5: flush seam band (no bright raised ring in parked, landing, ara)
         sec = []
         for y, z in pts:
             d = math.hypot(y, z - zw)

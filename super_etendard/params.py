@@ -32,17 +32,18 @@ PITCH = 4.0           # [3V,P] deg nose-up, rotation about the main-wheel axle
 # z relative to FRL; n = superellipse exponent.  Profile from the 3-view side
 # view; widths from the plan view and the front-view radome diameter.     r2
 FUS = [
-    (0.000, 0.010, -0.225, -0.245, -0.235, 2.0),   # radome tip (pointed cone) [P] r4
-    (0.015, 0.030, -0.204, -0.266, -0.235, 2.0),
-    (0.040, 0.053, -0.179, -0.290, -0.234, 2.0),
-    (0.080, 0.079, -0.152, -0.316, -0.234, 2.0),
-    (0.140, 0.109, -0.119, -0.347, -0.233, 2.0),
-    (0.220, 0.142, -0.084, -0.380, -0.232, 2.0),
-    (0.320, 0.177, -0.047, -0.415, -0.231, 2.0),
-    (0.430, 0.210, -0.011, -0.448, -0.229, 2.0),
-    (0.550, 0.242, 0.024, -0.480, -0.228, 2.0),
-    (0.700, 0.278, 0.064, -0.516, -0.226, 2.0),   # radome base 0.57 m (landing photo) [P] r4
-    (1.000, 0.318, 0.130, -0.560, -0.215, 2.15),
+    (0.000, 0.010, -0.250, -0.270, -0.260, 2.0),   # radome tip [P] r5: blunt parabolic radome r ~ (x/0.80)^0.5, tip 4.5 cm below the base centre
+    (0.015, 0.041, -0.217, -0.301, -0.259, 2.0),
+    (0.040, 0.067, -0.190, -0.326, -0.258, 2.0),
+    (0.080, 0.095, -0.159, -0.352, -0.256, 2.0),
+    (0.140, 0.125, -0.125, -0.380, -0.252, 2.0),
+    (0.220, 0.157, -0.088, -0.408, -0.248, 2.0),
+    (0.320, 0.190, -0.049, -0.435, -0.242, 2.0),
+    (0.430, 0.220, -0.012, -0.459, -0.236, 2.0),
+    (0.550, 0.249, 0.024, -0.482, -0.229, 2.0),
+    (0.680, 0.277, 0.059, -0.503, -0.222, 2.0),
+    (0.800, 0.300, 0.090, -0.520, -0.215, 2.0),   # radome base r5: 0.80 m long, 0.61 m tall, same section as the skin behind it (ara: no step)
+    (1.000, 0.318, 0.125, -0.545, -0.210, 2.1),   # r5: slow growth behind the radome (ara, parked)
     (1.300, 0.350, 0.190, -0.570, -0.200, 2.2),
     (1.600, 0.375, 0.265, -0.575, -0.185, 2.25),
     (1.850, 0.400, 0.385, -0.580, -0.165, 2.3),    # windscreen base [3V,P]
@@ -57,7 +58,8 @@ FUS = [
     (13.00, 0.432, 0.640, -0.300, 0.110, 2.1),
     (13.35, 0.415, 0.585, -0.245, 0.170, 2.05),    # jet-pipe exit [3V]
 ]
-RADOME_END = 0.70     # [3V,P] black radome: short pointed cone, r ~ x^0.58 (r4; was a blunt dome)
+RADOME_END = 0.80     # r5 (ara, exact variant: radome longer and blunt, no shoulder behind it; was 0.70)
+                      # [3V,P] black radome: short pointed cone, r ~ x^0.58 (r4; was a blunt dome)
 FUS_END = 13.35       # [3V] tail pipe exit plane (fin tip overhangs it ~1 m)  r2
 # dorsal spine: fairs the canopy back into the fuselage top (x, extra, half w) r2
 SPINE = [(3.990, 0.0, 0.40), (4.035, 0.265, 0.40), (4.50, 0.215, 0.37), (5.10, 0.165, 0.34),
@@ -150,7 +152,7 @@ NOSE_TRACK = 0.20     # [P] nose wheel centre-to-centre (r4: wheels almost touch
 NOSE_LINK = 0.40      # [P] trailing link: leg axis this far ahead of the axle (r4: wheel clearly aft of the leg)
 
 # ---- small items ----------------------------------------------------------  r2
-PROBE = (0.66, 1.95)  # [P] r4: refuelling probe housing, a tube on the nose top whose rounded
+PROBE = (0.76, 1.95)  # [P] r4: refuelling probe housing, a tube on the nose top whose rounded
                       # front stands just over the radome base ring (sem_04, user_photo_4, landing)
 PROBE_R = 0.070       # [P] tube radius (~0.14 m dia.)
 PROBE_Z = (0.150, 0.300)  # [P] tube axis above FRL at the front / rear end (r4b: front lowered 5 cm, parked + landing crops); the profile photo's
