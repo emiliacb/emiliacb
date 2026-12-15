@@ -116,18 +116,25 @@ def read_ids(path):
     return obj, ids
 
 
-def fit_dir(I, sky, sun, part, keep):
-    """Per-part least squares of I = a + s*sky + b*sun on the kept pixels; returns (err, pred, coefs)."""
+def fit_dir(I, sky, sun, part, drop):
+    """Per-part least squares of I = a + s*sky + b*sun. Each candidate drops its own worst `drop`
+    percent of pixels (markings, highlights, glass, metal) and is fitted again, so no candidate
+    is judged on pixels chosen for another. Returns (error, prediction, coefficients, kept)."""
     import numpy as np
-    pred = np.empty_like(I); coefs = {}
-    for k in np.unique(part):
-        m = part == k
-        A = np.stack([np.ones(m.sum()), sky[m], sun[m]], 1)
-        km = keep[m]
-        c = np.linalg.lstsq(A[km], I[m][km], rcond=None)[0] if km.sum() > 8 else np.zeros(3)
-        c = np.maximum(c, 0)
-        pred[m] = A @ c; coefs[int(k)] = c
-    return float(np.mean((I[keep] - pred[keep]) ** 2)), pred, coefs
+    keep = np.ones(len(I), bool)
+    for it in range(2):
+        pred = np.empty_like(I); coefs = {}
+        for k in np.unique(part):
+            m = part == k
+            A = np.stack([np.ones(m.sum()), sky[m], sun[m]], 1)
+            km = keep[m]
+            c = np.linalg.lstsq(A[km], I[m][km], rcond=None)[0] if km.sum() > 8 else np.zeros(3)
+            c = np.maximum(c, 0)
+            pred[m] = A @ c; coefs[int(k)] = c
+        r = np.abs(I - pred)
+        if it == 0:
+            keep = r <= np.percentile(r, 100 - drop)
+    return float(np.mean(r[keep] ** 2)), pred, coefs, keep
 
 
 def ang(a1, e1, a2, e2):
@@ -152,7 +159,7 @@ def run(a):
     if len(xs) < 200:
         sys.exit("too few object pixels to fit")
     sel = np.random.default_rng(0).choice(len(xs), min(len(xs), a.samples), replace=False); ys, xs = ys[sel], xs[sel]
-    pid = np.round(np.nan_to_num(ids, nan=-2.0) * 1e6).astype(np.int64) if ids is not None else np.zeros(I.shape, np.int64)
+    pid = ids.astype(np.float32).view(np.int32).astype(np.int64) if ids is not None else np.zeros(I.shape, np.int64)
     pv = pid[ys, xs]
     u, cnt = np.unique(pv, return_counts=True); small = set(u[cnt < 60].tolist())
     pv = np.array([-1 if v in small else v for v in pv]); Iv = I[ys, xs]
@@ -169,25 +176,18 @@ def run(a):
             cache[key] = (img, img[ys, xs])
         return cache[key][1]
 
-    keep = np.ones(len(Iv), bool)
+    score = lambda az, el: fit_dir(Iv, skyv, sun_at(az, el), pv, a.drop)[0]
     cands = [(az, el) for el in (5, 25, 45, 65) for az in range(0, 360, 30)] + [(0, 88)]
-    scored = []
-    for it in range(2):
-        scored = sorted(((fit_dir(Iv, skyv, sun_at(az, el), pv, keep)[0], az, el) for az, el in cands))
-        r = np.abs(Iv - fit_dir(Iv, skyv, sun_at(scored[0][1], scored[0][2]), pv, keep)[1])
-        keep = r <= np.percentile(r, 100 - a.drop)
+    scored = sorted((score(az, el), az, el) for az, el in cands)
     best = scored[0]
-    for step in (12.0, 5.0, 2.0):          # refine around the best
+    for step in (12.0, 6.0, 3.0, 1.5):          # refine around the best
         az0, el0 = best[1], best[2]
-        loc = [(az0 + da, min(89.0, max(1.0, el0 + de))) for da in (-step, 0, step) for de in (-step, 0, step)]
-        tried = {(t[1], t[2]) for t in scored} | {(az % 360, el) for az, el in loc}
-        for _ in range(2):   # re-pick the kept pixels for the current best, then score every direction tried so far
-            scored = sorted((fit_dir(Iv, skyv, sun_at(az, el), pv, keep)[0], az, el) for az, el in tried)
-            best = scored[0]
-            r = np.abs(Iv - fit_dir(Iv, skyv, sun_at(best[1], best[2]), pv, keep)[1])
-            keep = r <= np.percentile(r, 100 - a.drop)
+        loc = [((az0 + da) % 360, min(89.0, max(1.0, el0 + de))) for da in (-step, 0, step) for de in (-step, 0, step)]
+        done = {(t[1], t[2]) for t in scored}
+        scored += [(score(az, el), az, el) for az, el in loc if (az, el) not in done]
+        scored.sort(); best = scored[0]
     err, az, el = best
-    _, pred, coefs = fit_dir(Iv, skyv, sun_at(az, el), pv, keep)
+    _, pred, coefs, keep = fit_dir(Iv, skyv, sun_at(az, el), pv, a.drop)
     good = [t for t in scored if t[0] <= err * 1.10]
     spread = max(ang(az, el, t[1], t[2]) for t in good)
     ratio = sum(c[2] for c in coefs.values()) / max(sum(c[1] for c in coefs.values()), 1e-6)
