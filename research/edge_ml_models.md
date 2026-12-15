@@ -880,3 +880,23 @@ Los 5 cambios del resumen están en los skills, un commit por cambio:
 3. **Máscara de la foto**: `matching-reference-photos/scripts/photo_mask.py` (SAM 2.1-tiny, umbral como respaldo); `quadrants.py` y `depth_compare.py` la leen con `--photo-mask`.
 4. **Máscaras por pieza**: `matching-reference-photos/scripts/part_masks.py`, paso nuevo en el método 2 de §4e.
 5. **FLIP**: `verifying-renders-before-delivery/scripts/flip_diff.py`, usado en la validación del denoiser, en la comparación con la versión anterior y en la prueba de grano (16 spp, dos semillas: 8,1 niveles sin filtrar, 3,3 À-Trous, 2,1 OIDN).
+
+## Nano Banana 3 por ComfyUI: profundidad y normales (15 de diciembre de 2026)
+
+Modelo remoto y de pago (Google Nano Banana 3, nodo de partner `GeminiNanoBanana3` de ComfyUI, con ComfyUI sin interfaz y la clave en `extra_data`). No es un modelo *edge*: va aquí porque se midió con el mismo banco que §2.1 (los 4 renders alineados, la misma Z verdadera del EXR, `fit_to`, el mismo error de profundidad y de normales). La entrada es cada `*_render.png` en RGB, rellenada por copia de bordes hasta un múltiplo de 32. Se pide la salida con ese mismo tamaño exacto (`custom`) y luego se recorta el relleno.
+
+| | ara | parked | underside | landing | **Media** |
+|---|---|---|---|---|---|
+| DA3MONO-LARGE (valor por defecto) | 2,84 % / 12,1° | 4,75 / 12,4 | 3,82 / 15,5 | 5,08 / 13,2 | **4,12 % / 13,3°** |
+| NB3, profundidad (1.ª pasada) | 1,40 / 6,3 | 0,84 / 6,3 | 2,47 / 9,1 | 1,48 / 6,8 | **1,55 % / 7,1°** |
+| NB3, profundidad (2.ª pasada) | 1,72 / 6,1 | 0,94 / 5,7 | 1,39 / 8,3 | 1,60 / 7,1 | **1,41 % / 6,8°** |
+| NB3, mapa de normales directo | 10,6° | 19,7° | 21,8° | 7,6° | **14,9°** |
+| Deriva de NB3 en profundidad (IoU de la silueta / borde medio / p95) | 0,979 / 0,4 px / 1 px | 0,989 / 0,4 / 1 | 0,990 / 0,5 / 1 | 0,990 / 0,5 / 1 | desplazamiento óptimo (0, 0) en las 8 |
+
+- **Prompt.** Se probaron tres redacciones en *ara*: «depth map, mismo encuadre» (1,40 % / 6,3°), «Z-depth pass de un render» (1,94 / 7,4) y «como Depth Anything, disparidad» (1,49 / 6,7). Se quedó la primera. El gris se lee como profundidad inversa; ajustarlo en profundidad lineal da peor resultado en 3 de 4 vistas.
+- **Normales directas.** Peores que las derivadas de su propia profundidad, y el signo del rojo cambia entre vistas: rojo = +x en *ara* y *underside*, −x en *parked* y *landing*. El verde (= arriba) y el azul (= hacia la cámara) se mantienen. La convención se infirió probando las 16 combinaciones de signo y orden de ejes contra la verdad; solo una queda por debajo de 30°. Se comprobó sin verdad con la silueta (junto al borde, la normal apunta hacia fuera en la imagen), que elige la misma combinación en las 4 vistas.
+- **Fotos (sin Z verdadera).** Profundidad de las fotos *ara* y *parked*: en *ara* la silueta coincide con la máscara SAM de la foto (IoU 0,976, borde medio 0,5 px). En *parked* también estima el suelo, así que no hay silueta que comparar. En `depth_compare.py`, sobre el tanque de *ara*, el suelo de error baja de 0,17 a 0,12 m (mediana), pero la salida es gris de 8 bits: una pieza que ocupa pocos niveles sale escalonada, y la franja pintada del tanque aparece como relieve.
+- **Arcilla mate** (foto sin pintura ni marcas, misma geometría). Quita bien marcas y pintura. Deriva frente a la máscara SAM de la foto: *ara* IoU 0,968, borde medio 0,7 px, p95 2 px; *parked* IoU 0,979, borde medio 2,2 px, p95 15 px. El p95 viene de la cabina: el vidrio pasa a arcilla, el arco cambia y aparece una antena. No se probó con `fit_light.py`.
+- **Tiempo y coste.** 12–24 s por llamada (33 s una vez), una llamada por imagen. ~0,08 USD por llamada según el *price badge* del nodo. En total se hicieron 27 llamadas.
+- **Términos.** Comfy (ToS del 13 de mayo de 2026): los *inputs* y *outputs* son del cliente y Comfy no entrena con ellos; la tabla de proveedores marca a Google con licencia comercial confirmada en Cloud y en local. Google Cloud Service Specific Terms §20(a): el *Generated Output* es *Customer Data* y Google no reclama su propiedad. Ninguna cláusula prohíbe el uso comercial en un juego. La restricción §20(d) (servicios dirigidos a menores de 18) se refiere a usar el servicio dentro de ese tipo de servicio, no a herramientas de producción.
+- **Aplicado.** Es una opción de `depth_estimate.py` (`--backend nano-banana-3` o `DEPTH_MODEL=nano-banana-3`, que `depth_compare.py` hereda), no el valor por defecto: cada llamada se paga, necesita ComfyUI y una clave, la imagen sale de la máquina, el resultado no es determinista (dos pasadas difieren entre 0,1 y 1,1 puntos) y en fotos no se puede puntuar. No se añadió ningún script de normales, porque sus normales directas pierden.

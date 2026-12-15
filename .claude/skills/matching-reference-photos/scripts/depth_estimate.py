@@ -30,6 +30,7 @@ Self-test (downloads the default model on first use): depth_estimate.py --self-t
 Usage:
     .venv-depth/bin/python depth_estimate.py IMAGE [IMAGE ...] --out DIR
     -> DIR/<name>.invdepth.npy for each image
+    depth_estimate.py IMAGE ... --out DIR --backend nano-banana-3     (remote, paid: see below)
 
 Measured against true Z on 4 aligned renders of an aircraft (views 1-4: two 3/4, one from
 below, one low side; 800-1600 px wide), median depth error as % of the object's depth range / median
@@ -38,10 +39,54 @@ normal error (4 px blur, mask eroded 6 px), CPU seconds per image on a loaded 4-
     DA3MONO-LARGE            Apache-2.0     2.84 / 12.1  4.75 / 12.4  3.82 / 15.5  5.08 / 13.2  4.12 % / 13.3   60-140  <- default
     Depth-Anything-V2-Small  Apache-2.0     3.57 / 20.6  3.20 / 18.8  6.49 / 39.2  5.21 / 21.7  4.62 % / 25.1   ~12
     Depth-Anything-V2-Base   CC-BY-NC-4.0   2.73 / 16.0  3.72 / 16.3  4.91 / 19.0  5.16 / 16.0  4.13 % / 16.8   ~128
-  DA3MONO-LARGE has the lower normal error on every view (the curvature that 4d reads) and the
+    nano-banana-3 (remote)   see below      1.40 /  6.3  0.84 /  6.3  2.47 /  9.1  1.48 /  6.8  1.55 % /  7.1   12-24 (1 paid call)
+      second run                            1.72 /  6.1  0.94 /  5.7  1.39 /  8.3  1.60 /  7.1  1.41 % /  6.8
+      outline drift against the EXR mask: IoU 0.979-0.990, edge distance mean 0.4-0.5 px, p95 1 px, best
+      shift (0, 0) on all 8 outputs: pixel-aligned at the scale of the camera errors (4-13 px).
+  Of the local models, DA3MONO-LARGE has the lower normal error on every view (the curvature that 4d reads) and the
   lower depth error on 3 of 4. It is slow on CPU (load ~10 s, then 60-140 s per whole frame here;
   depth_compare.py caches the whole-frame estimate). For a quick look, DEPTH_MODEL=
   depth-anything/Depth-Anything-V2-Small-hf.
+
+Remote backend: Google Nano Banana 3 (Gemini) through ComfyUI's partner node GeminiNanoBanana3.
+    DEPTH_MODEL=nano-banana-3, or depth_estimate.py --backend nano-banana-3 (depth_compare.py reads
+    DEPTH_MODEL). It asks the image model to redraw the frame as a grayscale depth map (near white, far
+    dark, background black) at exactly the input's size, and returns that gray as inverse depth.
+  Measured: lower error than the default on every view, both runs (table above). Its normals derived
+    from that depth beat its own direct normal maps: asked for a normal map it gave 10.6 / 19.7 / 21.8 /
+    7.6 deg (mean 14.9, worse than the default) and flipped the sign of red between views, so ask for
+    depth only. Not measured: real photos (no true depth). On 2 photos the outline stayed put
+    (IoU 0.976 against the photo's SAM mask, edge mean 0.5 px), but a generative model can smooth or
+    invent small parts (on a photo it rounded a canopy frame); check the relief against the photo.
+    Through depth_compare.py on a drop tank in view 1 (a 160 x 100 px box; "window" framing chosen):
+    error floor median 0.12 m / p90 0.66 m against 0.17 / 0.75 m with the default, but the output is
+    8-bit gray, so a part that spans few gray levels comes out terraced, and the photo's paint stripe
+    showed as relief (as with any estimator: the render needs the same markings).
+  Not the default because: every call costs credits (~US$0.08 at Comfy's price badge: custom size
+    0.072 + MEDIUM thinking 0.011), it needs a running ComfyUI and a key, the image leaves the machine
+    (Comfy, then Google Vertex AI), and it is not deterministic: two runs of the same frame differ by
+    0.1-1.1 points, so the render and the photo do not share one estimator's bias the way a local
+    model's do. depth_compare.py makes ~3-5 calls per part (whole frame cached per file).
+  How it reaches the API: start ComfyUI headless (its own venv; CPU-only torch is enough because the
+    partner node runs remotely):   python main.py --cpu --listen 127.0.0.1
+    This file uploads the image to COMFY_URL (default http://127.0.0.1:8188), POSTs an API-format
+    workflow to /prompt with "extra_data": {"api_key_comfy_org": $COMFY_API_KEY} (ComfyUI sends it as
+    X-API-KEY to api.comfy.org) and reads the result from /history and /view. The key is never printed.
+    Where a network proxy injects the real key, set COMFY_API_KEY to any placeholder.
+    Only the standard library and numpy/pillow are needed on this side (no torch).
+  Licence and terms (checked 15 Dec 2026; re-check before relying on them):
+    - Comfy Terms of Service (effective 13 May 2026): the customer retains all right, title and interest
+      in inputs and outputs; Comfy does not train on them; use of Partner Nodes is subject to the
+      provider's terms. Comfy's partner-node table (docs.comfy.org/tutorials/partner-nodes/
+      model-providers) lists Google as verified, commercial licence confirmed for Cloud and for Local.
+    - Google Cloud Service Specific Terms s.20(a): Generated Output is Customer Data and Google asserts
+      no ownership of new IP in it; s.18: no training on Customer Data without permission; s.20(c): the
+      Generative AI Prohibited Use Policy applies (last modified 17 Dec 2024; nothing on depicting
+      military vehicles; a revision takes effect 5 Jan 2027); s.20(d): not to be used as part of an
+      online service directed at or likely accessed by under-18s (this is an offline asset-pipeline
+      tool; the depth maps are not shipped). No clause bars commercial game use.
+    - ComfyUI itself is GPL-3.0; it runs as a separate server and is not distributed with the skill.
+
 Earlier, on 5 path-traced renders (aircraft and a moka pot), same metrics:
     Depth-Anything-V2-Large 1.8 % / 11 deg   (CC-BY-NC-4.0: non-commercial)
     Depth-Anything-V2-Base  2.4 % / 11 deg   (CC-BY-NC-4.0)
@@ -70,6 +115,7 @@ cropped), which is why depth_compare.py picks the framing per window against the
 true depth instead of assuming one.
 """
 import argparse
+import json
 import os
 import sys
 
@@ -79,6 +125,9 @@ LICENCES = {"depth-anything/DA3MONO-LARGE": "Apache-2.0",
             "depth-anything/Depth-Anything-V2-Small-hf": "Apache-2.0",
             "depth-anything/Depth-Anything-V2-Base-hf": "CC-BY-NC-4.0 (non-commercial)",
             "depth-anything/Depth-Anything-V2-Large-hf": "CC-BY-NC-4.0 (non-commercial)"}
+REMOTE = "nano-banana-3"
+LICENCES[REMOTE] = ("remote paid API, Comfy ToS + Google Cloud terms: outputs are yours, commercial use "
+                    "allowed; the image is sent to Comfy and Google (see docstring)")
 MODEL = os.environ.get("DEPTH_MODEL", DEFAULT)
 
 _pipe = None
@@ -124,6 +173,110 @@ class _DA3:
         return 1.0 / np.maximum(depth, 1e-6)  # the mono model gives relative depth: invert
 
 
+class _NanoBanana3:
+    """Depth as an image edit by Google Nano Banana 3, through a headless ComfyUI (see docstring)."""
+    PROMPT = ("Convert this image into a depth map of the same scene. Output a grayscale depth map with exactly the "
+              "same framing, size and camera: every pixel of the object must stay exactly where it is in the input, "
+              "same outline, same position, same scale. Near surfaces are bright white, farther surfaces "
+              "progressively darker, the empty background is pure black. Encode only distance from the camera: no "
+              "lighting, no shading, no texture, no edges or outlines, smooth continuous gradients across curved "
+              "surfaces. Do not move, crop, rescale, rotate or redraw the object.")   # best of 3 wordings tried
+    MAX_PX, MIN_SIDE, STEP = 2048 * 2048, 512, 32                                  # the node's custom-size limits
+
+    def __init__(self):
+        self.url = os.environ.get("COMFY_URL", "http://127.0.0.1:8188").rstrip("/")
+        self.key = os.environ.get("COMFY_API_KEY")
+        if not self.key:
+            sys.exit("nano-banana-3: set COMFY_API_KEY (a Comfy API key; any placeholder where a proxy injects it)")
+        self.timeout = float(os.environ.get("COMFY_TIMEOUT", "300"))
+        try:
+            self._get("/object_info/GeminiNanoBanana3")
+        except OSError as e:
+            sys.exit(f"nano-banana-3: no ComfyUI at {self.url} ({e}). Start it: python main.py --cpu --listen 127.0.0.1")
+
+    def _get(self, path):
+        import urllib.request
+        with urllib.request.urlopen(self.url + path, timeout=60) as r:
+            return r.read()
+
+    def _post(self, path, body, ctype):
+        import urllib.request
+        req = urllib.request.Request(self.url + path, body, {"Content-Type": ctype})
+        with urllib.request.urlopen(req, timeout=60) as r:
+            return r.read()
+
+    def _upload(self, png, name):
+        b = "----nb3" + uuid_hex()
+        body = (f"--{b}\r\nContent-Disposition: form-data; name=\"overwrite\"\r\n\r\ntrue\r\n"
+                f"--{b}\r\nContent-Disposition: form-data; name=\"image\"; filename=\"{name}\"\r\n"
+                f"Content-Type: image/png\r\n\r\n").encode() + png + f"\r\n--{b}--\r\n".encode()
+        return json.loads(self._post("/upload/image", body, f"multipart/form-data; boundary={b}"))["name"]
+
+    def __call__(self, im):
+        import hashlib
+        import io
+        import time
+        import urllib.parse
+        import numpy as np
+        from PIL import Image
+        w, h = im.size
+        if max(w, h) > 8 * min(w, h):
+            sys.exit(f"nano-banana-3: aspect ratio of {w}x{h} is over 8:1")
+        pad = lambda n: max(self.MIN_SIDE, -(-n // self.STEP) * self.STEP)
+        s = 1.0
+        while pad(int(w * s)) * pad(int(h * s)) > self.MAX_PX:     # too big: scale down to fit, back up after
+            s *= 0.99
+        sw, sh = max(1, int(w * s)), max(1, int(h * s))
+        a = np.asarray(im.resize((sw, sh), Image.LANCZOS) if s < 1 else im, np.uint8)
+        W, H = pad(sw), pad(sh)
+        py, px = (H - sh) // 2, (W - sw) // 2                        # pad by edge copies: the content is not resampled
+        a = np.pad(a, ((py, H - sh - py), (px, W - sw - px), (0, 0)), mode="edge")
+        buf = io.BytesIO(); Image.fromarray(a).save(buf, "PNG"); png = buf.getvalue()
+        name = self._upload(png, f"depth_in_{hashlib.sha1(png).hexdigest()[:16]}.png")
+        wf = {"1": {"class_type": "LoadImage", "inputs": {"image": name}},
+              "2": {"class_type": "GeminiNanoBanana3", "inputs": {
+                  "images.image_1": ["1", 0], "prompt": self.PROMPT, "resolution": "custom",
+                  "resolution.width": W, "resolution.height": H, "background": "opaque",
+                  "thinking_level": "MEDIUM", "seed": int(time.time() * 1000) % 2 ** 31, "response_modalities": "IMAGE"}},
+              "3": {"class_type": "SaveImage", "inputs": {"images": ["2", 0], "filename_prefix": "depth_estimate/nb3"}}}
+        body = json.dumps({"prompt": wf, "client_id": uuid_hex(), "extra_data": {"api_key_comfy_org": self.key}})
+        try:
+            pid = json.loads(self._post("/prompt", body.encode(), "application/json"))["prompt_id"]
+        except Exception as e:                                       # validation errors come back as HTTP 400
+            detail = getattr(e, "read", lambda: b"")().decode(errors="replace")[:500]
+            sys.exit(f"nano-banana-3: ComfyUI refused the workflow: {e} {detail}")
+        t0 = time.time()
+        while True:
+            time.sleep(2)
+            hist = json.loads(self._get(f"/history/{pid}")).get(pid)
+            if hist and hist.get("status", {}).get("completed") is not None:
+                break
+            if time.time() - t0 > self.timeout:
+                sys.exit(f"nano-banana-3: no result after {self.timeout:.0f} s (prompt {pid})")
+        st = hist["status"]
+        if st.get("status_str") == "error":
+            msg = [m[1].get("exception_message", "") for m in st.get("messages", []) if m[0] == "execution_error"]
+            msg = (msg[0] if msg else str(st))[:500]
+            hint = " (401/403: check the key, wait a minute, retry once)" if any(c in msg for c in ("401", "403")) else ""
+            sys.exit(f"nano-banana-3: the call failed: {msg}{hint}")
+        out = hist["outputs"]["3"]["images"][0]
+        q = urllib.parse.urlencode({"filename": out["filename"], "subfolder": out["subfolder"], "type": out["type"]})
+        res = Image.open(io.BytesIO(self._get(f"/view?{q}"))).convert("RGB")
+        if res.size != (W, H):                                        # never seen; a resize can move edges
+            print(f"nano-banana-3: asked {W}x{H}, got {res.size[0]}x{res.size[1]}; resized, check alignment", file=sys.stderr)
+            res = res.resize((W, H), Image.BICUBIC)
+        g = np.asarray(res, np.float32) @ np.array([0.299, 0.587, 0.114], np.float32) / 255.0
+        g = g[py:py + sh, px:px + sw]
+        if s < 1:
+            g = np.asarray(Image.fromarray(g).resize((w, h), Image.BICUBIC), np.float32)
+        return g                                                     # bright = near: already inverse-depth-like
+
+
+def uuid_hex():
+    import uuid
+    return uuid.uuid4().hex
+
+
 def _device():
     import torch
     if torch.cuda.is_available():
@@ -141,7 +294,9 @@ def estimate(image):
     if _pipe is None:
         if not _checked:
             use_model()                       # licence check for callers that import estimate() directly
-        if "DA3" in MODEL.upper():
+        if MODEL == REMOTE:
+            _pipe = _NanoBanana3()
+        elif "DA3" in MODEL.upper():
             _pipe = _DA3(MODEL, _device())
         else:
             from transformers import pipeline
@@ -169,7 +324,7 @@ def self_test():
 
 def _check_deps():
     missing = []
-    for mod in ("numpy", "PIL", "torch", "transformers"):
+    for mod in ("numpy", "PIL") + (() if MODEL == REMOTE else ("torch", "transformers")):
         try:
             __import__(mod)
         except ImportError:
@@ -184,10 +339,15 @@ def main():
     ap.add_argument("--out")
     ap.add_argument("--non-commercial", action="store_true",
                     help=f"use {NC_MODEL} (CC-BY-NC-4.0: non-commercial use only)")
+    ap.add_argument("--backend", choices=[REMOTE],
+                    help="remote, paid image-model backend through a headless ComfyUI (same as DEPTH_MODEL=%s)" % REMOTE)
     ap.add_argument("--self-test", action="store_true", help="estimate a synthetic sphere and check its ordering")
     a = ap.parse_args()
+    global MODEL
+    if a.backend:
+        MODEL = a.backend
     _check_deps()
-    use_model(NC_MODEL if a.non_commercial else None, a.non_commercial)
+    use_model(NC_MODEL if a.non_commercial else (a.backend or None), a.non_commercial)
     if a.self_test:
         return self_test()
     if not (a.images and a.out):
