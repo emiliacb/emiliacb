@@ -19,6 +19,7 @@ Usage:
         -> photo | render, each with BOTH drawings (photo's in red, render's in cyan), plus the
            two drawings alone on black: where red and cyan part, the shapes differ.
     --box x0,y0,x1,y1 crops every output to a window (coordinates stay those of the full image).
+    python3 draw_overlay.py --self-test   -> draws known lines at 6 aspects and checks where they land.
 
 Clipen: set CLIPEN to the binary, or have `clipen` on PATH, or build it once:
     If clipen is already built on this machine, point CLIPEN at the binary. Otherwise build it
@@ -57,7 +58,9 @@ def render_drawing(src, size, colour=None):
     if colour:
         src = recolour(src, colour)
     with tempfile.TemporaryDirectory() as d:
-        r = subprocess.run([clipen_bin(), "eval", "--out", "png", "--out-dir", d],
+        # Clipen rasterises at --size (800x600 by default) and letterboxes the artboard into it:
+        # without --size, a drawing on an image that is not 4:3 lands shifted and stretched.
+        r = subprocess.run([clipen_bin(), "eval", "--size", f"{w}x{h}", "--out", "png", "--out-dir", d],
                            input=f'artboard(w={w}, h={h}, bg="none");\n' + src,
                            capture_output=True, text=True)
         if r.returncode != 0:
@@ -66,7 +69,43 @@ def render_drawing(src, size, colour=None):
         if not pngs:
             sys.exit("clipen wrote no png:\n" + r.stdout + r.stderr)
         layer = Image.open(os.path.join(d, pngs[0])).convert("RGBA")
-    return layer.resize(size, Image.LANCZOS)
+    return unletterbox(layer, size)
+
+
+def unletterbox(layer, size):
+    """If Clipen gave a raster of another size, cut the artboard out of its letterbox, then scale."""
+    from PIL import Image
+    W, H = layer.size
+    w, h = size
+    if (W, H) == (w, h):
+        return layer
+    k = min(W / w, H / h)
+    x0, y0 = (W - w * k) / 2, (H - h * k) / 2
+    return layer.crop((round(x0), round(y0), round(x0 + w * k), round(y0 + h * k))).resize(size, Image.LANCZOS)
+
+
+def self_test():
+    """Draw a diagonal from (10,10) to (w-10,h-10) on images of several aspects and check the ink."""
+    import numpy as np
+    ok = True
+    for w, h in [(800, 600), (1600, 900), (400, 300), (300, 500), (1280, 720), (1000, 1000)]:
+        src = f'l = line((10,10),({w-10},{h-10})) | stroke("#ff0000", width=3);\n'
+        a = np.array(render_drawing(src, (w, h)))[..., 3] > 0
+        ys, xs = np.nonzero(a)
+        err = max(abs(xs.min() - 10), abs(xs.max() - (w - 10)), abs(ys.min() - 10), abs(ys.max() - (h - 10)))
+        # the ink's ends at 3 px width sit within ~3 px of the endpoints when the drawing is not stretched
+        good = err <= 4
+        ok &= good
+        print(f"{w}x{h}: ink x {xs.min()}-{xs.max()} y {ys.min()}-{ys.max()}, max end error {err} px  {'ok' if good else 'FAIL'}")
+    # letterboxed raster (as Clipen's default 800x600 gives) must be cut back to the artboard
+    from PIL import Image
+    lb = Image.new("RGBA", (800, 600), (0, 0, 0, 0)); lb.paste((255, 0, 0, 255), (0, 75, 800, 525))
+    u = np.array(unletterbox(lb, (1600, 900)))[..., 3]
+    good = u.min() == 255
+    ok &= good
+    print(f"unletterbox 800x600 -> 1600x900: artboard fills the layer  {'ok' if good else 'FAIL'}")
+    print("SELF-TEST", "PASS" if ok else "FAIL")
+    sys.exit(0 if ok else 1)
 
 
 def over(img, layer):
@@ -83,8 +122,13 @@ def main():
     ap.add_argument("--image"); ap.add_argument("--draw")
     ap.add_argument("--pair", nargs=2, metavar=("PHOTO", "RENDER"))
     ap.add_argument("--draws", nargs=2, metavar=("PHOTO_DRAW", "RENDER_DRAW"))
-    ap.add_argument("--box"); ap.add_argument("--out", required=True)
+    ap.add_argument("--box"); ap.add_argument("--out")
+    ap.add_argument("--self-test", action="store_true", help="check that drawings land on the right pixels at several aspects")
     a = ap.parse_args()
+    if a.self_test:
+        self_test()
+    if not a.out:
+        sys.exit("--out is required")
     from PIL import Image, ImageDraw
     box = tuple(map(int, a.box.split(","))) if a.box else None
 
