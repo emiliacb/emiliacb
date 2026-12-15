@@ -61,9 +61,22 @@ Core rule: **eval output is not proof.** It omits instances and materials. Verif
 | GLB has a single node | `sculta eval` without `--scene` exports only the last part | Always `--scene` for assemblies |
 | `bevel` "folds faces through each other" | Order of bevels on one part | Bevel the rims first, then vertical edges |
 | THIN_WALL | Intentional skins (filter plates, sheet metal, backdrops) | No allowlist exists: accept if thickness is deliberate, and list each accepted part and its thickness in the README |
+| `--strict` fails with `SCULTA_BOOLEAN_APPROXIMATE` (`Boolean used a shifted tool`) and names no part: `invariant violation on 'scene'`, no line; `lint` reports `part: scene` | Two faces or edges nearly coincide (1e-6 m apart in the check below), so the Boolean shifted its tool. A `\| add()` or `\| cut()` on a part's own line names that line and part; inside `union([...])` it doesn't | Find the part by building the file up to each part in turn (below), then move the two near faces apart by more than the tolerance, or overlap them (see GRAZING_GAP) |
 | FLOATING_SHELL (with WT=ok, genus 1) | A cut broke through and left a loose shell | Never accept: fix the cutter profile |
 | FLOATING_SHELL on a part that is meant to be several pieces (left + right, a pair of pylons) | One part holds disjoint solids | Emit one named part per piece (`pylon_l`, `pylon_r`) |
 | After changing outer sections (loft, fuselage, shell), a cockpit tub, gun port or other inner cut pokes through the skin or ends up buried inside it; `lint` says nothing | Inner cuts are positioned from old dimensions, not from the new surface | Derive inner cuts from the same section function as the skin. After any section change, look at a `--cut` section and a close render of each cut |
+
+**Finding the part behind an unnamed strict failure.** Build the file up to the end of each part in turn; without `--scene` Sculta exports the last part, and the first part whose build fails is the one:
+```bash
+f=model.sculta
+grep -nE '^[A-Za-z_][A-Za-z0-9_]* *=' "$f" | cut -d: -f1 > _starts; echo $(( $(wc -l < "$f") + 1 )) >> _starts
+grep -nE '^[a-z][a-z0-9_]* *=' "$f" | while IFS=: read n rest; do
+  p=${rest%%=*}; end=$(( $(awk -v n="$n" '$1>n{print;exit}' _starts) - 1 ))
+  head -n "$end" "$f" > _upto.sculta
+  sculta eval _upto.sculta --strict --out _upto.glb >/dev/null 2>&1 && echo "$p ok" || { echo "$p FAILS"; break; }
+done
+```
+Checked on two files with the shifted Boolean inside the second part's `union([...])`, one with statements over several lines: both gave `alpha ok`, `bravo FAILS`. Parts after the failing one fail too, because its statement still runs.
 
 ## Structure that scales
 - **One parametric generator** (Python emitting `.sculta`) with flags (`--exploded`, `--game`), not one hand-written file per part. Variants then share dimensions and names.
