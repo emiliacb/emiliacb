@@ -1,0 +1,171 @@
+#!/usr/bin/env python3
+"""Per-part masks in the aligned photo, prompted by the render's Cryptomatte: which parts sit
+elsewhere in the photo than in the model.
+
+    python3 part_masks.py --photo p.png --exr r.exr --exclude set,floor --out parts/
+
+For each part the render shows with at least --min-px pixels, its Cryptomatte mask gives a
+box (+3 px) and one point inside it (the deepest pixel), and SAM 2.1-tiny segments that part in
+the photo (all parts in one call). Per part it reports the IoU of the SAM mask with the render's
+mask, how far its centroid sits from the render's (px and % of the object's size on screen), the
+SAM mask's area over the render's, and SAM's own score. Writes parts/parts.json, prints the table
+sorted by offset (largest first) and parts/parts_sheet.png: the photo with each render part's
+edge in cyan and SAM's in red. Open the sheet and zoom on each part near the top of the table.
+
+The table is a list of places to look, not a verdict. Measured on 3 aligned Super Etendard
+pairs (camera error 0.2-0.7 % of the length):
+  - Works on parts with an edge of their own: tanks, wheels, radome. A tank matched on one photo
+    (IoU 0.94, offset 0.18 %) and stood out on another (IoU 0.22, offset 2.7 %, camera error
+    0.53 %): there the render's tank and pylon really sit lower than the photo's.
+  - Fails on continuous surfaces: SAM doesn't stop at the wing root, so a wing's mask is 3-6x
+    the render's and its IoU 0.12-0.29.
+  - Fails where paint splits a part: a fin's mask stopped at its painted rudder (area ratio 1.03,
+    so the numbers don't show it: only the sheet does); the canopy glass took the frame with it.
+About 9-11 s per photo for all parts together on CPU.
+
+Setup: as photo_mask.py (same model, same cache). Self-test: part_masks.py --self-test
+
+Licence: SAM 2.1 code and weights Apache-2.0 (Meta); no non-commercial or military-use clause.
+"""
+import argparse
+import json
+import os
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
+
+def part_masks(ch, hdr, exclude, min_px, only=None):
+    """{name: mask} of the parts the render shows (rank-0 Cryptomatte, coverage > 0.5)."""
+    import numpy as np
+    keys = [k for k in hdr if k.endswith("/manifest")]
+    if not keys:
+        sys.exit("the EXR has no Cryptomatte manifest (render with Jolteon --exr)")
+    man = json.loads(hdr[keys[0]][1].decode())
+    idf, cov = ch["CryptoObject00.R"], ch["CryptoObject00.G"]
+    out = {}
+    for name, h in man.items():
+        if any(name.lower().startswith(x.lower()) for x in exclude):
+            continue
+        if only and not any(name.lower().startswith(x.lower()) for x in only):
+            continue
+        m = (idf == np.uint32(int(h, 16)).view(np.float32)) & (cov > 0.5)
+        if m.sum() >= min_px:
+            out[name] = m
+    return out
+
+
+def segment(photo, parts):
+    """SAM 2.1-tiny, one box + one interior point per part, all parts in one call."""
+    import numpy as np
+    import torch
+    from scipy import ndimage as ndi
+    import photo_mask as pmk
+    from transformers import AutoProcessor, Sam2Model
+    if pmk._sam is None:
+        dev = "mps" if getattr(torch.backends, "mps", None) and torch.backends.mps.is_available() else "cpu"
+        print(f"loading {pmk.SAM_ID} (downloads ~150 MB on first use)", file=sys.stderr)
+        pmk._sam = (AutoProcessor.from_pretrained(pmk.SAM_ID), Sam2Model.from_pretrained(pmk.SAM_ID).to(dev).eval(), dev)
+    proc, model, dev = pmk._sam
+    boxes, pts = [], []
+    for m in parts.values():
+        yy, xx = np.nonzero(m); dt = ndi.distance_transform_edt(m); iy, ix = np.unravel_index(np.argmax(dt), dt.shape)
+        boxes.append([float(xx.min() - 3), float(yy.min() - 3), float(xx.max() + 3), float(yy.max() + 3)]); pts.append([[float(ix), float(iy)]])
+    inp = proc(images=photo.convert("RGB"), input_boxes=[boxes], input_points=[pts], input_labels=[[[1] for _ in pts]], return_tensors="pt").to(dev)
+    with torch.no_grad():
+        out = model(**inp, multimask_output=True)
+    masks = proc.post_process_masks(out.pred_masks.cpu(), inp["original_sizes"].cpu())[0].numpy() > 0
+    sc = out.iou_scores[0].float().cpu().numpy()
+    return [(masks[k][int(np.argmax(sc[k]))], float(sc[k].max())) for k in range(len(boxes))]
+
+
+def table(parts, segs, extent):
+    import numpy as np
+    from scipy import ndimage as ndi
+    rows = []
+    for (name, m), (mk, score) in zip(parts.items(), segs):
+        cy0, cx0 = ndi.center_of_mass(m)
+        off = float(np.hypot(*(np.array(ndi.center_of_mass(mk)) - (cy0, cx0)))) if mk.any() else float("nan")
+        rows.append(dict(part=name, render_px=int(m.sum()), sam_px=int(mk.sum()), area_ratio=round(float(mk.sum() / m.sum()), 2),
+                         IoU=round(float((m & mk).sum() / max((m | mk).sum(), 1)), 3), offset_px=round(off, 1),
+                         offset_pct=round(100 * off / extent, 2), sam_score=round(score, 3)))
+    return sorted(rows, key=lambda r: -r["offset_pct"] if r["offset_pct"] == r["offset_pct"] else 0)
+
+
+def sheet(photo, parts, segs):
+    import numpy as np
+    from PIL import Image, ImageDraw
+    from scipy import ndimage as ndi
+    a = np.asarray(photo.convert("RGB")).copy()
+    for (name, m), (mk, _) in zip(parts.items(), segs):
+        for msk, col in ((m, (40, 220, 230)), (mk, (235, 40, 40))):
+            a[msk & ~ndi.binary_erosion(msk)] = col
+    im = Image.fromarray(a); out = Image.new("RGB", (im.width, im.height + 20), "white"); out.paste(im, (0, 20)); dr = ImageDraw.Draw(out)
+    for name, m in parts.items():
+        cy, cx = ndi.center_of_mass(m); dr.text((cx, cy + 20), name, fill=(255, 255, 0))
+    dr.text((4, 4), "cyan = render part (Cryptomatte), red = SAM mask of that part in the photo", fill="black")
+    return out
+
+
+def self_test():
+    import numpy as np
+    from PIL import Image
+    H, W = 200, 300; y, x = np.mgrid[0:H, 0:W]
+    a = ((x - 90) / 50.0) ** 2 + ((y - 100) / 30.0) ** 2 < 1
+    b = ((x - 215) / 40.0) ** 2 + ((y - 110) / 40.0) ** 2 < 1
+    img = np.full((H, W, 3), 210, np.uint8); img[a] = [50, 60, 70]; img[np.roll(b, 6, axis=0)] = [150, 40, 40]   # b sits 6 px lower in the "photo"
+    parts = {"a": a, "b": b}
+    try:
+        segs = segment(Image.fromarray(img), parts)
+    except ImportError as e:
+        print(f"SAM not installed ({e}): nothing to test"); return
+    rows = {r["part"]: r for r in table(parts, segs, 250.0)}
+    print(rows)
+    assert rows["a"]["IoU"] > 0.9 and rows["a"]["offset_px"] < 1.5 and abs(rows["b"]["offset_px"] - 6) < 1.5
+    print("self-test OK")
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--photo"); ap.add_argument("--exr", help="aligned render's EXR (Jolteon --exr, with Cryptomatte)")
+    ap.add_argument("--out", help="folder for parts.json and parts_sheet.png")
+    ap.add_argument("--exclude", default="", help="Cryptomatte names (prefixes) that are not the object: set,floor")
+    ap.add_argument("--parts", help="only these parts (name prefixes, comma-separated)")
+    ap.add_argument("--min-px", type=int, default=800, help="skip parts the render shows with fewer pixels")
+    ap.add_argument("--self-test", action="store_true")
+    a = ap.parse_args()
+    try:
+        import numpy as np
+        from PIL import Image
+        import scipy  # noqa: F401
+    except ImportError:
+        sys.exit("needs numpy, pillow and scipy: see Setup in photo_mask.py")
+    if a.self_test:
+        return self_test()
+    if not (a.photo and a.exr and a.out):
+        ap.error("--photo, --exr and --out are required (or --self-test)")
+    from depth_compare import read_exr, object_mask
+    photo = Image.open(a.photo).convert("RGB"); ch, hdr = read_exr(a.exr)
+    if ch["Z"].shape != (photo.height, photo.width):
+        sys.exit(f"photo {photo.size} and EXR {ch['Z'].shape[::-1]} must be the same size and aligned (SKILL.md 4a)")
+    parts = part_masks(ch, hdr, [x for x in a.exclude.split(",") if x], a.min_px, a.parts.split(",") if a.parts else None)
+    if not parts:
+        sys.exit("no part has --min-px pixels in the render")
+    obj = object_mask(ch, hdr, [x for x in a.exclude.split(",") if x]) & (ch["CryptoObject00.G"] > 0.5)   # whole object
+    ys, xs = np.nonzero(obj); extent = float(max(np.ptp(xs), np.ptp(ys)))
+    try:
+        segs = segment(photo, parts)
+    except ImportError as e:
+        sys.exit(f"needs torch and transformers for SAM 2.1 ({e}): see Setup in photo_mask.py")
+    rows = table(parts, segs, extent)
+    os.makedirs(a.out, exist_ok=True)
+    json.dump(dict(photo=a.photo, exr=a.exr, object_extent_px=extent, parts=rows), open(os.path.join(a.out, "parts.json"), "w"), indent=1)
+    sheet(photo, parts, segs).save(os.path.join(a.out, "parts_sheet.png"))
+    print(f"{'part':28s} {'IoU':>5s} {'offset px':>9s} {'% size':>6s} {'area x':>6s} {'score':>5s}")
+    for r in rows:
+        print(f"{r['part'][:28]:28s} {r['IoU']:5.2f} {r['offset_px']:9.1f} {r['offset_pct']:6.2f} {r['area_ratio']:6.2f} {r['sam_score']:5.2f}")
+    print(f"wrote {os.path.join(a.out, 'parts.json')} and parts_sheet.png")
+
+
+if __name__ == "__main__":
+    main()
