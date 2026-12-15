@@ -36,7 +36,8 @@ import struct
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from depth_estimate import MODEL, _check_deps, estimate  # noqa: E402
+import depth_estimate as de  # noqa: E402
+from depth_estimate import _check_deps, estimate  # noqa: E402
 
 
 def read_exr(path):
@@ -134,10 +135,12 @@ def main():
     ap.add_argument("--exclude", default="", help="Cryptomatte names (prefixes) that are not the object: set,floor")
     ap.add_argument("--min-width", type=int, default=1000, help="upscale the window to at least this width (display only)")
     ap.add_argument("--photo-mask", help="photo silhouette PNG from photo_mask.py (white = object)")
+    ap.add_argument("--non-commercial", action="store_true", help="use depth_estimate.py's non-commercial model (licence printed)")
     ap.add_argument("--cache", help="folder for whole-frame estimates (default: <out>/../.depth_cache)")
     ap.add_argument("--out", required=True)
     a = ap.parse_args()
     _check_deps()
+    de.use_model(de.NC_MODEL if a.non_commercial else None, a.non_commercial)
     import numpy as np
     from PIL import Image, ImageDraw
 
@@ -153,7 +156,7 @@ def main():
 
     def whole_frame(path, img):
         """Estimate on the whole aligned frame once; reuse it for every --box."""
-        st = os.stat(path); tag = "".join(ch_ if ch_.isalnum() else "_" for ch_ in MODEL)
+        st = os.stat(path); tag = "".join(ch_ if ch_.isalnum() else "_" for ch_ in de.MODEL)
         key = os.path.join(cache, f"{os.path.basename(path)}.{st.st_size}.{int(st.st_mtime)}.{tag}.npy")
         if not os.path.exists(key):
             np.save(key, estimate(img))
@@ -213,7 +216,7 @@ def main():
         rel, con = views(z, m, f, cx, cy, img); y = i * (th + 24)
         for j, t in enumerate((img, rel, con)):
             sheet.paste(t, (j * tw, y + 24))
-        dr.text((6, y + 6), f"{lab} | {MODEL}", fill="black")
+        dr.text((6, y + 6), f"{lab} | {de.MODEL}", fill="black")
     sheet.save(os.path.join(a.out, "sheet.png"))
     g = np.asarray(P.convert("L"), float) * 0.7; c = np.stack([g] * 3, -1)
     c[sig & (D < 0)] = [230, 40, 40]; c[sig & (D > 0)] = [40, 90, 230]; c[outline] = [235, 200, 0]
@@ -222,7 +225,7 @@ def main():
     ImageDraw.Draw(key).text((4, 4), "red = real surface closer to camera than model, blue = farther"
                              + (", yellow = model over photo background (outline)" if a.photo_mask else ""), fill="black")
     key.save(os.path.join(a.out, "diff.png"))
-    rep = dict(model=MODEL, box=[x0, y0, x1, y1], framing=framing,
+    rep = dict(model=de.MODEL, box=[x0, y0, x1, y1], framing=framing,
                floor_median_m_by_framing={k: v[0] for k, v in tried.items()}, object_depth_range_m=ext,
                floor_median_m=float(np.median(np.abs(zr - zt)[me])), floor_p90_m=floor_p90,
                floor_p90_pct_of_range=100 * floor_p90 / ext,
