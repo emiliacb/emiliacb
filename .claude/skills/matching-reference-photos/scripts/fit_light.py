@@ -116,25 +116,39 @@ def read_ids(path):
     return obj, ids
 
 
+RATIOS = (0.0, 0.25, 0.5, 1.0, 1.5, 2.0, 3.0, 4.0, 6.0, 8.0, 12.0)   # sun : sky
+GAMMAS = (0.7, 0.85, 1.0, 1.2, 1.45)                                   # the photo's unknown tone curve
+
+
 def fit_dir(I, sky, sun, part, drop):
-    """Per-part least squares of I = a + s*sky + b*sun. Each candidate drops its own worst `drop`
-    percent of pixels (markings, highlights, glass, metal) and is fitted again, so no candidate
-    is judged on pixels chosen for another. Returns (error, prediction, coefficients, kept)."""
+    """One light for the whole object: I = a + rho_k * (sky + t*sun)^g, with an albedo rho_k per
+    part (its paint), one sun-to-sky ratio t, one tone exponent g and one offset a. Each candidate
+    drops its own worst `drop` percent of pixels (markings, highlights, glass, metal) and is fitted
+    again, so no candidate is judged on pixels chosen for another.
+    Returns (error, prediction, (t, g, a, rho), kept)."""
     import numpy as np
-    keep = np.ones(len(I), bool)
-    for it in range(2):
-        pred = np.empty_like(I); coefs = {}
-        for k in np.unique(part):
-            m = part == k
-            A = np.stack([np.ones(m.sum()), sky[m], sun[m]], 1)
-            km = keep[m]
-            c = np.linalg.lstsq(A[km], I[m][km], rcond=None)[0] if km.sum() > 8 else np.zeros(3)
-            c = np.maximum(c, 0)
-            pred[m] = A @ c; coefs[int(k)] = c
-        r = np.abs(I - pred)
-        if it == 0:
-            keep = r <= np.percentile(r, 100 - drop)
-    return float(np.mean(r[keep] ** 2)), pred, coefs, keep
+    uq, pk = np.unique(part, return_inverse=True); K = pk.max() + 1
+    best = None
+    for t in RATIOS:
+        base = sky + t * sun
+        for g in GAMMAS:
+            L = np.maximum(base, 0) ** g
+            keep = np.ones(len(I), bool)
+            for it in range(2):
+                w = keep.astype(float); off = 0.0
+                for _ in range(3):   # alternate albedo per part and the common offset
+                    rho = np.bincount(pk, w * (I - off) * L, K) / np.maximum(np.bincount(pk, w * L * L, K), 1e-12)
+                    rho = np.maximum(rho, 0)
+                    off = float(np.sum(w * (I - rho[pk] * L)) / max(w.sum(), 1))
+                    off = max(off, 0.0)
+                pred = off + rho[pk] * L
+                r = np.abs(I - pred)
+                if it == 0:
+                    keep = r <= np.percentile(r, 100 - drop)
+            e = float(np.mean(r[keep] ** 2))
+            if best is None or e < best[0]:
+                best = (e, pred, (t, g, off, rho, uq), keep)
+    return best
 
 
 def ang(a1, e1, a2, e2):
@@ -198,14 +212,15 @@ def run(a):
     _, pred, coefs, keep = fit_dir(Iv, skyv, sun_at(az, el), pv, a.drop)
     good = [t for t in scored if t[0] <= err * 1.10]
     spread = max(ang(az, el, t[1], t[2]) for t in good)
-    ratio = sum(c[2] for c in coefs.values()) / max(sum(c[1] for c in coefs.values()), 1e-6)
+    ratio = coefs[0]; gamma = coefs[1]
     r2 = 1 - err / max(float(np.var(Iv[keep])), 1e-12)
     # sheet over the whole object
     sun_full = cache[(round(az % 360, 2), round(el, 2))][0]
-    full = np.zeros_like(I); default = np.mean(np.array(list(coefs.values())), 0)
-    for k in np.unique(pid[m]):
-        c = coefs.get(int(k), coefs.get(-1, default)); mk = m & (pid == k)
-        full[mk] = c[0] + c[1] * skyimg[mk] + c[2] * sun_full[mk]
+    t, g, off, rho, uq = coefs
+    lut = dict(zip(uq.tolist(), rho.tolist())); dflt = float(np.median(rho))
+    rmap = np.vectorize(lambda v: lut.get(int(v), lut.get(-1, dflt)))(pid[m])
+    full = np.zeros_like(I)
+    full[m] = off + rmap * np.maximum(skyimg[m] + t * sun_full[m], 0) ** g
     to8 = lambda x: np.clip(255 * np.where(x <= 0.0031308, 12.92 * x, 1.055 * np.maximum(x, 0) ** (1 / 2.4) - 0.055), 0, 255).astype(np.uint8)
     ph = np.asarray(P).copy()
     pr = np.zeros(ph.shape, np.uint8); pr[m] = to8(full[m])[:, None]
@@ -216,10 +231,10 @@ def run(a):
     sh = Image.new("RGB", (3 * pans[0].size[0] + 20, pans[0].size[1] + 44), "white"); dr = ImageDraw.Draw(sh)
     for i, pn in enumerate(pans):
         sh.paste(pn, (i * (pn.size[0] + 10), 44))
-    dr.text((4, 4), f"sun_light(az={az:.0f}, el={el:.0f})  sun/sky {ratio:.2f}  R2 {r2:.2f}  spread {spread:.0f} deg  ({int(keep.sum())} of {len(keep)} px kept)", fill="black")
-    dr.text((4, 22), "photo | matte model under that sun and sky, fitted per part (cast shadows included) | residual: red = photo brighter, blue = darker", fill="black")
+    dr.text((4, 4), f"sun_light(az={az:.0f}, el={el:.0f})  sun/sky {ratio:.2f}  tone g {gamma:.2f}  R2 {r2:.2f}  spread {spread:.0f} deg  ({int(keep.sum())} of {len(keep)} px kept)", fill="black")
+    dr.text((4, 22), "photo | matte model under that sun and sky, one light, one albedo per part (cast shadows included) | residual: red = photo brighter, blue = darker", fill="black")
     os.makedirs(a.out, exist_ok=True); sh.save(os.path.join(a.out, "sheet.png"))
-    json.dump({"az": round(float(az), 1), "el": round(float(el), 1), "sun_to_sky": round(float(ratio), 3), "r2": round(float(r2), 3),
+    json.dump({"az": round(float(az), 1), "el": round(float(el), 1), "sun_to_sky": round(float(ratio), 3), "tone_gamma": gamma, "r2": round(float(r2), 3),
                "spread_deg": round(spread, 1), "renders": len(cache) + 1}, open(os.path.join(a.out, "fit.json"), "w"), indent=1)
     print(f"sun_light(az={az:.0f}, el={el:.0f})   sun/sky {ratio:.2f}   R2 {r2:.2f}   spread {spread:.0f} deg   -> {a.out}/sheet.png")
     if spread > 30:
