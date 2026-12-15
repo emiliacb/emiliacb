@@ -33,18 +33,24 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 
 
-def lit_scene(src, light):
-    """The scene with every material matte grey and only `light` (Jolteon lines) as lighting."""
+def lit_scene(src, light, scale=1.0):
+    """The scene with every material matte grey and only `light` (Jolteon lines) as lighting,
+    rendered at `scale` times the scene's resolution."""
     keep = []
     for ln in open(src).read().splitlines():
         t = ln.strip()
         if re.match(r"(env|sun_light|area_light|point_light|clear_lights|incident)\s*\(", t):
             continue
+        m = re.match(r'(\s*import\(\s*")([^"]+)(".*)', ln)
+        if m and not os.path.isabs(m.group(2)):       # candidates are written elsewhere: keep the path valid
+            ln = m.group(1) + os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(src)), m.group(2))) + m.group(3)
         if re.match(r"(import|box|sphere|cyl|torus|plane)\s*\(", t):
             ln = ln + ' | mat("matte_grey", base=(0.5,0.5,0.5), rough=1, metallic=0)'
         if re.match(r"render\s*\(", t):
-            res = re.search(r"res\s*=\s*\([^)]*\)", t)
-            ln = f'render(engine="pt", {res.group(0) if res else "res=(1024,1024)"}, spp=8, tone="standard", denoise="atrous", ev=0, seed=1, strict=false)'
+            res = re.search(r"res\s*=\s*\(\s*(\d+)\s*,\s*(\d+)\s*\)", t)
+            w, h = (int(res.group(1)), int(res.group(2))) if res else (1024, 1024)
+            w, h = max(32, round(w * scale)), max(32, round(h * scale))
+            ln = f'render(engine="pt", res=({w},{h}), spp=8, tone="standard", denoise="atrous", ev=0, seed=1, strict=false)'
         keep.append(ln)
     return "clear_lights()\n" + "\n".join(keep) + "\n" + light + "\n"
 
@@ -57,10 +63,12 @@ def render_lin(scene_src, light, a, tag):
     d = os.path.join(a.out, "renders"); os.makedirs(d, exist_ok=True)
     jf, raw, out = (os.path.join(d, tag + x) for x in (".jolt", "_raw.png", ".png"))
     if not os.path.exists(out):
-        open(jf, "w").write(lit_scene(scene_src, light))
+        open(jf, "w").write(lit_scene(scene_src, light, a.scale))
         r = subprocess.run([JOLT, "eval", jf, "--no-strict", "--out", raw], capture_output=True, text=True)
         if r.returncode:
             sys.exit(r.stdout[-600:] + r.stderr[-600:])
+        if a.scale != 1.0:                       # back to the scene's own size before any alignment
+            im = Image.open(raw); im.resize(scene_size(scene_src), Image.BILINEAR).save(raw)
         if a.align:
             r = subprocess.run(a.align.format(raw=raw, out=out), shell=True, capture_output=True, text=True)
             if r.returncode:
@@ -69,6 +77,14 @@ def render_lin(scene_src, light, a, tag):
             os.replace(raw, out)
     im = np.asarray(Image.open(out).convert("RGB"), float)
     return srgb_to_lin(im) @ np.array([0.2126, 0.7152, 0.0722])
+
+
+def scene_size(src):
+    for ln in open(src).read().splitlines():
+        m = re.match(r"\s*render\s*\(.*res\s*=\s*\(\s*(\d+)\s*,\s*(\d+)\s*\)", ln)
+        if m:
+            return int(m.group(1)), int(m.group(2))
+    return 1024, 1024
 
 
 JOLT = os.environ.get("JOLTEON", os.path.expanduser("~/src/jolteon/target/release/jolteon"))
@@ -163,6 +179,9 @@ def run(a):
     from quadrants import box_blur
     P = Image.open(a.photo).convert("RGB")
     obj, ids = read_ids(a.exr)
+    if ids is None:
+        from depth_compare import EXR_HELP
+        print(f"warning: {a.exr} has no Cryptomatte ids, so every part gets one albedo. " + EXR_HELP)
     if obj.shape != (P.size[1], P.size[0]):
         sys.exit(f"exr {obj.shape[::-1]} must match the photo {P.size}")
     I = srgb_to_lin(np.asarray(P, float)) @ np.array([0.2126, 0.7152, 0.0722])
@@ -190,8 +209,16 @@ def run(a):
             cache[key] = (img, img[ys, xs])
         return cache[key][1]
 
+    def prefetch(dirs):                          # render the missing candidates --jobs at a time
+        from concurrent.futures import ThreadPoolExecutor
+        todo = list({(round(az % 360, 2), round(el, 2)): (az, el) for az, el in dirs
+                     if (round(az % 360, 2), round(el, 2)) not in cache}.values())   # one render per key
+        with ThreadPoolExecutor(max(1, a.jobs)) as ex:
+            list(ex.map(lambda d: sun_at(*d), todo))
+
     score = lambda az, el: fit_dir(Iv, skyv, sun_at(az, el), pv, a.drop)[0]
     cands = [(az, el) for el in (5, 20, 35, 50, 65, 80) for az in range(0, 360, 20)] + [(0, 89)]
+    prefetch(cands)
     scored = sorted((score(az, el), az, el) for az, el in cands)
     starts = []                                  # refine from the 3 best basins, not only the best point
     for t in scored:
@@ -204,6 +231,7 @@ def run(a):
             az0, el0 = best[1], best[2]
             loc = [((az0 + da) % 360, min(89.0, max(1.0, el0 + de))) for da in (-step, 0, step) for de in (-step, 0, step)]
             done = {(t[1], t[2]) for t in scored}
+            prefetch([d for d in loc if d not in done])
             new_ = [(score(az, el), az, el) for az, el in loc if (az, el) not in done]
             scored += new_
             best = min([best] + new_)
@@ -248,6 +276,8 @@ def main():
     ap.add_argument("--align", help="shell command turning {raw} into {out}, aligned like your render")
     ap.add_argument("--box", help="x0,y0,x1,y1: fit only inside this box (full-size px)")
     ap.add_argument("--samples", type=int, default=30000)
+    ap.add_argument("--scale", type=float, default=1.0, help="render the candidates at this fraction of the scene's resolution, then scale them back up")
+    ap.add_argument("--jobs", type=int, default=max(1, (os.cpu_count() or 2) // 2), help="candidate renders run at once")
     ap.add_argument("--drop", type=float, default=25.0, help="percent of worst-fitting pixels dropped before the final fit")
     a = ap.parse_args()
     try:
