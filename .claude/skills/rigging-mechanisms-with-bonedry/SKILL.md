@@ -11,11 +11,18 @@ BoneDry solves the motion on the as-modelled GLB; Jolteon renders that same GLB,
 **REQUIRED:** modeling-with-sculta; directing-videos and rendering-animations-with-jolteon (animatic and user feedback first, frame loop, encode).
 
 ## 1. Motion inventory
-Before rigging, one row per moving part: part, moves relative to, joint type, pivot and axis (model Z-up coords), range and stops, driven by, phase. Each value gets a source (reference, manual, geometry) or "assumed". Go through every GLB part, riders included (glass, handles, caps on a moving part). Ask the user what the references leave open.
+The `.bd` file starts with this comment block, one line per GLB part, static parts too:
+```
+# part | moves with | joint | pivot, axis (Z-up) | range, stops | driven by | phase | source
+# door | body | hinge | (x,y,z), (0,0,1) | 0..95, stop | door hinge | 2 | manual p.4
+# door_handle | door | fixed | (x,y,z) | - | - | 2 | geometry
+```
+Source is the reference line, "geometry" or "assumed". Riders (glass, handles, caps) move with the part they sit on. Every "assumed" line becomes a question in the animatic report to the user.
 
 ## 2. Model
 - One named part per rigid body. Pivots need not be at the origin: `.bd` anchors are world coords, the same Z-up coords as the `.sculta`.
 - BoneDry's `.glb` keeps one material per part: render the model GLB, never BoneDry's.
+- Same-shape parts share one scaled mesh in Sculta's GLB. BoneDry bakes the scale (world bounds identical) and their pose lines render exact (0 px): no de-instanced copy needed.
 - A real overlap between parts is a model fix, not a `contact_exclude`.
 - A brace that locks dead straight is singular (0.74 mm residual, fold side picked by the solver). Pre-bent 2°, it folds toward the bend (0.1–0.16 mm).
 

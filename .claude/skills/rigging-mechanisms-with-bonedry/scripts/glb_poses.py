@@ -163,10 +163,14 @@ def selftest():
     sys.exit(0 if worst < 1e-9 else 1)
 
 
+SCALES = {}   # leaf-node scale of instanced parts (Sculta reuses one mesh, scaled), for mesh_bounds
+
+
 def node_world(g, tracks, t, use_anim):
     """World (R, T) of every mesh node; animated values at time t if use_anim, else static TRS.
     Also returns whether every animated value fell on a key."""
     out, on_keys = {}, [True]
+    scales = SCALES
 
     def local(i):
         n = g["nodes"][i]
@@ -178,7 +182,9 @@ def node_world(g, tracks, t, use_anim):
             if "rotation" in tk:
                 Q, ok = sample(*tk["rotation"], t, True); on_keys[0] &= ok
         if "scale" in n and any(abs(s - 1) > 1e-6 for s in n["scale"]):
-            sys.exit("node %s has a scale; only rigid parts are supported" % n.get("name"))
+            if n.get("children") or (use_anim and i in tracks):
+                sys.exit("node %s: a scale on an animated or parent node is not supported" % n.get("name"))
+            scales[n.get("name", "node%d" % i)] = tuple(n["scale"])   # leaf instance: bounds only
         if "matrix" in n:
             sys.exit("node %s uses a matrix; only TRS nodes are supported" % n.get("name"))
         return qmat(Q), T
@@ -197,15 +203,16 @@ def node_world(g, tracks, t, use_anim):
     return out, on_keys[0]
 
 
-def mesh_bounds(g, binb, name, R, T):
+def mesh_bounds(g, binb, name, R, T, scaled=False):
     """World bbox (Y-up) of a named node's mesh under (R, T)."""
     lo, hi = [1e30]*3, [-1e30]*3
     for n in g["nodes"]:
         if n.get("name") != name or "mesh" not in n:
             continue
         for pr in g["meshes"][n["mesh"]]["primitives"]:
+            sc = SCALES.get(name, (1, 1, 1)) if scaled else (1, 1, 1)
             for p in accessor(g, binb, pr["attributes"]["POSITION"]):
-                w = tuple(a + b for a, b in zip(mv(R, p), T))
+                w = tuple(a + b for a, b in zip(mv(R, tuple(x * k for x, k in zip(p, sc))), T))
                 lo = [min(x, y) for x, y in zip(lo, w)]; hi = [max(x, y) for x, y in zip(hi, w)]
     return lo, hi
 
@@ -217,7 +224,7 @@ def check_model(model, g, binb, rest, parts):
     for p in parts:
         if p not in mrest:
             print("MISSING: part %r is not a node of %s" % (p, model)); bad += 1; continue
-        a = mesh_bounds(g, binb, p, *rest[p]); b = mesh_bounds(gm, bm, p, *mrest[p])
+        a = mesh_bounds(g, binb, p, *rest[p]); b = mesh_bounds(gm, bm, p, *mrest[p], scaled=True)
         err = max(abs(x - y) for x, y in zip(a[0] + a[1], b[0] + b[1]))
         if err > 1e-4:
             print("MISMATCH: %s mesh bounds differ by %.4g m between the clip and %s" % (p, err, model)); bad += 1
