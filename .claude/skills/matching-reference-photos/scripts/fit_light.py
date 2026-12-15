@@ -177,15 +177,23 @@ def run(a):
         return cache[key][1]
 
     score = lambda az, el: fit_dir(Iv, skyv, sun_at(az, el), pv, a.drop)[0]
-    cands = [(az, el) for el in (5, 25, 45, 65) for az in range(0, 360, 30)] + [(0, 88)]
+    cands = [(az, el) for el in (5, 20, 35, 50, 65, 80) for az in range(0, 360, 20)] + [(0, 89)]
     scored = sorted((score(az, el), az, el) for az, el in cands)
-    best = scored[0]
-    for step in (12.0, 6.0, 3.0, 1.5):          # refine around the best
-        az0, el0 = best[1], best[2]
-        loc = [((az0 + da) % 360, min(89.0, max(1.0, el0 + de))) for da in (-step, 0, step) for de in (-step, 0, step)]
-        done = {(t[1], t[2]) for t in scored}
-        scored += [(score(az, el), az, el) for az, el in loc if (az, el) not in done]
-        scored.sort(); best = scored[0]
+    starts = []                                  # refine from the 3 best basins, not only the best point
+    for t in scored:
+        if all(ang(t[1], t[2], s0[1], s0[2]) > 25 for s0 in starts):
+            starts.append(t)
+        if len(starts) == 3:
+            break
+    for best in starts:
+        for step in (10.0, 5.0, 2.5, 1.25):
+            az0, el0 = best[1], best[2]
+            loc = [((az0 + da) % 360, min(89.0, max(1.0, el0 + de))) for da in (-step, 0, step) for de in (-step, 0, step)]
+            done = {(t[1], t[2]) for t in scored}
+            new_ = [(score(az, el), az, el) for az, el in loc if (az, el) not in done]
+            scored += new_
+            best = min([best] + new_)
+    scored.sort(); best = scored[0]
     err, az, el = best
     _, pred, coefs, keep = fit_dir(Iv, skyv, sun_at(az, el), pv, a.drop)
     good = [t for t in scored if t[0] <= err * 1.10]
