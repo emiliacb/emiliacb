@@ -8,13 +8,16 @@ Each cell sheet has two rows of panels, all enlarged the same:
     ones included (local contrast is normalised first), coloured by which way it runs on screen
     (legend in the panel). A line that rises in one and falls in
     the other changes colour even where the two lines sit in the same place.
+    unmatched lines: every line of the photo with no render line running the same way within
+    the camera error (--cam-err), red, and the reverse, cyan. The matching is done by the
+    script, so a line can't be paired by eye with a neighbour that happens to agree.
 plus `grid.png` (the photo with the grid and cell ids) and `index.json`.
 
 Go through the cells one by one, in order, and write for each what differs (SKILL.md 4b).
 A cell that holds a difference you can't read at this size: split it with --cell.
 
 Usage:
-    python3 quadrants.py --photo p.png --render r.png --out q/              # 3x3 grid
+    python3 quadrants.py --photo p.png --render r.png --cam-err 5.1 --out q/   # 3x3 grid
     python3 quadrants.py --photo p.png --render r.png --grid 4x4 --exr r.exr --out q/
     python3 quadrants.py --photo p.png --render r.png --cell r1c2 --out q/  # split one cell of the
                                                                              # last grid into 2x2
@@ -97,10 +100,9 @@ def hue_rgb(deg):
     return tuple(int(255 * v) for v in colorsys.hsv_to_rgb((deg % 180) / 180.0, 0.9, 1.0))
 
 
-def direction(img):
-    """Edge pixels coloured by the direction of the line they belong to (structure tensor)."""
+def line_field(img):
+    """(line angle 0..180 deg on screen, line mask) from the structure tensor of the image."""
     import numpy as np
-    from PIL import Image, ImageDraw
     a = box_blur(np.asarray(img.convert("L"), float), 1)
     gx = np.zeros_like(a); gy = np.zeros_like(a)
     gx[:, 1:-1] = a[:, 2:] - a[:, :-2]; gy[1:-1] = -(a[2:] - a[:-2])   # y up on screen
@@ -108,7 +110,14 @@ def direction(img):
     jxx, jyy, jxy = box_blur(gx * gx, r), box_blur(gy * gy, r), box_blur(gx * gy, r)
     grad = 0.5 * np.degrees(np.arctan2(2 * jxy, jxx - jyy))
     line = (grad + 90.0) % 180.0
-    m = soft_edges(img)
+    return line, soft_edges(img)
+
+
+def direction(img):
+    """Edge pixels coloured by the direction of the line they belong to (structure tensor)."""
+    import numpy as np
+    from PIL import Image, ImageDraw
+    line, m = line_field(img)
     hsv = np.zeros(line.shape + (3,), np.uint8)
     hsv[..., 0] = (line / 180.0 * 255).astype(np.uint8); hsv[..., 1] = 230; hsv[..., 2] = 255 * m
     rgb = np.asarray(Image.fromarray(hsv, "HSV").convert("RGB")).copy()
@@ -121,7 +130,41 @@ def direction(img):
     return out
 
 
-def sheet(P, R, cid, box, scale):
+def unmatched(Pu, Ru, radius, angle_tol):
+    """Lines of one image with no line of the same direction within `radius` px in the other.
+
+    Each line is matched automatically, so a photo line can't be paired by eye with a nearby
+    line that happens to agree. Red: photo lines with no same-direction render line near
+    them. Cyan: the reverse. Dim grey: lines that have a partner."""
+    import numpy as np
+    from PIL import Image, ImageDraw
+    lp, mp = line_field(Pu); lr, mr = line_field(Ru)
+    r = max(1, int(round(radius)))
+
+    def near(mask):   # dilate a mask by r px (box)
+        return box_blur(mask.astype(float), r) > 1e-6
+
+    def has_partner(la, ma, lb, mb):
+        ok = np.zeros_like(ma)
+        for c in range(0, 180, 4):
+            d = np.abs(((lb - c + 90) % 180) - 90)
+            cand = near(mb & (d <= angle_tol + 2))
+            da = np.abs(((la - c + 90) % 180) - 90)
+            sel = ma & (da <= 2)
+            ok |= sel & cand
+        return ok
+
+    okp = has_partner(lp, mp, lr, mr); okr = has_partner(lr, mr, lp, mp)
+    out = np.full(mp.shape + (3,), 18, np.uint8)
+    out[(mp & okp) | (mr & okr)] = [90, 90, 90]
+    out[mr & ~okr] = [40, 220, 230]; out[mp & ~okp] = [235, 50, 50]
+    im = Image.fromarray(out)
+    ImageDraw.Draw(im).text((6, 6), f"red: photo line, no render line within {radius:.0f} px running the same way (±{angle_tol:.0f}°); "
+                                     "cyan: the reverse; grey: matched", fill=(240, 240, 240))
+    return im
+
+
+def sheet(P, R, cid, box, scale, cam_err=None, angle_tol=10.0):
     import numpy as np
     from PIL import Image, ImageDraw
     w, h = P.size
@@ -140,8 +183,11 @@ def sheet(P, R, cid, box, scale):
         out.paste(pn, (i * (size[0] + 10), 26))
         dr.text((i * (size[0] + 10) + 4, 6), f"{cid} {nm}", fill="black")
     y2 = size[1] + 26
-    for i, (pn, nm) in enumerate(((direction(Pu), "photo: line direction (colour = which way each line runs)"),
-                                  (direction(Ru), "render: line direction, same colours"))):
+    tol = (cam_err if cam_err is not None else 2.0) * scale
+    row2 = [(direction(Pu), "photo: line direction (colour = which way each line runs)"),
+            (direction(Ru), "render: line direction, same colours"),
+            (unmatched(Pu, Ru, tol, angle_tol), "unmatched lines (radius = camera error" + ("" if cam_err else ", NOT GIVEN: 2 px") + ")")]
+    for i, (pn, nm) in enumerate(row2):
         out.paste(pn, (i * (size[0] + 10), y2 + 26))
         dr.text((i * (size[0] + 10) + 4, y2 + 6), f"{cid} {nm}", fill="black")
     dr.text((4 * (size[0] + 10) - 300, 6), f"box {box}", fill="black")
@@ -157,6 +203,9 @@ def main():
     ap.add_argument("--exr", help="render EXR: skip cells where the object covers < --min-cover")
     ap.add_argument("--min-cover", type=float, default=0.01)
     ap.add_argument("--min-width", type=int, default=700, help="each panel is enlarged to at least this width")
+    ap.add_argument("--cam-err", type=float, help="this photo's camera error in px (SKILL.md 4a step 3): the radius within which a "
+                    "render line counts as the same line as a photo line in the unmatched-lines panel")
+    ap.add_argument("--angle-tol", type=float, default=10.0, help="two lines run the same way within this angle (deg)")
     a = ap.parse_args()
     try:
         import numpy as np  # noqa: F401
@@ -196,7 +245,7 @@ def main():
                 continue
             scale = max(1.0, a.min_width / (box[2] - box[0]))
             fn = f"cell_{cid}.png"
-            sheet(P.crop(box), R.crop(box), cid, box, scale).save(os.path.join(a.out, fn))
+            sheet(P.crop(box), R.crop(box), cid, box, scale, a.cam_err, a.angle_tol).save(os.path.join(a.out, fn))
             index["cells"][cid] = {"box": list(box), "cover": cover, "sheet": fn, "notes": ""}
     g.save(os.path.join(a.out, f"grid{('_' + a.cell) if a.cell else ''}.png"))
     json.dump(index, open(idx_path, "w"), indent=1)
