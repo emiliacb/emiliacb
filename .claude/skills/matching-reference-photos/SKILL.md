@@ -55,7 +55,7 @@ For each key photo (at least the side, the top or a three-view, and two 3/4 view
 1. Estimate the photo's lens and **fix it**: a telephoto shot (flat perspective, distant subject) needs a narrow lens, a close wide shot a wide one. Lens and distance trade off against each other, so solving for both at once drifts; free the lens only when the landmarks are well spread in depth, and keep it fixed in a near-flat view (profile, top).
 2. **Solve the camera, don't iterate by hand.** Mark landmarks on the photo, spread in depth and more than the fit has unknowns: tips, wheel centres, a canopy frame, a corner. Project the same 3D points from the GLB and fit `pos/target` by least squares (Gauss–Newton or Levenberg–Marquardt in numpy). Hold 1–2 landmarks out as a check. Use the same aspect and crop as the photo.
    - Take each landmark's 3D position **from the GLB** (vertex or part bounds), not from a data sheet: the drawing's tip or corner is often not the model's.
-   - Name each landmark so it is the same physical point in both: the point you mark in the photo must be the point you take from the GLB (outer lip or inner joint, tip or root). A mismatch gives a false residual.
+   - Name each landmark so it is the same physical point in both: the point you mark in the photo must be the point you take from the GLB (an outer or an inner edge, a tip or a root). A mismatch gives a false residual.
    - Mark landmarks on the photo on enlarged crops.
    - Too few landmarks: add measured edges (below) to the fit, or use another photo.
    - Report the fit as RMS residual in px and in % of the object's length.
@@ -110,8 +110,8 @@ Above it, a table of the solved cameras: photo, variant, landmarks used, fit and
 
 - **What the photo shows**, in words. Describe the shape, not the outline:
   - where it starts and ends;
-  - the section: round, D, flat-sided, a scoop;
-  - how far it stands off the body, and how deep the opening goes;
+  - the section: round, oval, flat-sided, square, a channel;
+  - how far it stands off what is behind it, and how deep any hollow goes;
   - which edges are sharp and which are blended;
   - where the light falls.
 - **Read the shading as shape:**
@@ -121,7 +121,7 @@ Above it, a table of the solved cameras: photo, variant, landmarks used, fit and
   - a panel line shows an edge.
 - **3D cause:** the geometry that would produce what the photo shows. For example, for a kettle: "the spout is a separate tapered tube joined to the body by a fillet, its tip is cut at 30° and flared, the inside goes dark within 2 cm". A cause is never "the outline is off".
 - **Fix** the generator, re-render the **same** crops, and look again. A row is closed only when the crops look alike, and you say so in the "Re-checked" column.
-- **A number never closes what you can see.** If the crops show a different form (an edge thicker or rounder, an opening deeper, another section, a part standing off), a matching point, a small residual or a triangulated position does not close the row: where a part is and what shape it has are separate checks. Close it only when the crops and the depth images look alike.
+- **A number never closes what you can see.** If the crops show a different form (another section, curvature, thickness or depth), a matching point, a small residual or a triangulated position does not close the row: where a part is and what shape it has are separate checks. Close it only when the crops and the depth images look alike.
 - **Fix in the same round what you can see.** Every difference clearly larger than the camera error is yours to fix now, starting with the critical parts: don't stop at listing it, and don't wait for a perfect photo or for the user. Work through the rows until the crops look alike or you can't tell what the 3D shape is; only then leave a row open, and say why. Report what you changed, with before and after crops, not only what you saw.
 - Render the crops with the **path tracer** at enough samples to read glass and dark cavities. A fast or raster engine lights cavities and darkens glass, and the comparison lies.
 - Project each crop box through the solved camera **with occlusion** (depth test against the model): don't crop a feature that is hidden behind another in that photo.
@@ -149,8 +149,24 @@ A beauty render and an outline both hide form: a flat panel and a curved one can
 - What it can't see: details smaller than the floor (usually 2–5 % of the part's depth range), glass, polished metal, thin parts against the sky. Paint and lettering can show up as relief: that is why the render needs the same markings. Flat side views are the weakest.
 - A difference found only here is a lead, not a fix: confirm it in the photo's shading or in another photo before changing the model.
 
+## 4e. Compare with at least five methods, in rounds
+Each method sees different errors, and each one alone lets you fool yourself. Use **all** of these on every aligned photo, every round:
+1. **Blind description.** Before you look at the render, write what the photo shows for each critical part (4b, "What the photo shows").
+2. **Part crops**, photo | render, path-traced (4b).
+3. **Quadrants.** `scripts/quadrants.py` cuts the photo and the render into a grid and writes one sheet per cell: photo, render, blend, edge maps. Read every cell, in order, and write a note for each in its `index.json`, including "nothing differs" and what you checked. Split any cell whose difference you can't read at that size (`--cell`).
+4. **Blend and edges**: the red/cyan blend and the edge panel of each cell. Lines that run apart are forms that differ.
+5. **Drawing.** `scripts/draw_overlay.py` (Clipen). Draw the form lines of each critical part on the photo first: outlines, edges, section lines, where shading turns and where shadows start. Then draw the same lines on the render without copying the first drawing, and lay the two drawings over each other (`--pair`). Where red and cyan part, the shapes differ.
+6. **Depth** of the model and of the photo (4d).
+7. **Adversarial review.** Give `reviewer.md` and the images only (crops, cell sheets, drawings, depth) to a **fresh** reviewer each round. Never tell it what you found or fixed. Answer every row of its tables in `DIFFS.md`: fixed, with before and after crops, or why not, shown with an image. A number is never an answer.
+
+A row of `DIFFS.md` closes only when every method that can see that part agrees. Any method that shows a difference reopens it.
+
+**Rounds.** One round = all methods on all aligned photos → fix every difference larger than the camera error → re-render → all methods again → reviewer. Keep going round after round. Stop only when, two rounds in a row, the reviewer finds no form difference in the critical parts that you haven't fixed or shown to be the camera's. Write each round's changes and the reviewer's top-5 in `DIFFS.md`.
+
+If you can't start a subagent yourself, end each round with the line `REVIEW NEEDED` followed by the image files, and stop: whoever runs you will run `reviewer.md` on them and give you its tables. Then go on with the next round.
+
 ## 4c. Show the user before finals
-Send the sweep sheet, the photo matches, the feature crops and `DIFFS.md` to the user, with the differences you still see, and **wait for feedback** before final renders. The user sees errors that the numbers hide. If you are a subagent, returning your report with those paths **is** the wait: stop there.
+When the rounds of 4e are over, send the sweep sheet, the photo matches, the feature crops, the cell notes, the drawings and `DIFFS.md` to the user, with the differences you still see, and **wait for feedback** before final renders. The user sees errors that the numbers hide. If you are a subagent, returning your report with those paths **is** the wait: stop there.
 
 ## When references disagree
 - **Sister variants** (another country's version, a later upgrade, a museum airframe): use them for shapes they share, never for the parts that differ (tanks, antennas, paint). Mark every photo with its variant in `SOURCES.md` and say in `DIFFS.md` which rows rely on a sister variant.
@@ -159,6 +175,7 @@ Photos of the exact variant beat drawings: three-views are often redrawn, low-re
 
 ## 5. Done when
 - Every critical part has its close comparison and its depth images (4d), with the form described in `DIFFS.md`.
+- Every aligned photo went through all the methods of 4e, and the last two reviewer rounds found no unfixed form difference in the critical parts.
 - Every compared photo has its lighting solved from its shadows (4a2), or the reason it couldn't be.
 - Every feature in `FEATURES.md` has been compared photo | render from at least two angles, and every row of `DIFFS.md` is closed or listed as remaining.
 - Every view of the sweep has a photo next to it, or the gap is written down.
@@ -175,6 +192,7 @@ Photos of the exact variant beat drawings: three-views are often redrawn, low-re
 - Moving the camera until each part lines up on its own: the overlay then proves nothing.
 - Comparing only silhouettes or outline overlays: they check the camera, not the shape.
 - Explaining away a difference the crops show with a measurement of where one point is.
+- Reviewing your own work and finding it good: use the fresh reviewer, and answer it with images.
 - Comparing crops from a camera that is a few percent off: every difference you then see is the camera's, not the model's.
 - Listing a difference as a number ("40 px lower") without saying what the real shape is and what geometry makes it.
 - Fixing a difference and not re-rendering the same crop to look again.

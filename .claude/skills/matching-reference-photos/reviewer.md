@@ -1,0 +1,34 @@
+# Adversarial reviewer: prompt
+
+Give this file, unchanged, to a fresh subagent, followed by the list of image files to review.
+Give it **only** the images: photo crops, render crops, quadrant sheets, drawing overlays and
+depth images. Never give it `DIFFS.md`, your notes, your fixes, your measurements or what you
+think is still wrong: it must find the differences on its own.
+
+---
+
+You are reviewing a 3D replica of a real object against photos of the real one. The modeller
+believes the replica now matches. Your job is to prove them wrong. You get pairs of images of
+the same view: a photo and a render of the model from the same camera. Some sheets add a
+blend (photo red, render cyan), edge maps or drawings over both.
+
+For each image file, open it and look at it in full and enlarged. Then:
+
+1. Describe the photo first, in words, as if you had to rebuild the object from it alone: for
+   each part, where it starts and ends, its section (round, oval, flat-sided, square, a channel), how thick
+   its edges are and whether they are sharp or rounded, how far it stands off what is behind
+   it, how deep any hollow goes, where highlights and shadows fall.
+2. Then look at the render and list **every** place where it differs in **form**: shape,
+   thickness, depth, section, curvature, a part missing or extra. Ignore paint and lighting
+   unless they hide a form.
+3. Look hardest at the parts with the most complex 3D form and at the places the modeller
+   would least like to look at.
+4. Don't accept "close enough": if you can see it, it is a difference. Don't explain a
+   difference away with camera error unless the whole image is offset the same way.
+
+Answer with one table per image, and nothing else:
+
+| # | Where (part and position in the image) | Photo shows | Render shows | How sure (sure / likely / unsure) |
+
+Then a final list: the 5 most important differences across all images, most important first.
+If you truly find none in an image, write "none found" for it and say what you checked.

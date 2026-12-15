@@ -1,0 +1,113 @@
+#!/usr/bin/env python3
+"""Draw over a photo and over its render with Clipen, then lay the two drawings on each other.
+
+Drawing makes you commit to a shape: where an edge runs, how it curves, where shading turns. Draw on the PHOTO first, without looking at the render; then draw the same lines on
+the RENDER; then compare the two drawings (SKILL.md 4b, method "draw").
+
+A drawing is a Clipen-Pipe script in the image's pixel coordinates (x right, y down, origin
+top-left: the same pixels you see). Leave out artboard(): this script adds one the size of the
+image. Draw lines, not fills, for example:
+    edge  = curve_through([(412,233),(398,260),(401,301),(420,330)]) | no_fill() | stroke("#ff3030", width=2)
+    shade = sketch([(430,250),(445,262),(447,300),(431,318)], closed=true) | no_fill() | stroke("#ffd000", width=1.5, dash=[5,3])
+    note  = callout("edge turns here", target=(405,280), elbow=(360,250), shoulder=40) | stroke("#ffffff", width=1)
+Run `clipen spec` for every primitive.
+
+Usage:
+    python3 draw_overlay.py --image photo.png --draw photo.clipen --out photo_drawn.png
+    python3 draw_overlay.py --image render.png --draw render.clipen --out render_drawn.png
+    python3 draw_overlay.py --pair photo.png render.png --draws photo.clipen render.clipen --out both.png
+        -> photo | render, each with BOTH drawings (photo's in red, render's in cyan), plus the
+           two drawings alone on black: where red and cyan part, the shapes differ.
+    --box x0,y0,x1,y1 crops every output to a window (coordinates stay those of the full image).
+
+Clipen: set CLIPEN to the binary, or have `clipen` on PATH, or build it once:
+    curl -fsSL https://raw.githubusercontent.com/wrong-nebula/clipen/main/install.sh | sh
+    (or: git clone https://github.com/wrong-nebula/clipen && cd clipen && cargo build --release -p clipen-cli)
+"""
+import argparse
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+
+
+def clipen_bin():
+    for c in (os.environ.get("CLIPEN"), shutil.which("clipen"),
+              os.path.expanduser("~/src/clipen/target/release/clipen"),
+              os.path.expanduser("~/.local/bin/clipen")):
+        if c and os.path.exists(c):
+            return c
+    sys.exit("clipen not found: set CLIPEN or install it (see the top of this file)")
+
+
+def recolour(src, colour):
+    """Force every stroke/fill colour in a drawing to one colour (for the two-drawing overlay)."""
+    return re.sub(r'"#[0-9a-fA-F]{3,8}"', f'"{colour}"', src)
+
+
+def render_drawing(src, size, colour=None):
+    """Clipen script -> RGBA layer the size of the image."""
+    from PIL import Image
+    w, h = size
+    if re.search(r"^\s*artboard\(", src, re.M):
+        sys.exit("leave artboard() out of the drawing: this script sets it to the image size")
+    if colour:
+        src = recolour(src, colour)
+    with tempfile.TemporaryDirectory() as d:
+        r = subprocess.run([clipen_bin(), "eval", "--out", "png", "--out-dir", d],
+                           input=f'artboard(w={w}, h={h}, bg="none");\n' + src,
+                           capture_output=True, text=True)
+        if r.returncode != 0:
+            sys.exit("clipen failed:\n" + r.stdout + r.stderr)
+        pngs = [f for f in os.listdir(d) if f.endswith(".png")]
+        if not pngs:
+            sys.exit("clipen wrote no png:\n" + r.stdout + r.stderr)
+        layer = Image.open(os.path.join(d, pngs[0])).convert("RGBA")
+    return layer.resize(size, Image.LANCZOS)
+
+
+def over(img, layer):
+    from PIL import Image
+    return Image.alpha_composite(img.convert("RGBA"), layer).convert("RGB")
+
+
+def crop(im, box):
+    return im.crop(box) if box else im
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--image"); ap.add_argument("--draw")
+    ap.add_argument("--pair", nargs=2, metavar=("PHOTO", "RENDER"))
+    ap.add_argument("--draws", nargs=2, metavar=("PHOTO_DRAW", "RENDER_DRAW"))
+    ap.add_argument("--box"); ap.add_argument("--out", required=True)
+    a = ap.parse_args()
+    from PIL import Image, ImageDraw
+    box = tuple(map(int, a.box.split(","))) if a.box else None
+
+    if a.image and a.draw:
+        im = Image.open(a.image).convert("RGB")
+        crop(over(im, render_drawing(open(a.draw).read(), im.size)), box).save(a.out)
+        print(a.out); return
+    if not (a.pair and a.draws):
+        sys.exit("use --image/--draw, or --pair/--draws")
+    P, R = (Image.open(x).convert("RGB") for x in a.pair)
+    if P.size != R.size:
+        sys.exit("photo and render must be the same size and aligned")
+    lp = render_drawing(open(a.draws[0]).read(), P.size, "#ff3030")
+    lr = render_drawing(open(a.draws[1]).read(), P.size, "#30e0ff")
+    both = Image.alpha_composite(lp, lr)
+    black = Image.new("RGBA", P.size, (0, 0, 0, 255))
+    panels = [crop(over(P, both), box), crop(over(R, both), box), crop(Image.alpha_composite(black, both).convert("RGB"), box)]
+    w, h = panels[0].size
+    out = Image.new("RGB", (3 * w + 20, h + 24), "white"); dr = ImageDraw.Draw(out)
+    for i, (pn, nm) in enumerate(zip(panels, ["photo + both drawings", "render + both drawings",
+                                              "drawings: photo red, render cyan"])):
+        out.paste(pn, (i * (w + 10), 24)); dr.text((i * (w + 10) + 4, 5), nm, fill="black")
+    out.save(a.out); print(a.out)
+
+
+if __name__ == "__main__":
+    main()
