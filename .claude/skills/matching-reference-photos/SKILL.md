@@ -99,6 +99,7 @@ Shading is how you read form, so a render lit differently from the photo can't b
    - Fit one direction (azimuth, elevation) to all pairs by least squares, and report the spread in degrees.
    - Check: render shadow-only masks for the fitted sun and overlay them on the photo. The shadow edges must land on the photo's shadow edges.
    - Confirm with a highlight: on a smooth curved part, the brightest point's normal is halfway between the light and the camera.
+1b. **Sun from the shading** (no usable shadows, and as a check on step 1): `scripts/fit_light.py --scene <render>.jolt --photo <photo> --exr <render>_aligned.exr --out <dir>` (`--align` if your renders are warped onto the photo; `--help`). It renders the model matte under many suns, cast shadows included, fits one sun plus sky with one albedo per part, and prints `sun_light(az=, el=)`, the sun-to-sky ratio and the **spread**: how far apart the suns are that fit almost as well. Measured on renders with a known sun, paint and markings: 0–11° off with a spread of 1–9° when the sun lights the side the camera sees; 14° off with a 36° spread for a back-lit view. Write the sun and the spread in `DIFFS.md`. When it warns that the spread is wide, this photo does not pin the sun down: say so, don't read its shading differences as form, and lean on another photo or the depth images (4d). A sun-to-sky ratio of 0 means overcast: light with the sky alone. Open its `sheet.png` (photo | fitted matte model | residual) before you use the sun.
 2. **Sun or overcast.** Sharp shadow edges: a sun (`sun_light(az=, el=, angle=0.53)`) plus a sky. Soft or no shadows: an overcast or studio environment; then match where the shading darkens instead.
 3. **Key-to-fill ratio**: measure the brightness of one painted surface in sun and in shadow in the photo, and set the sky or fill so the render gives the same ratio. Match the exposure on a mid-grey area.
 4. Check Jolteon's azimuth and elevation convention first: render a vertical pole on a plane and see where its shadow falls.
@@ -190,7 +191,7 @@ Photos of the exact variant beat drawings: three-views are often redrawn, low-re
 ## 5. Done when
 - Every critical part has its close comparison and its depth images (4d), with the form described in `DIFFS.md`.
 - Every round's photo × method table in `DIFFS.md` is full (all seven methods, every aligned photo), every quadrant cell lists its lines of differing direction, every such line on a critical part is traced (`--trace`) and agrees, and the last two reviewer rounds found no unfixed form difference in the critical parts.
-- Every compared photo has its lighting solved from its shadows (4a2), or the reason it couldn't be.
+- Every compared photo has its lighting solved from its shadows or its shading (4a2) with the spread written down, or the reason it couldn't be.
 - Every feature in `FEATURES.md` has been compared photo | render from at least two angles, and every row of `DIFFS.md` is closed or listed as remaining.
 - Every view of the sweep has a photo next to it, or the gap is written down.
 - The user has seen the matches and `DIFFS.md`, and their feedback is addressed.
