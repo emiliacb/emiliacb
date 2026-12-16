@@ -22,6 +22,12 @@ Usage:
     Each single drawing records the pixels it was drawn on (DRAW.drawn_on.json); --pair refuses a
     drawing made on other pixels (a render of an earlier model, a re-aligned photo) and one with no
     record: redraw it on the current image. --allow-stale pairs anyway and marks the sheet STALE.
+    python3 draw_overlay.py --from-exr render.exr --image render.png --draw render.clipen --out render_drawn.png
+        -> the render's drawing made from its EXR: the object's outline and every boundary between two
+           parts (Cryptomatte ids; --depth-step M adds steps in depth larger than M metres inside a
+           part), written as a Clipen drawing with its record, so it is redrawn from the current
+           render every round in one command. Lines the ids don't hold (a crease, where shading
+           turns) are not in it: add them by hand to the same file before --pair.
     python3 draw_overlay.py --self-test   -> draws known lines at 6 aspects and checks where they land.
 
 Clipen: set CLIPEN to the binary, or have `clipen` on PATH, or build it once:
@@ -121,6 +127,70 @@ def self_test():
     sys.exit(0 if ok else 1)
 
 
+def exr_lines(exr, exclude=(), depth_step=None, tol=0.75):
+    """Polylines (pixel-corner coordinates) along every change of Cryptomatte id (object outline and
+    part boundaries) and, with depth_step, every step in Z larger than it between two pixels of one part."""
+    import numpy as np
+    from depth_compare import read_exr, object_mask
+    ch, hdr = read_exr(exr)
+    obj = object_mask(ch, hdr, list(exclude)) & (ch["CryptoObject00.G"] > 0.5)
+    lab = np.where(obj, ch["CryptoObject00.R"].view(np.uint32).astype(np.int64), -1)
+    z = ch["Z"]
+    H, W = lab.shape
+    edges = set()
+    dx = lab[:, 1:] != lab[:, :-1]                 # crack between (y,x) and (y,x+1): from (x+1,y) to (x+1,y+1)
+    dy = lab[1:, :] != lab[:-1, :]                 # crack between (y,x) and (y+1,x): from (x,y+1) to (x+1,y+1)
+    if depth_step:
+        same = (lab[:, 1:] == lab[:, :-1]) & (lab[:, 1:] >= 0)
+        dx |= same & (np.abs(z[:, 1:] - z[:, :-1]) > depth_step)
+        same = (lab[1:, :] == lab[:-1, :]) & (lab[1:, :] >= 0)
+        dy |= same & (np.abs(z[1:, :] - z[:-1, :]) > depth_step)
+    for y, x in zip(*np.nonzero(dx)):
+        edges.add(((x + 1, y), (x + 1, y + 1)))
+    for y, x in zip(*np.nonzero(dy)):
+        edges.add(((x, y + 1), (x + 1, y + 1)))
+    # the frame's border where the object touches it
+    for x in np.nonzero(lab[0] >= 0)[0]:
+        edges.add(((x, 0), (x + 1, 0)))
+    for x in np.nonzero(lab[-1] >= 0)[0]:
+        edges.add(((x, H), (x + 1, H)))
+    for y in np.nonzero(lab[:, 0] >= 0)[0]:
+        edges.add(((0, y), (0, y + 1)))
+    for y in np.nonzero(lab[:, -1] >= 0)[0]:
+        edges.add(((W, y), (W, y + 1)))
+    adj = {}
+    for a, b in edges:
+        adj.setdefault(a, []).append(b); adj.setdefault(b, []).append(a)
+    used, chains = set(), []
+    for e in edges:
+        if e in used:
+            continue
+        used.add(e); chain = [e[0], e[1]]
+        for end in (1, 0):                          # grow from the last point, then from the first
+            while True:
+                v = chain[-1] if end else chain[0]
+                if len(adj[v]) != 2:
+                    break
+                nxt = [w for w in adj[v] if (min(v, w), max(v, w)) not in used]
+                if not nxt:
+                    break
+                w = nxt[0]; used.add((min(v, w), max(v, w)))
+                chain.append(w) if end else chain.insert(0, w)
+        chains.append(chain)
+    def dp(pts):                                     # Douglas-Peucker
+        if len(pts) < 3:
+            return pts
+        a, b = np.array(pts[0], float), np.array(pts[-1], float); d = b - a; n = np.hypot(*d)
+        P = np.array(pts, float)
+        dist = np.abs(d[0] * (P[:, 1] - a[1]) - d[1] * (P[:, 0] - a[0])) / n if n > 0 else np.hypot(*(P - a).T)
+        i = int(np.argmax(dist))
+        if dist[i] <= tol:
+            return [pts[0], pts[-1]]
+        return dp(pts[:i + 1])[:-1] + dp(pts[i:])
+    mid = lambda c: [((a[0] + b[0]) / 2, (a[1] + b[1]) / 2) for a, b in zip(c[:-1], c[1:])]   # crack midpoints: no stairs
+    return [[(round(x, 1), round(y, 1)) for x, y in dp(mid(c))] for c in chains if len(c) >= 4], obj.shape
+
+
 def image_hash(path):
     import hashlib
     from PIL import Image
@@ -167,6 +237,9 @@ def main():
     ap.add_argument("--draws", nargs=2, metavar=("PHOTO_DRAW", "RENDER_DRAW"))
     ap.add_argument("--box"); ap.add_argument("--out")
     ap.add_argument("--allow-stale", action="store_true", help="pair even if a drawing was made on another image (marked STALE)")
+    ap.add_argument("--from-exr", help="write --draw from this render EXR (outline and part boundaries), then draw it on --image")
+    ap.add_argument("--exclude", default="", help="with --from-exr: Cryptomatte names (prefixes) that are not the object")
+    ap.add_argument("--depth-step", type=float, help="with --from-exr: also draw steps in depth larger than this (metres) inside a part")
     ap.add_argument("--self-test", action="store_true", help="check that drawings land on the right pixels at several aspects")
     a = ap.parse_args()
     if a.self_test:
@@ -176,6 +249,18 @@ def main():
     from PIL import Image, ImageDraw
     box = tuple(map(int, a.box.split(","))) if a.box else None
 
+    if a.from_exr:
+        if not (a.image and a.draw):
+            sys.exit("--from-exr needs --image (the render the EXR belongs to) and --draw (the drawing to write)")
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        lines, shape = exr_lines(a.from_exr, [x for x in a.exclude.split(",") if x], a.depth_step)
+        if Image.open(a.image).size != shape[::-1]:
+            sys.exit(f"--image is {Image.open(a.image).size}, the EXR {shape[::-1]}: give the render the EXR was made with")
+        with open(a.draw, "w") as f:
+            f.write(f"# drawn from {os.path.abspath(a.from_exr)}: object outline and part boundaries\n")
+            for i, c in enumerate(lines):
+                f.write(f"e{i} = polyline([" + ",".join(f"({x},{y})" for x, y in c) + ']) | no_fill() | stroke("#30e0ff", width=1.5);\n')
+        print(f"{a.draw}: {len(lines)} lines from {a.from_exr}")
     if a.image and a.draw:
         im = Image.open(a.image).convert("RGB")
         crop(over(im, render_drawing(open(a.draw).read(), im.size)), box).save(a.out)

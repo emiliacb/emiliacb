@@ -650,6 +650,10 @@ def main():
                 de = math.hypot(rp[kk]["end"][0] - rr[kk]["end"][0], rp[kk]["end"][1] - rr[kk]["end"][1])
                 flag = "  ENDS DIFFER" if de > 10 else ""
                 say(f"-> ends {de:.0f} px apart; photo's line {'longer' if dl > 0 else 'shorter'} by {abs(dl):.0f} px{flag}")
+        if rr is not None and all(not v["path"] for v in rr.values()) and any(v["path"] for v in rp.values()):
+            say("no line in the render within 3 px of its seed (where the shapes differ, the photo's seed misses the "
+                "render's line): find the render's own start first (follow_line.py --photo <render> --seed on its line) "
+                "and pass it as x,y,heading,rx,ry")
         fn = os.path.join(a.out, f"line_{n:02d}.png")
         title = f"follow_line: line {n:02d} from ({sd[0]:.0f},{sd[1]:.0f}) heading {hd:.0f} deg; max gap {a.max_gap:.0f} px"
         draw_sheet(P, R, rp, rr, sd, rs, FP.sigma, FR.sigma if FR else None, fn, title, notes)
