@@ -14,7 +14,14 @@ Each cell sheet has two rows of panels, all enlarged the same:
     the panel keeps only lines on or next to the object (sky grain and JPEG blocks drop out).
 plus `grid.png` (the photo with the grid and cell ids) and `index.json`.
 
-Go through the cells one by one, in order, and write for each what differs (methods.md, method 3).
+Coarse to fine. Without --cell it first writes the level 0-1 sheets, with the same panels:
+L0_whole.png (the object's box) and L1_strip_a/b.png (two overlapping strips the full length of the
+object's longer side), each shrunk to --coarse-width if needed; the line panels are computed at full
+size and shrunk keeping 1-px lines. Yellow ticks along each panel give full-size px, to place
+--trace and follow_line.py seeds. Read these first: a long line or boundary that runs across
+several cells is seen whole there, how far it runs, where it ends or bends. Then the cells
+(level 2), then splits (level 3+). Each sheet's key prints its level.
+Go through the sheets one by one, in order, and write for each what differs (methods.md, method 3).
 A cell that holds a difference you can't read at this size: split it with --cell.
 
 Usage:
@@ -354,6 +361,7 @@ def sheet(P, R, cid, box, scale, cam_err=None, angle_tol=10.0, obj=None):
     for i, (pn, nm) in enumerate(zip(panels, names)):
         out.paste(pn, (i * (size[0] + 10), 26))
         dr.text((i * (size[0] + 10) + 4, 6), f"{cid} {nm}", fill="black")
+        ruler(dr, i * (size[0] + 10), 26 + size[1], box, scale)
     y2 = size[1] + 26
     tol = (cam_err if cam_err is not None else 2.0) * scale
     row2 = [(direction(Pu), "photo: line direction (colour = which way each line runs)"),
@@ -362,7 +370,88 @@ def sheet(P, R, cid, box, scale, cam_err=None, angle_tol=10.0, obj=None):
     for i, (pn, nm) in enumerate(row2):
         out.paste(pn, (i * (size[0] + 10), y2 + 26))
         dr.text((i * (size[0] + 10) + 4, y2 + 6), f"{cid} {nm}", fill="black")
-    dr.text((4 * (size[0] + 10) - 300, 6), f"box {box}", fill="black")
+    dr.text((4 * (size[0] + 10) - 300, 6), f"LEVEL {2 + cid.count('.')} cell, box {box}", fill="black")
+    return out
+
+
+def shrink_lines(im, size):
+    """Downscale a line panel (bright lines on a dark ground) keeping 1-px lines: each output
+    pixel takes, per channel, the brightest input pixel of its block instead of their mean."""
+    import numpy as np
+    from PIL import Image
+    a = np.asarray(im); h, w = a.shape[:2]; W, H = size
+    ys = np.unique((np.arange(H) * h / H).astype(int)); xs = np.unique((np.arange(W) * w / W).astype(int))
+    b = np.maximum.reduceat(np.maximum.reduceat(a, ys, axis=0), xs, axis=1)
+    return Image.fromarray(b).resize(size, Image.NEAREST)
+
+
+def ruler(dr, x0, y0, box, scale):
+    """Full-size photo px ticks along the bottom edge y0 of a panel, so seeds for --trace and follow_line.py
+    can be read off any sheet."""
+    span = box[2] - box[0]
+    step = next(s for s in (10, 20, 25, 50, 100, 200, 250, 500, 1000, 2000) if span / s <= 12)
+    v = (box[0] // step + 1) * step
+    while v < box[2]:
+        x = x0 + (v - box[0]) * scale
+        dr.line([(x, y0 - 6), (x, y0)], fill=(255, 230, 0), width=1); dr.text((x + 2, y0 - 16), str(v), fill=(255, 230, 0))
+        v += step
+
+
+def coarse_sheet(P, R, cid, box, level, cam_err=None, angle_tol=10.0, obj=None, max_w=1400):
+    """The same panels as a cell sheet, for a large region at (at most) full size. Line panels are
+    computed at full size and shrunk keeping 1-px lines, so faint long lines stay whole. Wide
+    regions stack the panels one under another, so the panels share one horizontal scale."""
+    from PIL import Image, ImageDraw
+    w, h = P.size
+    scale = min(1.0, max_w / w)
+    size = (max(1, round(w * scale)), max(1, round(h * scale)))
+    a, b = P.convert("L"), R.convert("L")
+    tol = cam_err if cam_err is not None else 2.0
+    full = [(P, "photo"), (R, "render"), (Image.merge("RGB", (a, b, b)), "blend: red = photo brighter, cyan = render brighter")]
+    import numpy as np
+    ep, er = edges(P), edges(R)
+    e = np.full((h, w, 3), 20, np.uint8); e[ep] = [235, 50, 50]; e[er] = [40, 220, 230]; e[ep & er] = [240, 240, 240]
+    lines = [(Image.fromarray(e), "edges: photo red / render cyan / both white"),
+             (direction(P), "photo: line direction (colour = which way each line runs)"),
+             (direction(R), "render: line direction, same colours"),
+             (unmatched(P, R, tol, angle_tol, obj), "unmatched lines (radius = camera error" + ("" if cam_err else ", NOT GIVEN: 2 px") + ")")]
+    panels = [(im.resize(size, Image.LANCZOS) if scale < 1 else im, nm) for im, nm in full]
+    panels += [(shrink_lines(im, size) if scale < 1 else im, nm) for im, nm in lines]
+    head = 26
+    stack = w / h >= 2.0
+    if stack:
+        out = Image.new("RGB", (size[0] + 10, len(panels) * (size[1] + head) + head), "white")
+        pos = [(0, head + k * (size[1] + head) + head) for k in range(len(panels))]
+    else:
+        out = Image.new("RGB", (4 * size[0] + 30, 2 * (size[1] + head) + head), "white")
+        pos = [(k * (size[0] + 10), 2 * head) for k in range(4)] + [(k * (size[0] + 10), size[1] + 3 * head) for k in range(3)]
+    dr = ImageDraw.Draw(out)
+    dr.text((4, 6), f"LEVEL {level} ({cid}), box {box} in full-size photo px, shown at {scale:.2f}x; yellow ticks = full-size px "
+                    "(read --trace / follow_line.py seeds from them)", fill="black")
+    for (pn, nm), (x, y) in zip(panels, pos):
+        out.paste(pn, (x, y)); dr.text((x + 4, y - head + 6), f"L{level} {cid}: {nm}", fill="black")
+        ruler(dr, x, y + size[1], box, scale)
+    return out
+
+
+def coarse_boxes(mask, W, H):
+    """Level 0: the whole object (its bounding box with a margin). Level 1: two strips along the
+    object's longer side, each the object's full length, overlapping by a third of their width, so
+    a line that runs along the object is whole in at least one of them."""
+    import numpy as np
+    if mask is not None and mask.any():
+        ys, xs = np.nonzero(mask); x0, x1, y0, y1 = xs.min(), xs.max() + 1, ys.min(), ys.max() + 1
+    else:
+        x0, y0, x1, y1 = 0, 0, W, H
+    m = max(8, round(0.03 * max(x1 - x0, y1 - y0)))
+    x0, y0, x1, y1 = max(0, x0 - m), max(0, y0 - m), min(W, x1 + m), min(H, y1 + m)
+    out = [("whole", 0, (int(x0), int(y0), int(x1), int(y1)))]
+    if x1 - x0 >= y1 - y0:                        # long axis horizontal: strips are full-length rows
+        hh = round((y1 - y0) * 0.6)
+        out += [("strip_a", 1, (int(x0), int(y0), int(x1), int(y0 + hh))), ("strip_b", 1, (int(x0), int(y1 - hh), int(x1), int(y1)))]
+    else:
+        ww = round((x1 - x0) * 0.6)
+        out += [("strip_a", 1, (int(x0), int(y0), int(x0 + ww), int(y1))), ("strip_b", 1, (int(x1 - ww), int(y0), int(x1), int(y1)))]
     return out
 
 
@@ -392,8 +481,56 @@ def self_test():
         good = bool(sl) and sl[2] > 50 and abs(sl[0] - want) <= 2.0
         ok &= good
         print(f"{name}: traced {sl[0] if sl else float('nan'):.1f} deg (true {want:.0f}), length {sl[2] if sl else 0:.0f} px, smoothed {sm} px: {'ok' if good else 'FAILED'}")
+    ok &= coarse_test()
     print("self-test", "OK" if ok else "FAILED")
     sys.exit(0 if ok else 1)
+
+
+def coarse_test():
+    """Level 0: a faint 4.5-level boundary runs along a long body from x=60 to x=540; in the
+    render it stops at x=260, or bends 8 deg at x=300. On the whole-object level the unmatched
+    panel must mark the photo's line red past the render's end or bend, and not before it; a
+    1-px line must survive shrinking the panel 3x."""
+    import numpy as np
+    from PIL import Image
+    rng = np.random.default_rng(5)
+    H, W = 200, 600
+    yy, xx = np.mgrid[:H, :W].astype(float)
+    body = (np.abs(yy - 100) < 60) & (xx > 40) & (xx < 560)
+
+    def img(stop=540, bend=None):
+        yl = 90 + 0.01 * (xx - 60)
+        if bend:
+            yl = np.where(xx > bend, yl + np.tan(np.radians(8)) * (xx - bend), yl)
+        a = np.where(body, 110 + 0.1 * (yy - 100), 190.0)
+        a = np.where(body & (yy > yl) & (yy < yl + 25) & (xx > 60) & (xx < stop), a - 4.5, a)
+        return Image.fromarray(np.clip(a + rng.normal(0, 1.7, (H, W)), 0, 255).astype(np.uint8)).convert("RGB")
+    ok = True
+    boxes = coarse_boxes(body, W, H)
+    bx = boxes[0][2]
+    good = boxes[0][1] == 0 and bx[0] <= 40 and bx[2] >= 560 and len(boxes) == 3 and all(b[2][2] - b[2][0] == bx[2] - bx[0] for b in boxes[1:])
+    ok &= good
+    print(f"coarse boxes: whole {bx}, strips {[b[2] for b in boxes[1:]]}: {'ok' if good else 'FAILED'}")
+    P = img()
+    for name, R, cut in (("render's line stops at x=260", img(stop=260), 260), ("render's line bends 8 deg at x=300", img(bend=300), 300)):
+        u = np.asarray(unmatched(P, R, 3.0, 10.0, body)).astype(int)
+        red = (u[..., 0] > 200) & (u[..., 1] < 80)
+        yl = (90 + 0.01 * (np.arange(W) - 60)).astype(int)
+        band = lambda x0, x1: float(np.mean([red[yl[x] - 3:yl[x] + 4, x].any() for x in range(x0, x1)]))
+        before, after = band(80, cut - 20), band(cut + 30, 520)
+        good = after > 0.5 and before < 0.25
+        ok &= good
+        print(f"level 0, {name}: photo line red (unmatched) on {after:.0%} of its length past it, {before:.0%} before: {'ok' if good else 'FAILED'}")
+    line = np.full((90, 300, 3), 18, np.uint8); line[45, 10:290] = [235, 50, 50]
+    sm = np.asarray(shrink_lines(Image.fromarray(line), (100, 30)))
+    good = (sm[..., 0] > 200).any(0)[5:95].all()
+    ok &= good
+    print(f"shrink_lines 3x keeps a 1-px line: {'ok' if good else 'FAILED'}")
+    sh = coarse_sheet(P.crop(bx), img(stop=260).crop(bx), "whole", bx, 0, 3.0, 10.0, body[bx[1]:bx[3], bx[0]:bx[2]], 300)
+    good = sh.size[0] < 330 and sh.size[1] > 7 * 30
+    ok &= good
+    print(f"level 0 sheet of a wide region stacks its 7 panels at <= 300 px: {sh.size}: {'ok' if good else 'FAILED'}")
+    return ok
 
 
 def main():
@@ -405,6 +542,8 @@ def main():
     ap.add_argument("--exr", help="render EXR: skip cells where the object covers < --min-cover")
     ap.add_argument("--photo-mask", help="photo silhouette PNG from photo_mask.py (white = object), added to the render's")
     ap.add_argument("--min-cover", type=float, default=0.01)
+    ap.add_argument("--no-coarse", action="store_true", help="skip the level 0-1 sheets (whole object, strips along it)")
+    ap.add_argument("--coarse-width", type=int, default=1400, help="widest panel of a level 0-1 sheet (px); larger regions are shrunk")
     ap.add_argument("--min-width", type=int, default=700, help="each panel is enlarged to at least this width")
     ap.add_argument("--cam-err", type=float, help="this photo's camera error in px (camera.md, 4a step 3): the radius within which a "
                     "render line counts as the same line as a photo line in the unmatched-lines panel")
@@ -484,6 +623,16 @@ def main():
         rows, cols = map(int, a.grid.lower().split("x")); prefix = ""
         index = {"photo": a.photo, "render": a.render, "grid": a.grid, "cells": {}}
 
+    if not a.cell and not a.no_coarse:
+        # coarse to fine: the whole object and full-length strips first, so a long line or boundary
+        # is seen whole, how far it runs and where it ends, before the cells cut it into pieces
+        index["coarse"] = {}
+        for cid, level, box in coarse_boxes(mask, W, H):
+            fn = f"L{level}_{cid}.png"
+            obj = mask[box[1]:box[3], box[0]:box[2]] if mask is not None else None
+            coarse_sheet(P.crop(box), R.crop(box), cid, box, level, a.cam_err, a.angle_tol, obj, a.coarse_width).save(os.path.join(a.out, fn))
+            index["coarse"][cid] = {"level": level, "box": list(box), "sheet": fn, "notes": ""}
+        print(f"level 0-1 sheets first (whole object, strips along it): {' '.join(v['sheet'] for v in index['coarse'].values())}")
     xs = [round(X0 + (X1 - X0) * i / cols) for i in range(cols + 1)]
     ys = [round(Y0 + (Y1 - Y0) * j / rows) for j in range(rows + 1)]
     g = P.copy(); dr = ImageDraw.Draw(g)
@@ -503,7 +652,8 @@ def main():
     g.save(os.path.join(a.out, f"grid{('_' + a.cell) if a.cell else ''}.png"))
     json.dump(index, open(idx_path, "w"), indent=1)
     todo = [k for k, v in index["cells"].items() if v.get("sheet")]
-    print(f"{len(todo)} cells to read, in this order: {' '.join(todo)}")
+    lv = sorted({2 + k.count('.') for k in todo})
+    print(f"then {len(todo)} cells (level {'-'.join(map(str, (lv[0], lv[-1]) if len(lv) > 1 else lv))}) to read, in this order: {' '.join(todo)}")
 
 
 if __name__ == "__main__":
