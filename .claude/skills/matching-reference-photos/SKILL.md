@@ -51,7 +51,7 @@ Each round, in this order:
 5. Re-render every image, rebuild every sheet and redraw every render drawing from the current model, then fresh reviewers (method 7). Save each review verbatim; write the round's changes and the reviewer's top-5 in `DIFFS.md`.
 
 Done for a round: the photo × method table in `DIFFS.md` has no empty cell (an empty cell means the round isn't one: run the method before fixing anything), and every reviewer row is answered.
-Stop the rounds only when, two rounds in a row, the reviewers find no unfixed form difference in the critical parts. A round you can't review yourself ends in a `REVIEW NEEDED` report; the end of the rounds is a `USER CHECK` report (running-adversarial-review-rounds, "Two different stops").
+A round that won't fit in what's left of your context: methods.md, "A round that won't fit". Stop the rounds only when, two rounds in a row, the reviewers find no unfixed form difference in the critical parts. A round you can't review yourself ends in a `REVIEW NEEDED` report; the end of the rounds is a `USER CHECK` report (running-adversarial-review-rounds, "Two different stops").
 
 **11. Show the user before finals** — methods.md (4c). Send the sweep sheet, the photo matches, the feature crops, the cell notes, the drawings and `DIFFS.md`, with the differences you still see, and **wait for feedback** before final renders. As a subagent, a report starting `USER CHECK` is the wait.
 
