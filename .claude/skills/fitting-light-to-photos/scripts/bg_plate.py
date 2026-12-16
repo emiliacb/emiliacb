@@ -9,7 +9,7 @@ anti-aliased edge pixels unmixed from the render's own sky and remixed with the 
 Why: at the exposure metered for a sunlit object, a renderer's sky can come out near black, so a
 dark underside merges with it and every edge between object and sky has another contrast than in
 the photo. The plate gives the render the photo's background, so blends, edge maps and masks
-(SKILL.md 4, 4e) compare the object and not the sky.
+(matching-reference-photos camera.md and methods.md) compare the object and not the sky.
 
 How (render, EXR and photo must be the same size and pixel-aligned; the EXR is the render's own
 Jolteon --exr, or one warped with warp_exr.py, so its Cryptomatte coverage marks the object):
@@ -40,7 +40,11 @@ import argparse
 import os
 import sys
 
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+# depth_compare (EXR reader) and quadrants live in the matching-reference-photos skill
+SHARED = os.path.normpath(os.path.join(HERE, "..", "..", "matching-reference-photos", "scripts"))
+sys.path.insert(1, SHARED)
 
 
 def plate(C, obj, S_p, ring=2):

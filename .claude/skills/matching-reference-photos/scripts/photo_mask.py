@@ -150,7 +150,7 @@ def main():
         ch, hdr = read_exr(a.exr); Z = ch["Z"]
         ref = object_mask(ch, hdr, [x for x in a.exclude.split(",") if x]) & np.isfinite(Z) & (Z > 0) & (Z < 1e9)
         if ref.shape != (photo.height, photo.width):
-            sys.exit(f"photo {photo.size} and EXR {ref.shape[::-1]} must be the same size and aligned (SKILL.md 4a)")
+            sys.exit(f"photo {photo.size} and EXR {ref.shape[::-1]} must be the same size and aligned (camera.md, 4a)")
     box = [float(v) for v in a.box.split(",")] if a.box else box_of(ref)
     mask, how = make_mask(photo, box, a.method, ref)
     Image.fromarray((mask * 255).astype(np.uint8)).save(a.out)

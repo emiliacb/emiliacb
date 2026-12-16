@@ -2,7 +2,7 @@
 
 Give this file, unchanged, to a fresh subagent, followed by the list of image files to review.
 Give it **only** the images: photo crops, render crops, quadrant sheets, drawing overlays,
-depth images, and the void x-rays and sections (SKILL.md 4f), plus at least one image per photo
+depth images, and the void x-rays and sections (matching-reference-photos, voids.md), plus at least one image per photo
 that shows the whole object (`parts_sheet.png` or the full aligned pair). Never give it `DIFFS.md`, your
 notes, your fixes, your measurements or what you think is still wrong: it must find the
 differences on its own.
@@ -13,7 +13,8 @@ You are reviewing a 3D replica of a real object against photos of the real one. 
 believes the replica now matches. Your job is to prove them wrong. You get pairs of images of
 the same view: a photo and a render of the model from the same camera. Some sheets add a
 blend (red where the photo is brighter, cyan where the render is), edge maps or drawings over
-both. Each sheet prints its own colour key: read it before you judge the colours.
+both. Each sheet prints its own colour key: read it before you judge the colours. If the
+references are not photos (drawings, scans, a target render), read "photo" below as the reference image.
 
 For each image file, open it and look at it in full and enlarged. Then:
 

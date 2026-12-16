@@ -6,12 +6,12 @@ and where it runs on hidden inside the body.
 
 r.png / r.exr: the comparison render of the model (the body, voids cut out) with Jolteon --exr.
 v.png / v.exr: the same .jolt and camera with the import swapped for the voids-only GLB variant
-(each void a closed solid named void_<name>, SKILL.md 4f); a few spp is enough for the EXR.
+(each void a closed solid named void_<name>, voids.md, 4f); a few spp is enough for the EXR.
 Both EXRs come from the same camera: the same .jolt with only the import swapped. A voids EXR
 rendered at another res= of the same aspect is resampled (nearest) to the body EXR's size; if you
 warp onto a photo, warp both with warp_exr.py.
 
-The void must be the cutter intersected with the uncut body (SKILL.md 4f). A void that sticks out
+The void must be the cutter intersected with the uncut body (voids.md, 4f). A void that sticks out
 of the skin is drawn as opening wherever it sticks out: on a test duct whose cutter ran 0.15 m out
 of the front face, the opening grew from 2052 to 3112 px. Check the "voids alone" panel: the void
 must end at the body's surface.

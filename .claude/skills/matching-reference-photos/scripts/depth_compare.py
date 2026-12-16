@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Compare the FORM in a photo with the form of the model, through estimated depth.
 
-Inputs must be pixel-aligned: a photo aligned with its solved camera (SKILL.md 4a) and the render of the
+Inputs must be pixel-aligned: a photo aligned with its solved camera (camera.md, 4a) and the render of the
 model from its solved camera (same size, same roll/crop), plus that render's EXR (Jolteon
 `--exr`, which carries the true Z and Cryptomatte IDs).
 

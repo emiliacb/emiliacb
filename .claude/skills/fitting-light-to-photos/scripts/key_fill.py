@@ -5,7 +5,7 @@ in the photo? Suggests how far to raise or lower the sky (the fill) of the compa
     python3 key_fill.py --photo p.png --render r.png --exr r.exr --scene r.jolt --out kf/
 
 --photo: the aligned photo; --render, --exr: the comparison render from its solved camera, lit
-with the fitted sun (SKILL.md 4a2) and its Jolteon EXR (or one warped with warp_exr.py; the same
+with the fitted sun (fitting-light-to-photos SKILL.md) and its Jolteon EXR (or one warped with warp_exr.py; the same
 --align as fit_light.py turns the sun-only pass into the photo's pixels). --scene: that render's
 .jolt; its sun_light line is rendered alone on matte grey to find which pixels the sun reaches.
 
@@ -46,6 +46,9 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+# depth_compare (EXR reader) and quadrants live in the matching-reference-photos skill
+SHARED = os.path.normpath(os.path.join(HERE, "..", "..", "matching-reference-photos", "scripts"))
+sys.path.insert(1, SHARED)
 
 
 def lin_lum(rgb8):

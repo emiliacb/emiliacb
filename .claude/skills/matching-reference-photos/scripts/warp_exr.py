@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Warp a Jolteon EXR onto the photo's pixels with the same affine you used for the render's PNG,
 keeping every channel's exact bits (nearest neighbour) and the header, so the Cryptomatte ids and
-manifest survive and part_masks.py, fit_light.py and depth_compare.py still see each part.
+manifest survive and part_masks.py, depth_compare.py and fitting-light-to-photos' fit_light.py still see each part.
 
     python3 warp_exr.py --exr raw.exr --affine a,b,c,d,e,f --size W,H --out aligned.exr
 

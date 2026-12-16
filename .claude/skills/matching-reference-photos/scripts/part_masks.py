@@ -30,7 +30,7 @@ of one object (camera error 0.2-0.7 % of the length):
     neighbouring hollows was not reproduced; if one mask covers both, its area ratio shows it.
 About 9-11 s per photo for all parts together on CPU.
 
-Openings and hollows (SKILL.md 4f): pass the void solid's name to --parts, with the EXR of a
+Openings and hollows (voids.md, 4f): pass the void solid's name to --parts, with the EXR of a
 render of the model that has the void solids in place (they fill their holes, so each one's
 mask is the whole opening as that camera sees it), or the node__material name of the inside
 faces from split_by_material.py (the same outline when nothing sits inside the opening). Run it on
@@ -204,7 +204,7 @@ def main():
     from depth_compare import read_exr, object_mask
     photo = Image.open(a.photo).convert("RGB"); ch, hdr = read_exr(a.exr)
     if ch["Z"].shape != (photo.height, photo.width):
-        sys.exit(f"photo {photo.size} and EXR {ch['Z'].shape[::-1]} must be the same size and aligned (SKILL.md 4a)")
+        sys.exit(f"photo {photo.size} and EXR {ch['Z'].shape[::-1]} must be the same size and aligned (camera.md, 4a)")
     if not np.any(ch["CryptoObject00.R"]):
         sys.exit("this EXR's Cryptomatte ids are all zero. If you warped the render onto the photo, warp the EXR with "
                  "warp_exr.py (nearest neighbour, header and manifest kept)")

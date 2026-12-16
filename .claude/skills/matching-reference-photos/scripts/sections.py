@@ -6,7 +6,7 @@
     python3 sections.py model_voids.glb --out sec/ --flow          # + area distribution check
 
 Give it the GLB variant that holds each negative space as its own closed solid named void_<name>
-(the volume the cut removes: cutter intersected with the uncut body; SKILL.md 4f). Without void
+(the volume the cut removes: cutter intersected with the uncut body; voids.md, 4f). Without void
 solids, enclosed ducts are still filled in the outer sections, but open mouths are not.
 
 Axes are the renderer's (Jolteon, Z up): a GLB point (x, y, z) is read as (x, -z, y). --axis is

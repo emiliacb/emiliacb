@@ -14,7 +14,7 @@ Each cell sheet has two rows of panels, all enlarged the same:
     the panel keeps only lines on or next to the object (sky grain and JPEG blocks drop out).
 plus `grid.png` (the photo with the grid and cell ids) and `index.json`.
 
-Go through the cells one by one, in order, and write for each what differs (SKILL.md 4b).
+Go through the cells one by one, in order, and write for each what differs (methods.md, method 3).
 A cell that holds a difference you can't read at this size: split it with --cell.
 
 Usage:
@@ -406,7 +406,7 @@ def main():
     ap.add_argument("--photo-mask", help="photo silhouette PNG from photo_mask.py (white = object), added to the render's")
     ap.add_argument("--min-cover", type=float, default=0.01)
     ap.add_argument("--min-width", type=int, default=700, help="each panel is enlarged to at least this width")
-    ap.add_argument("--cam-err", type=float, help="this photo's camera error in px (SKILL.md 4a step 3): the radius within which a "
+    ap.add_argument("--cam-err", type=float, help="this photo's camera error in px (camera.md, 4a step 3): the radius within which a "
                     "render line counts as the same line as a photo line in the unmatched-lines panel")
     ap.add_argument("--angle-tol", type=float, default=10.0, help="two lines run the same way within this angle (deg)")
     ap.add_argument("--trace", help="'x,y,heading;...' in full-size photo pixels: follow the line that starts at x,y (heading in deg on "
@@ -427,7 +427,7 @@ def main():
 
     P, R = Image.open(a.photo).convert("RGB"), Image.open(a.render).convert("RGB")
     if P.size != R.size:
-        sys.exit(f"photo {P.size} and render {R.size} must be the same size and aligned (SKILL.md 4a)")
+        sys.exit(f"photo {P.size} and render {R.size} must be the same size and aligned (camera.md, 4a)")
     W, H = P.size
     if a.trace:
         from PIL import ImageDraw

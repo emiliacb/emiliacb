@@ -2,7 +2,7 @@
 """Draw over a photo and over its render with Clipen, then lay the two drawings on each other.
 
 Drawing makes you commit to a shape: where an edge runs, how it curves, where shading turns. Draw on the PHOTO first, without looking at the render; then draw the same lines on
-the RENDER; then compare the two drawings (SKILL.md 4b, method "draw").
+the RENDER; then compare the two drawings (matching-reference-photos methods.md, method 5 "Drawing").
 
 A drawing is a Clipen-Pipe script in the image's pixel coordinates (x right, y down, origin
 top-left: the same pixels you see). Leave out artboard(): this script adds one the size of the

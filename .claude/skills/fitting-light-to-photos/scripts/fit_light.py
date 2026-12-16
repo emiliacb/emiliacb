@@ -19,7 +19,7 @@ it must already be the photo's size. --exr: the aligned render's EXR (object mas
 Prints the sun as Jolteon sun_light(az=, el=), the sun-to-sky ratio, the fit (R2) and the spread
 of the directions that fit almost as well; writes light/sheet.png (photo | the model lit by that
 sun and sky, fitted per part | residual) and light/fit.json. Re-render with that sun, set the exposure,
-sky and ground with key_fill.py, and compare only renders lit this way (SKILL.md 4a2). A wide spread means the
+sky and ground with key_fill.py, and compare only renders lit this way (fitting-light-to-photos SKILL.md). A wide spread means the
 photo's shading does not pin the sun down: say so.
 
 What it measured on two test "photos" rendered with a known sun (640x480, about 200 candidate
@@ -31,7 +31,7 @@ renders, 4-core machine):
     So the printed spread can be smaller than the real error.
   - the sun/sky ratio is not a light setting: it came out 12 (the top of its grid) and 1.0 where
     both photos had 0.87. Set the sky with key_fill.py instead, and the exposure with
-    incident(facing=<the sun>) then key_fill.py (SKILL.md 4a2).
+    incident(facing=<the sun>) then key_fill.py (fitting-light-to-photos SKILL.md, step 3).
 Needs numpy, pillow and Jolteon (JOLTEON or ~/src/jolteon/target/release/jolteon).
 """
 import argparse
@@ -42,6 +42,9 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+# depth_compare (EXR reader) and quadrants live in the matching-reference-photos skill
+SHARED = os.path.normpath(os.path.join(HERE, "..", "..", "matching-reference-photos", "scripts"))
+sys.path.insert(1, SHARED)
 
 
 def lit_scene(src, light, scale=1.0, dark_set=False):
@@ -280,7 +283,7 @@ def run(a):
                "spread_deg": round(spread, 1), "renders": len(cache) + 1}, open(os.path.join(a.out, "fit.json"), "w"), indent=1)
     print(f"sun_light(az={az:.0f}, el={el:.0f})   sun/sky {ratio:.2f}   R2 {r2:.2f}   spread {spread:.0f} deg   -> {a.out}/sheet.png")
     if spread > 30:
-        print("wide spread: this photo's shading does not pin the sun down; say so, and lean on another photo or the depth images (4d)")
+        print("wide spread: this photo's shading does not pin the sun down; say so, and lean on another photo or the depth images (matching-reference-photos depth.md)")
 
 
 def main():

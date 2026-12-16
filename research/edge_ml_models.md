@@ -290,7 +290,7 @@ Nuestras fotos son **teleobjetivo**: FOV vertical de 2,0° en *ara*, 3,9° en *u
 
 ### 3.5 Iluminación de la foto: dirección del sol o mapa de entorno
 
-Skill `matching-reference-photos`, §4a2, con [`fit_light.py`](../.claude/skills/matching-reference-photos/scripts/fit_light.py). Desde `6ee263b` ajusta la luz "with or without cast shadows": renderiza el modelo gris mate bajo el cielo solo y bajo soles en varias direcciones, explica la foto pieza a pieza como I = a + s·cielo + b·sol, descarta los peores píxeles (marcas, brillos, vidrio, metal) y refina. Además comprueba las máscaras de sombra contra la foto. Es análisis por síntesis con el modelo exacto, y eso es mejor que cualquier estimador monocular genérico mientras la escena sea sol más cielo.
+Skill `matching-reference-photos`, §4a2 (hoy skill `fitting-light-to-photos`), con [`fit_light.py`](../.claude/skills/fitting-light-to-photos/scripts/fit_light.py). Desde `6ee263b` ajusta la luz "with or without cast shadows": renderiza el modelo gris mate bajo el cielo solo y bajo soles en varias direcciones, explica la foto pieza a pieza como I = a + s·cielo + b·sol, descarta los peores píxeles (marcas, brillos, vidrio, metal) y refina. Además comprueba las máscaras de sombra contra la foto. Es análisis por síntesis con el modelo exacto, y eso es mejor que cualquier estimador monocular genérico mientras la escena sea sol más cielo.
 
 | Modelo | Tamaño | Velocidad | Benchmark (fuente) | Licencia | ¿Edge? | Qué añade |
 |---|---|---|---|---|---|---|
@@ -452,7 +452,7 @@ Si en las filas conocidas de `DIFFS.md` separa bien la pintura de la forma, aña
 
 #### 3.6.7 Revisión adversarial con un VLM local
 
-El método 7 pide un revisor nuevo en cada ronda, con [`reviewer.md`](../.claude/skills/matching-reference-photos/reviewer.md) y solo las imágenes. La pregunta es si un VLM local puede hacer ese papel.
+El método 7 pide un revisor nuevo en cada ronda, con [`reviewer.md`](../.claude/skills/running-adversarial-review-rounds/reviewer.md) y solo las imágenes. La pregunta es si un VLM local puede hacer ese papel.
 
 | Modelo | Tamaño | Velocidad en Mac | Benchmark (fuente) | Licencia | ¿Edge? | Qué añade |
 |---|---|---|---|---|---|---|

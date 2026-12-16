@@ -13,6 +13,8 @@ AAA = **one source of truth per concern**, every output generated from it, every
 - modeling-realistic-construction — walls, seams, gaps, fasteners; exploded/cutaway variants
 - building-pbr-material-libraries — every material, both tools
 - matching-reference-photos — whenever the asset is a specific real object
+- fitting-light-to-photos — when a render is compared with a photo or must match its light
+- running-adversarial-review-rounds — fresh reviewers against the references, before calling the model matching
 - conditioning-with-hullyeah — only if a game/engine asset is a deliverable
 - rendering-with-jolteon — lookdev and final renders
 - verifying-renders-before-delivery — before any image is sent or committed
