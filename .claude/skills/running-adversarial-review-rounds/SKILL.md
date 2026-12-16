@@ -31,7 +31,7 @@ Keep going round after round. Stop only when, two rounds in a row, the reviewers
 ## Building the reviewer prompt
 The prompt is exactly two parts, in this order:
 1. The text of `reviewer.md` (in this folder), unchanged.
-2. The list of image files for **one** reference: crops of reference | render, cell sheets, drawing overlays, depth images, void x-rays and sections, plus at least one image that shows the whole object.
+2. The list of image files for **one** reference: crops of reference | render, cell sheets, drawing overlays, line-follow sheets (where each surface boundary ends, measured: matching-reference-photos `follow_line.py`), depth images, void x-rays and sections, plus at least one image that shows the whole object.
 
 That is the whole prompt. The reviewer works from the images alone: it never sees `DIFFS.md`, your notes, your fixes, your measurements or what you think is still wrong, and never what you found or fixed.
 

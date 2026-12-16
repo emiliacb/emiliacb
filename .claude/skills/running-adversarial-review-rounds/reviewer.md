@@ -2,7 +2,7 @@
 
 Give this file, unchanged, to a fresh subagent, followed by the list of image files to review.
 Give it **only** the images: photo crops, render crops, quadrant sheets, drawing overlays,
-depth images, and the void x-rays and sections (matching-reference-photos, voids.md), plus at least one image per photo
+the line-follow sheets of every surface boundary (matching-reference-photos, `follow_line.py`), depth images, and the void x-rays and sections (matching-reference-photos, voids.md), plus at least one image per photo
 that shows the whole object (`parts_sheet.png` or the full aligned pair). Never give it `DIFFS.md`, your
 notes, your fixes, your measurements or what you think is still wrong: it must find the
 differences on its own.

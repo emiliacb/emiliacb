@@ -39,7 +39,7 @@ Done: every photo in `refs/`, its URL, licence, content and variant in `SOURCES.
 2. **Part crops** (`part_masks.py` first), path-traced, and the void checks of step 9.
 3. **Quadrants** (`quadrants.py` with `--cam-err`, `--exr`, `--photo-mask`): a note for every cell; every line of the photo's direction panel followed to its end, faint ones inside the outline first; every red or cyan line a `DIFFS.md` row, traced with `--trace` until it no longer prints DIFFERS.
 4. **Blend and edges** of every cell.
-5. **Drawing** (`draw_overlay.py`). **Extents first:** on the whole photo, one closed outline per large surface, each of its boundaries followed on its own until they meet; per surface, its boundaries, end and heights in `DIFFS.md`. Then the form lines of each critical part. The render drawn without copying, then `--pair`. **Redraw on the current render every round.**
+5. **Drawing** (`draw_overlay.py`). **Extents first:** on the whole photo, one closed outline per large surface, each of its boundaries followed on its own until they meet, **each boundary's end measured with `follow_line.py`** from a seed where the line is clear (where it and your eye disagree, its end wins unless its sheet shows a jump onto another line); per surface, its boundaries, ends and heights in `DIFFS.md`, and its `line_NN.png` sheets go to the reviewer. Then the form lines of each critical part. The render drawn without copying, then `--pair`. **Redraw on the current render every round.**
 6. **Depth** of the model and of the photo (step 8).
 7. **Adversarial review**: a **fresh reviewer per photo**, given `reviewer.md` and that photo's images only. **REQUIRED SUB-SKILL:** running-adversarial-review-rounds.
 
