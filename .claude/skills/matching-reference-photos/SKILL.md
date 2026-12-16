@@ -144,6 +144,12 @@ Above it, a table of the solved cameras: photo, variant, landmarks used, fit and
 - Project each crop box through the solved camera **with occlusion** (depth test against the model): don't crop a feature that is hidden behind another in that photo.
 - Above 4096 px Jolteon clamps the resolution silently: for a 2× telephoto crop, render the window with `shift=` and a narrower lens instead of a bigger frame.
 - When a photo is ambiguous, use another angle of the same feature. If no photo settles it, write it down and ask the user.
+- **Shading differs where the outline matches: is it the form or the light?** Measured on a test pair with the same front outline (IoU 0.993) and different sections, a round "photo" and an oval model (depth 0.55 of the width), lit alike: the shading line sat 22 px apart (its 90→10 % fall 76 px wide in the photo, 116 in the render). What settled it, in order of what to try:
+  1. **A second camera** on the same part, 30° or more away: there the outlines differed (IoU 0.73). Do this first.
+  2. **The model relit under the light fitted to this photo** (4a2, with the exposure and sky of step 3), in matte grey: if the shading line still sits elsewhere, the light does not explain it. Here `fit_light.py` explained the wrong model almost as well as the right one (R2 0.98 against 1.00, its sun 19° off), but the model relit with that sun put the shading line 46 px from the photo's: the fit's R2 does not settle it, the relit render does.
+  3. **A profile across the shading line**: where it falls from lit to dark, and over how many px. A trace along the line (`--trace`) gives its angle only, and the two lines here ran the same way.
+  4. Monocular depth did not see it: with the small estimator `depth_estimate.py` lists (the default was not tried) the depth difference was significant on 0.2 % of the object (true difference in depth at the centre about 0.36 m). Don't let a quiet depth map close such a row.
+  If none of them settles it, the row stays open with the images of each.
 
 ## 4d. Depth renders: read the form, not the silhouette
 A beauty render and an outline both hide form: a flat panel and a curved one can render alike, and a shallow recess can look deep. For every critical part, render its form explicitly:
