@@ -53,10 +53,10 @@ def lit_scene(src, light, scale=1.0, dark_set=False):
     set) turn black, so nothing but the imported object reflects light (no bounce from the ground)."""
     keep = []
     for ln in open(src).read().splitlines():
-        t = ln.strip()
+        t = re.sub(r"^[A-Za-z_]\w*\s*=\s*", "", ln.strip())   # "hero = import(...)" reads as "import(...)"
         if re.match(r"(env|sun_light|area_light|point_light|clear_lights|incident)\s*\(", t):
             continue
-        m = re.match(r'(\s*import\(\s*")([^"]+)(".*)', ln)
+        m = re.match(r'(\s*(?:[A-Za-z_]\w*\s*=\s*)?import\(\s*")([^"]+)(".*)', ln)
         if m and not os.path.isabs(m.group(2)):       # candidates are written elsewhere: keep the path valid
             ln = m.group(1) + os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(src)), m.group(2))) + m.group(3)
         if re.match(r"(import|box|sphere|cyl|torus|plane)\s*\(", t):

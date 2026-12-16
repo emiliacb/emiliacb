@@ -127,7 +127,7 @@ def main():
         from PIL import Image
         import scipy  # noqa: F401
     except ImportError:
-        sys.exit("needs numpy, pillow and scipy")
+        sys.exit("needs numpy, pillow and scipy: python3 -m venv .venv && .venv/bin/pip install numpy pillow scipy")
     if a.self_test:
         self_test()
     if not (a.render and a.exr and a.out and (a.photo or a.sky)):
