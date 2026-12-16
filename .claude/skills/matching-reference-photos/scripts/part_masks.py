@@ -60,20 +60,18 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 def part_masks(ch, hdr, exclude, min_px, only=None):
     """{name: mask} of the parts the render shows (rank-0 Cryptomatte, coverage > 0.5)."""
-    import numpy as np
-    from depth_compare import EXR_HELP
-    keys = [k for k in hdr if k.endswith("/manifest")]
-    if not keys or "CryptoObject00.R" not in ch:
+    from depth_compare import EXR_HELP, manifest_ids
+    man = manifest_ids(hdr)
+    if not man or "CryptoObject00.R" not in ch:
         sys.exit("the EXR has no Cryptomatte ids or manifest. " + EXR_HELP)
-    man = json.loads(hdr[keys[0]][1].decode())
     idf, cov = ch["CryptoObject00.R"], ch["CryptoObject00.G"]
     out = {}
-    for name, h in man.items():
+    for name, v in man.items():
         if any(name.lower().startswith(x.lower()) for x in exclude):
             continue
         if only and not any(name.lower().startswith(x.lower()) for x in only):
             continue
-        m = (idf == np.uint32(int(h, 16)).view(np.float32)) & (cov > 0.5)
+        m = (idf == v) & (cov > 0.5)
         if m.sum() >= min_px:
             out[name] = m
     return out
@@ -167,6 +165,17 @@ def sheet(photo, parts, segs):
 def self_test():
     import numpy as np
     from PIL import Image
+    # Jolteon's manifest lists the raw hash; its pixels hold it with bit 23 flipped when the float
+    # exponent would be 0 or 255 (e.g. 000b565c -> 008b565c): both names must get their pixels
+    raw = {"plain": 0x3c2569b2, "denormal": 0x000b565c, "nearinf": 0xffdd167d}
+    idf = np.zeros((4, 3), np.uint32)
+    for i, v in enumerate(raw.values()):
+        idf[i] = v ^ (1 << 23) if (v >> 23) & 0xFF in (0, 0xFF) else v
+    ch = {"CryptoObject00.R": idf.view(np.float32), "CryptoObject00.G": np.ones((4, 3), np.float32)}
+    hdr = {"cryptomatte/x/manifest": ("string", json.dumps({k: f"{v:08x}" for k, v in raw.items()}).encode())}
+    got = part_masks(ch, hdr, [], 1)
+    assert sorted(got) == sorted(raw) and all(m.sum() == 3 for m in got.values()), {k: int(m.sum()) for k, m in got.items()}
+    print("manifest ids with the Cryptomatte exponent fix: OK")
     H, W = 200, 300; y, x = np.mgrid[0:H, 0:W]
     a = ((x - 90) / 50.0) ** 2 + ((y - 100) / 30.0) ** 2 < 1
     b = ((x - 215) / 40.0) ** 2 + ((y - 110) / 40.0) ** 2 < 1
@@ -208,9 +217,9 @@ def main():
     if not np.any(ch["CryptoObject00.R"]):
         sys.exit("this EXR's Cryptomatte ids are all zero. If you warped the render onto the photo, warp the EXR with "
                  "warp_exr.py (nearest neighbour, header and manifest kept)")
-    keys = [k for k in hdr if k.endswith("/manifest")]
-    if keys:
-        known = [np.uint32(int(h, 16)).view(np.float32) for h in json.loads(hdr[keys[0]][1].decode()).values()]
+    from depth_compare import manifest_ids
+    if manifest_ids(hdr):
+        known = list(manifest_ids(hdr).values())
         nz = ch["CryptoObject00.R"][ch["CryptoObject00.R"] != 0]
         bad = 1 - float(np.isin(nz, known).mean()) if nz.size else 0.0
         if bad > 0.001:

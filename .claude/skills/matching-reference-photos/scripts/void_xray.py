@@ -24,7 +24,6 @@ The opening outline drawn here is the one part_masks.py compares with the photo 
 Needs numpy and pillow. Self-test: void_xray.py --self-test
 """
 import argparse
-import json
 import os
 import sys
 
@@ -33,11 +32,9 @@ COLS = [(230, 40, 170), (30, 170, 230), (250, 200, 20), (60, 200, 90), (240, 110
 
 
 def masks(ch, hdr, prefix):
-    import numpy as np
-    keys = [k for k in hdr if k.endswith("/manifest")]
-    man = json.loads(hdr[keys[0]][1].decode()) if keys else {}
+    from depth_compare import manifest_ids
     idf, cov = ch["CryptoObject00.R"], ch["CryptoObject00.G"]
-    return {n: (idf == np.uint32(int(h, 16)).view(np.float32)) & (cov > 0.5) for n, h in man.items() if n.lower().startswith(prefix)}
+    return {n: (idf == v) & (cov > 0.5) for n, v in manifest_ids(hdr).items() if n.lower().startswith(prefix)}
 
 
 def match_size(vch, shape, vexr, exr):

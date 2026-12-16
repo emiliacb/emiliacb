@@ -79,6 +79,25 @@ EXR_HELP = ("Use the EXR exactly as Jolteon --exr wrote it, or one made from it 
             "a compressed or half-float copy) drops or blends the Cryptomatte ids and their manifest.")
 
 
+def manifest_ids(hdr):
+    """{name: id} from the Cryptomatte manifest, each id as the float32 the CryptoObject pixels hold.
+    Jolteon's manifest lists the raw name hash, but its pixels hold the hash with the Cryptomatte fix
+    applied (bit 23 flipped when the float exponent would be 0 or 255): measured on a render of 1000
+    instances, the 8 names whose hash had such an exponent were missing from a plain lookup. The fix
+    is a no-op on a hash that already has a valid exponent, so this also reads a corrected manifest."""
+    import numpy as np
+    keys = [k for k in hdr if k.endswith("/manifest")]
+    if not keys:
+        return {}
+    out = {}
+    for name, h in json.loads(hdr[keys[0]][1].decode()).items():
+        v = int(h, 16)
+        if (v >> 23) & 0xFF in (0, 0xFF):
+            v ^= 1 << 23
+        out[name] = np.uint32(v).view(np.float32)
+    return out
+
+
 def require_crypto(ch, hdr, path):
     """Exit with a clear message unless the EXR still holds Cryptomatte ids, coverage and manifest."""
     missing = [k for k in ("CryptoObject00.R", "CryptoObject00.G", "Z") if k not in ch]
@@ -94,18 +113,15 @@ def require_crypto(ch, hdr, path):
 
 def object_mask(ch, hdr, exclude):
     """True where the rank-0 Cryptomatte object is not in `exclude` (names, case-insensitive prefixes)."""
-    import numpy as np
     if "CryptoObject00.R" not in ch:
         sys.exit("the EXR has no Cryptomatte ids. " + EXR_HELP)
-    keys = [k for k in hdr if k.endswith("/manifest")]
     idf = ch["CryptoObject00.R"]
     m = ch["CryptoObject00.G"] > 0
-    if not keys or not exclude:
+    if not exclude:
         return m
-    man = json.loads(hdr[keys[0]][1].decode())
-    for name, h in man.items():
+    for name, v in manifest_ids(hdr).items():
         if any(name.lower().startswith(x.lower()) for x in exclude):
-            m &= idf != np.uint32(int(h, 16)).view(np.float32)
+            m &= idf != v
     return m
 
 
