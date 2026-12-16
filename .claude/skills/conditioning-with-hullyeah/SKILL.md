@@ -6,7 +6,7 @@ description: Use when turning a Sculta or other multi-part GLB into a game/engin
 # Conditioning with Hullyeah
 
 ## Overview
-Field notes on top of the upstream docs. **Read upstream first:** `~/src/hullyeah/SKILL.md` and `hullyeah spec`. Not installed? See below.
+Field notes on top of the upstream docs. **Read upstream first:** `~/src/hullyeah/SKILL.md` and `hullyeah spec`. They are the tool's own documentation, not workspace: read them even when your writes are confined to one work folder. If the file is missing, `hullyeah spec` alone prints the language. Not installed? See below.
 
 ## Install and configure
 Sculta's `agent-setup.md` does not cover Hullyeah. Ask before installing Rust or Node, touching an existing clone, or editing any config.

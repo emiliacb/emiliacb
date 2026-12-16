@@ -24,6 +24,7 @@ AAA = **one source of truth per concern**, every output generated from it, every
 ## Setup (before anything else)
 1. Check all three tools: `for t in sculta hullyeah jolteon; do ls ~/src/$t/target/release/$t; done`.
 2. For any missing tool, follow the **Install and configure** section of that tool's skill.
+   Before writing a tool's files, read its own documentation, `~/src/<tool>/SKILL.md` and `<tool> spec`, as that tool's skill says: they are documentation, not workspace, so read them even when your writes are confined to one work folder.
 3. Scripts call the binaries by absolute path:
    ```bash
    BIN=${STACK_BIN:-$HOME/src}

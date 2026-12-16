@@ -6,7 +6,7 @@ description: Use when writing or debugging Sculta-Pipe (.sculta) models, when sc
 # Modeling with Sculta
 
 ## Overview
-Field notes on top of the upstream docs. **Read upstream first, every time:** `~/src/sculta/SKILL.md` and `sculta spec` (plus `sculta spec --topic scene|deform|curves|uv|remesh`). Not installed? See below.
+Field notes on top of the upstream docs. **Read upstream first, every time:** `~/src/sculta/SKILL.md` and `sculta spec` (plus `sculta spec --topic scene|deform|curves|uv|remesh`). They are the tool's own documentation, not workspace: read them even when your writes are confined to one work folder. If the file is missing, `sculta spec` alone prints the language. Not installed? See below.
 
 ## Install and configure
 Check first: `~/src/sculta/target/release/sculta --version` prints `sculta 0.4.x`.
@@ -43,6 +43,7 @@ Core rule: **eval output is not proof.** It omits instances and materials. Verif
 | `segs` rejected | Max 128 | Use 128 |
 | Rotated part lands far away | `\| rot()` pivots about the **world origin**; `rot=` kwarg pivots about the primitive centre | Build at origin, rotate, then `move`; or use `rot=` |
 | Axis confusion | `rot(0,90,0)` maps the revolve axis +Z to +X; `rot(-phi,0,0)` maps +Z to (0, sin phi, cos phi) | Test with a 1-part probe |
+| Mirrored part has twice the volume and spans both sides | `\| mirror(x\|y\|z)` unions a mirrored copy with the original (a test part: vol 0.080 → 0.160, bbox across both sides) | For the mirror image alone: `\| scale(1,-1,1)` (or `-1` on x or z). Same test part: vol 0.080 on the other side, `WT=ok`, the GLB's normals agree with its winding |
 | `box(at=...)` off by half | `box` is centred on `at` | Offset by half-size |
 | Instances absent from eval WT/NM list | `inst()` copies aren't listed | Count nodes in the GLB |
 | Node count ≠ part count; instance names not found in the GLB | `inst()` nodes are named `<prototype>_<i>`, not by the variable they were assigned to | Match instances by prototype prefix |
