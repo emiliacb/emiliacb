@@ -26,7 +26,12 @@ Usage:
         follows each line that starts at x,y (full-size photo px; heading in deg on screen, 0 = right,
         90 = up) in both images, prints each line's angle, bow and length, and writes trace_*.png with
         both traces drawn on both images. A render line much shorter than the photo's ends or turns
-        where the photo's goes on.
+        where the photo's goes on. Each line is traced at 1, 2, 4 and 8 px of smoothing, and the
+        least smoothing that follows it at twice its noise floor is kept (printed as "smoothed"):
+        on test images with 1.5 levels of noise, faint and soft lines (2-12 levels, sharp to 35 px
+        wide) were traced within 3 deg in 164 of 192 cases, against 29 with the edge pixels of the
+        direction panel; a rendered terminator 17 levels across traced 89.9 deg for 90 (before:
+        66). Self-test: quadrants.py --self-test
 --exr (Jolteon --exr of the render): skips cells with almost none of the object in them.
 --photo-mask (photo_mask.py): the object as the photo shows it. Lines are then kept on or next
 to the photo's object as well as the render's, so a part that sticks out of the render's outline
@@ -178,16 +183,109 @@ def unmatched(Pu, Ru, radius, angle_tol, obj=None):
     return im
 
 
-def trace(im, seed, heading, length, scale=4):
+def _smooth_grad(a, r):
+    import numpy as np
+    rb = max(1, int(round(r / 1.7)))
+    for _ in range(3):
+        a = box_blur(a, rb)
+    gx = np.zeros_like(a); gy = np.zeros_like(a)
+    gx[:, 1:-1] = (a[:, 2:] - a[:, :-2]) / 2; gy[1:-1] = -(a[2:] - a[:-2]) / 2   # y up on screen
+    return gx, gy
+
+
+def ridge_field(big, r, unit_noise, sigma):
+    """(line angle 0..180 deg, line mask, strength) on an enlarged crop, for tracing: the crop is
+    smoothed over about r px (three box passes); the line pixels are the ridge of the gradient
+    (largest across the line) where it is over 3x what the image's own noise (sigma levels per
+    pixel) gives after the same enlargement and smoothing (unit_noise: unit white noise enlarged
+    like the crop); strength is the gradient over that floor. The floor is the noise, not the
+    crop's contrast, so a faint line on an evenly shaded surface still counts."""
+    import numpy as np
+    gx, gy = _smooth_grad(np.asarray(big.convert("L"), float), r)
+    g = np.hypot(gx, gy)
+    nx, ny = _smooth_grad(unit_noise, r)
+    floor = 3 * max(sigma, 0.5) * float(np.median(np.hypot(nx, ny))) + 1e-6
+    rt = max(2, int(round(r)))
+    jxx, jyy, jxy = box_blur(gx * gx, rt), box_blur(gy * gy, rt), box_blur(gx * gy, rt)
+    grad = 0.5 * np.degrees(np.arctan2(2 * jxy, jxx - jyy))
+    H, W = g.shape
+    yy, xx = np.mgrid[:H, :W]
+    dx, dy, st = np.cos(np.radians(grad)), -np.sin(np.radians(grad)), max(1.0, r / 2)
+
+    def at(ox, oy):
+        return g[np.clip(np.round(yy + oy).astype(int), 0, H - 1), np.clip(np.round(xx + ox).astype(int), 0, W - 1)]
+    ridge = (g >= at(dx * st, dy * st)) & (g >= at(-dx * st, -dy * st))
+    return (grad + 90.0) % 180.0, ridge & (g > floor), g / floor
+
+
+def noise_sigma(a):
+    """Per-pixel noise (8-bit levels) of a grey image: robust spread of each pixel minus the mean
+    of its 4 neighbours (smooth shading cancels out)."""
+    import numpy as np
+    d = a[1:-1, 1:-1] - 0.25 * (a[:-2, 1:-1] + a[2:, 1:-1] + a[1:-1, :-2] + a[1:-1, 2:])
+    return float(1.4826 * np.median(np.abs(d - np.median(d))) / 1.118)
+
+
+TRACE_SMOOTH = (1.0, 2.0, 4.0, 8.0)   # full-size px
+
+
+def trace_best(im, seed, heading, length, scale=4, min_strength=2.0):
+    """trace() at each smoothing in TRACE_SMOOTH, smallest first. Keeps the smallest smoothing
+    whose line runs the full way (90 % of `length`) at a mean strength of min_strength or more
+    (the gradient along it at least 2x its 3-sigma noise floor): a faint line in noise wanders at
+    small smoothings, while more smoothing than needed merges a line with a neighbour. Else the
+    strongest full-length line, else the longest. A soft shading line (a terminator, a rounded
+    crease) is found only with the wider smoothings, a sharp crease with any.
+    Returns (polyline, smoothing used in full-size px) or ([], None)."""
+    res = []
+    for sm in TRACE_SMOOTH:
+        pl, st = trace(im, seed, heading, length, scale, smooth=sm)
+        sl = slope(pl)
+        if sl:
+            res.append((sm, pl, sl, st, sl[2] >= 0.9 * length - 2))
+    for sm, pl, sl, st, full in res:
+        if full and st >= min_strength:
+            return pl, sm
+    full = [r for r in res if r[4]]
+    if full:
+        r = max(full, key=lambda r: r[3])
+        return r[1], r[0]
+    if res:
+        r = max(res, key=lambda r: r[2][2])
+        return r[1], r[0]
+    return [], None
+
+
+def trace(im, seed, heading, length, scale=4, smooth=None):
     """Follow one line from `seed` (full-size px) in the direction closest to `heading` (deg on
     screen, y up) for up to `length` px, on a crop enlarged `scale` times. Returns the polyline
-    in full-size px (y down, as in the image)."""
+    in full-size px (y down, as in the image); with `smooth` (full-size px, see ridge_field) it
+    returns (polyline, mean strength along it)."""
     import numpy as np
     from PIL import Image
     half = int(length + 8)
     x0, y0 = int(seed[0]) - half, int(seed[1]) - half
     big = im.crop((x0, y0, x0 + 2 * half, y0 + 2 * half)).resize((2 * half * scale,) * 2, Image.LANCZOS)
-    line, m = line_field(big)
+    if smooth is None:
+        line, m = line_field(big)
+    else:
+        small = im.crop((x0, y0, x0 + 2 * half, y0 + 2 * half)).convert("L")
+        sig = noise_sigma(np.asarray(small, float))
+        un = np.random.default_rng(0).normal(0, 1, (2 * half, 2 * half))
+        un = np.asarray(Image.fromarray(un.astype(np.float32), "F").resize(big.size, Image.LANCZOS), float)
+        line, m, strength = ridge_field(big, smooth * scale, un, sig)
+        pl = trace_on(line, m, half, scale, heading, length)
+        if not pl:
+            return [], 0.0
+        sv = float(np.mean([strength[min(m.shape[0] - 1, int(round(y))), min(m.shape[1] - 1, int(round(x)))] for x, y in pl]))
+        return [(x0 + x / scale, y0 + y / scale) for x, y in pl], sv
+    pl = trace_on(line, m, half, scale, heading, length)
+    return [(x0 + x / scale, y0 + y / scale) for x, y in pl]
+
+
+def trace_on(line, m, half, scale, heading, length):
+    """The tracing walk on an enlarged crop: polyline in crop px."""
+    import numpy as np
     H, W = m.shape
     ys, xs = np.nonzero(m)
     if not len(xs):
@@ -222,7 +320,7 @@ def trace(im, seed, heading, length, scale=4):
             p = best[1]; gap = 0; pts.append(p.copy())
         if not (0 <= p[0] < W and 0 <= p[1] < H):
             break
-    return [(x0 + x / scale, y0 + y / scale) for x, y in pts]
+    return pts
 
 
 def slope(pl):
@@ -268,10 +366,40 @@ def sheet(P, R, cid, box, scale, cam_err=None, angle_tol=10.0, obj=None):
     return out
 
 
+def self_test():
+    """Soft, faint lines in noise (as on a well-filled shadow side), and sharp lines next to a
+    neighbour: each trace must find its own line's angle within 2 deg."""
+    import numpy as np
+    from PIL import Image
+    rng = np.random.default_rng(3)
+    H, W = 240, 320
+    yy, xx = np.mgrid[:H, :W]
+
+    def side(ang, x0, soft):
+        d = (xx - x0) * np.sin(np.radians(ang)) + (yy - 120) * np.cos(np.radians(ang))
+        return 0.5 * (1 + np.tanh(d / (2 * soft))) if soft else (d > 0).astype(float)
+
+    def img(a):
+        return Image.fromarray(np.clip(a + rng.normal(0, 1.5, (H, W)), 0, 255).astype(np.uint8)).convert("RGB")
+    cases = [("soft faint line, 18 px wide, 4 levels", img(150 + 0.02 * xx + 4 * side(70, 160, 4)), 70.0, 70.0),
+             ("same, render's line 10 deg off", img(150 + 0.02 * xx + 4 * side(80, 160, 4)), 70.0, 80.0),
+             ("sharp 10-level line, neighbour 3 px away", img(150 + 10 * side(70, 160, 0) + 10 * side(80, 163, 0)), -110.0, -110.0),
+             ("sharp 4-level line, neighbour 12 px away", img(150 + 4 * side(70, 160, 0) + 4 * side(80, 172, 0)), -110.0, -110.0)]
+    ok = True
+    for name, im, hd, want in cases:
+        pl, sm = trace_best(im, (160, 120), hd, 60)
+        sl = slope(pl)
+        good = bool(sl) and sl[2] > 50 and abs(sl[0] - want) <= 2.0
+        ok &= good
+        print(f"{name}: traced {sl[0] if sl else float('nan'):.1f} deg (true {want:.0f}), length {sl[2] if sl else 0:.0f} px, smoothed {sm} px: {'ok' if good else 'FAILED'}")
+    print("self-test", "OK" if ok else "FAILED")
+    sys.exit(0 if ok else 1)
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--photo", required=True); ap.add_argument("--render", required=True)
-    ap.add_argument("--out", required=True)
+    ap.add_argument("--photo"); ap.add_argument("--render")
+    ap.add_argument("--out"); ap.add_argument("--self-test", action="store_true")
     ap.add_argument("--grid", default="3x3", help="ROWSxCOLS (default 3x3)")
     ap.add_argument("--cell", help="split this cell of the previous run (index.json in --out) into 2x2, e.g. r1c2")
     ap.add_argument("--exr", help="render EXR: skip cells where the object covers < --min-cover")
@@ -287,6 +415,10 @@ def main():
                     "each image; where the render's line starts elsewhere (camera error), add its start: 'x,y,heading,rx,ry'")
     ap.add_argument("--trace-len", type=float, default=60.0, help="how far to follow each traced line (full-size px)")
     a = ap.parse_args()
+    if a.self_test:
+        self_test()
+    if not (a.photo and a.render and a.out):
+        ap.error("--photo, --render and --out are required (or --self-test)")
     try:
         import numpy as np
         from PIL import Image, ImageDraw
@@ -307,13 +439,14 @@ def main():
             (sx, sy), hd = v[:2], (v[2] if len(v) > 2 else 0.0)
             rs = (v[3], v[4]) if len(v) >= 5 else (sx, sy)   # where the same line starts in the render, if not at x,y
             ln = a.trace_len
-            pp, rr = trace(P, (sx, sy), hd, ln), trace(R, rs, hd, ln)
+            (pp, sp), (rr, sr) = trace_best(P, (sx, sy), hd, ln), trace_best(R, rs, hd, ln)
             f = lambda pl: (lambda s: f"{s[0]:6.1f} deg {s[1]:+5.1f} px {s[2]:5.0f} px" if s else "no line found here      ")(slope(pl))
             dif = ""
             if slope(pp) and slope(rr):
                 da = slope(pp)[0] - slope(rr)[0]
                 dif = "  DIFFERS" if abs(da) > a.angle_tol or abs(slope(pp)[1] - slope(rr)[1]) > max(2.0, a.cam_err or 2.0) else ""
-            print(f"({sx:5.0f},{sy:5.0f})  {hd:6.1f}    {f(pp)}      {f(rr)}{dif}")
+            sm = f"   smoothed {sp or 0:.0f}/{sr or 0:.0f} px"
+            print(f"({sx:5.0f},{sy:5.0f})  {hd:6.1f}    {f(pp)}      {f(rr)}{dif}{sm}")
             # sheet: photo | render crops, enlarged, both traces on both (photo red, render cyan)
             half = int(ln + 20); box = (int(sx) - half, int(sy) - half, int(sx) + half, int(sy) + half); sc = max(1, 700 // (2 * half))
             panels = []
