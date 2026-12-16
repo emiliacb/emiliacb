@@ -1,0 +1,6 @@
+# High three-quarter view from behind the tail (wide lens; fisheye remap in post)
+@LOOKDEV@
+rig = env("clear_day_sky", ev=0.0, rot=0, sun_el=34, sun_az=-140)
+  + sun_light("sun", az=-140, el=34, power=5.0, temp=5500, angle=0.53)
+cam = camera(fov=56, pos=(-2.75, -1.3, 1.55), target=(-0.75, 0.12, 0.28), fstop=8, focus=2.2)
+render(engine="@ENGINE@", res=(@RES@), spp=@SPP@, tone="agx", denoise="atrous", bloom=0.01, ev=2.2, strict=true)

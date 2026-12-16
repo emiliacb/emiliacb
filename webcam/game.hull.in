@@ -1,0 +1,9 @@
+# Hullyeah conditioning for engines (Unreal / Godot / Unity / three.js)
+cam = load("@IN@")
+  | weld(eps=1e-6, preserve_parts=true)
+  | lod(0.5, 0.2)
+  | decompose(max_hulls=4, concavity=0.08, max_verts=32, per_part=true)
+  | physics(density=1150)
+  | assert watertight
+  | assert grounded
+  | assert stable

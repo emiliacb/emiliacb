@@ -1,0 +1,22 @@
+out/grass.glb
+out/exocet_raw.glb
+out/exocet_exploded.glb
+out/game.hull
+out/pose.json
+render/*.jolt
+render/*.log
+render/exocet_top_src.png
+__pycache__/
+out/exocet_game_in.glb
+out/exocet_game.sculta
+render/exocet_exploded_detail.log
+
+# generated renders and meshes are test output: never committed (reference photos in refs/ stay)
+*.png
+*.glb
+*.stl
+*.3mf
+*.svg
+*.hdr
+*.exr
+!refs/**

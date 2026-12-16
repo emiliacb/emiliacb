@@ -1,0 +1,18 @@
+# Jolteon look-development for the Exocet AM39 on turf (part names -> OpenPBR overrides)
+far = plane(500) | move(0, 0, -0.02) | mat("far_turf", base=(0.06, 0.1, 0.03), rough=0.9, shader="g=noise(pos*0.3); h=noise(pos*2.1); base=mix(rgb(0.04,0.075,0.02), rgb(0.11,0.13,0.045), g*0.65+h*0.35); rough=0.92")
+turf = import("@GRASS@", as="turf")
+grass_green | mat("blade", from="grass_green", rough=0.46, shader="g=noise(pos*2.1); h=noise(pos*0.45); j=noise(pos*37); ao=min(1, max(0.22, z(pos)*7+0.2)); base=mix(rgb(0.045,0.1,0.018), rgb(0.15,0.19,0.05), g*0.45+h*0.35+j*0.2)*ao")
+grass_dry | mat("straw", from="grass_dry", rough=0.62, shader="j=noise(pos*29); ao=min(1, max(0.3, z(pos)*7+0.25)); base=mix(rgb(0.22,0.18,0.08), rgb(0.42,0.36,0.18), j)*ao")
+weeds | mat("leafy", from="weeds", rough=0.4, shader="j=noise(pos*13); base=mix(rgb(0.035,0.09,0.02), rgb(0.08,0.15,0.03), j)")
+soil | mat("thatch", from="soil", rough=0.95, shader="g=noise(pos*14); h=noise(pos*1.3); base=mix(rgb(0.02,0.025,0.012), rgb(0.07,0.065,0.035), g*0.6+h*0.4)")
+treeline | mat("trees", from="treeline", rough=0.85, shader="j=noise(pos*0.9); base=mix(rgb(0.02,0.04,0.018), rgb(0.05,0.08,0.03), j)")
+turf | hero(false)
+hero = import("@MODEL@", as="exocet") | rot(0, @PITCH@, 0) | move(@MOVE@)
+# every part gets the OpenPBR definition of its material (materials.py) plus field weathering:
+# dust settles on top, grime in joints, chipped edges, soot around the nozzles
+@MATERIALS@
+@DECALS@
+hero | hero(false)
+tail_section | hero(true)
+aft_closure | hero(true)
+guidance_section | hero(true)

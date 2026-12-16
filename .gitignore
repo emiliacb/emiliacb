@@ -35,3 +35,11 @@ export/
 
 # misc
 .DS_Store
+
+# python bytecode
+__pycache__/
+
+# videos are test output, never committed
+*.mp4
+*.mov
+*.webm

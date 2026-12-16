@@ -1,0 +1,28 @@
+OK [1840.77ms] parts=13 unit=mm
+- boiler: V=4519 F=9038 WT=ok NM=0 B=0 g=1 vol=80347.218 bbox=[-44.71,-44.71,0.00]..[44.71,44.71,78.00] size=[89.42,89.42,78.00]
+  tags: bottom(92) loft(1322) side(3228) thread(3026) top(1370)
+- collector: V=6187 F=12382 WT=ok NM=0 B=0 g=3 vol=68532.176 bbox=[-49.70,-42.52,66.60]..[55.50,42.52,145.00] size=[105.20,85.04,78.40]
+  tags: back(225) bevel(119) bottom(669) cap(448) front(282) left(15) loft(2170) profile(3520)
+- filter_plate: V=9694 F=21236 WT=ok NM=0 B=0 g=463 vol=819.708 bbox=[-27.00,-27.00,83.20]..[27.00,27.00,83.60] size=[54.00,54.00,0.40]
+  tags: bottom(5865) side(9519) top(5852)
+- funnel: V=10653 F=22482 WT=ok NM=0 B=0 g=295 vol=7603.172 bbox=[-30.40,-30.40,8.00]..[30.40,30.40,78.80] size=[60.80,60.80,70.80]
+  tags: bottom(768) cap(9222) profile(3580) side(8912)
+- gasket: V=1024 F=2048 WT=ok NM=0 B=0 g=1 vol=3296.293 bbox=[-30.80,-30.80,79.00]..[30.80,30.80,83.00] size=[61.60,61.60,4.00]
+  tags: cap(512) profile(1536)
+- handle: V=992 F=1988 WT=ok NM=0 B=0 g=2 vol=10478.369 bbox=[-80.76,-6.00,88.76]..[-48.40,6.00,138.47] size=[32.36,12.00,49.71]
+  tags: back(6) bottom(202) front(6) loft(1317) right(2) side(180) top(275)
+- handle_screw: V=448 F=559 WT=ok NM=0 B=0 g=0 vol=464.005 bbox=[-76.64,-3.50,129.80]..[-41.26,3.50,136.80] size=[35.38,7.00,7.00]
+  tags: bevel(336) bottom(1) side(112) top(110)
+- hinge_pin: V=192 F=162 WT=ok NM=0 B=0 g=0 vol=43.359 bbox=[-47.90,-5.80,140.10]..[-45.70,5.80,142.30] size=[2.20,11.60,2.20]
+  tags: bevel(128) bottom(1) side(32) top(1)
+- knob: V=304 F=415 WT=ok NM=0 B=0 g=0 vol=3373.973 bbox=[-9.60,-9.60,144.40]..[9.60,9.60,157.40] size=[19.20,19.20,13.00]
+  tags: bottom(80) loft(240) side(64) top(31)
+- knob_screw: V=304 F=415 WT=ok NM=0 B=0 g=0 vol=193.565 bbox=[-3.50,-3.50,140.20]..[3.50,3.50,151.90] size=[7.00,7.00,11.70]
+  tags: bevel(144) bottom(1) side(160) top(110)
+- lid: V=1138 F=2247 WT=ok NM=0 B=0 g=2 vol=12600.692 bbox=[-49.50,-43.20,135.60]..[43.20,43.20,144.40] size=[92.70,86.40,8.80]
+  tags: back(40) bottom(439) front(42) left(2) loft(897) side(438) top(389)
+- valve_body: V=680 F=1356 WT=ok NM=0 B=0 g=0 vol=425.110 bbox=[-5.00,-46.52,34.76]..[5.00,-34.15,46.38] size=[10.00,12.38,11.61]
+  tags: bevel(712) bevel_corner(48) bottom(130) side(300) top(166)
+- valve_pin: V=192 F=162 WT=ok NM=0 B=0 g=0 vol=19.530 bbox=[-0.90,-47.17,39.28]..[0.90,-39.26,42.21] size=[1.80,7.91,2.93]
+  tags: bevel(128) bottom(1) side(32) top(1)
+diff: +boiler (vol=80347.218); +collector (vol=68532.176); +filter_plate (vol=819.708); +funnel (vol=7603.172); +gasket (vol=3296.293); +handle (vol=10478.369); +handle_screw (vol=464.005); +hinge_pin (vol=43.359); +knob (vol=3373.973); +knob_screw (vol=193.565); +lid (vol=12600.692); +valve_body (vol=425.110); +valve_pin (vol=19.530)

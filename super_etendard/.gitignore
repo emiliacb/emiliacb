@@ -1,0 +1,39 @@
+# generated / heavy intermediates (rebuild with ./build.sh)
+super_etendard.sculta
+super_etendard.parts.txt
+out/*.log
+out/sculta_lint.json
+out/super_etendard_split.glb
+out/super_etendard_split.nodes.json
+render/*.jolt
+__pycache__/
+# reference-matching intermediates (rebuild with ./build.sh); the sheets
+# (compare_*, overlay_*, photo_*_compare/overlay, sweep_sheet) are kept
+out/match/*.glb
+out/match/*.sculta
+out/match/*.log
+out/match/*.parts.txt
+out/match/*.nodes.json
+out/match/sweep_??.png
+out/match/model_*.png
+out/match/photo_*_model.png
+out/match_before/model_*.png
+# lookdev / probe renders and the backup of the previous model's GLB
+out/look*.png
+out/probe_*.png
+out/finals_status.txt
+out/before/*.glb
+
+# review material (sent directly, not versioned): photo matches, crops, sweeps
+out/match/
+out/match_before/
+
+# generated renders and meshes are test output: never committed (reference photos in refs/ stay)
+*.png
+*.glb
+*.stl
+*.3mf
+*.svg
+*.hdr
+*.exr
+!refs/**

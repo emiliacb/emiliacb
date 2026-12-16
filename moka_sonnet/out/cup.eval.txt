@@ -1,0 +1,4 @@
+OK [218.68ms] parts=1 unit=mm
+- cup: V=13195 F=26390 WT=ok NM=0 B=0 g=1 vol=30599.664 bbox=[-31.89,-31.89,0.00]..[51.64,31.89,62.00] size=[83.53,63.77,62.00]
+  tags: cap(512) profile(23602) surface(1304) tube(972)
+diff: +cup (vol=30599.664)

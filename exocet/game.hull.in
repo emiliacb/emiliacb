@@ -1,0 +1,10 @@
+# Hullyeah conditioning for engines (Unreal / Godot / Unity / three.js)
+# Input: the solid-exterior variant (gen_exocet.py --game), not the hollow kit.
+# Canonical store pose (axis on X, lugs up): no grounded/stable asserts here;
+# the resting pose on turf is solved separately by gen_grass.py.
+exo = load("@IN@")
+  | weld(eps=1e-6, preserve_parts=true)
+  | lod(0.5, 0.2)
+  | decompose(max_hulls=24, concavity=0.05, max_verts=32, per_part=false)
+  | physics(mass=670)          # public AM39 launch mass
+  | assert watertight
