@@ -2,7 +2,8 @@
 
 Give this file, unchanged, to a fresh subagent, followed by the list of image files to review.
 Give it **only** the images: photo crops, render crops, quadrant sheets, drawing overlays,
-depth images, and the void x-rays and sections (SKILL.md 4f). Never give it `DIFFS.md`, your
+depth images, and the void x-rays and sections (SKILL.md 4f), plus at least one image per photo
+that shows the whole object (`parts_sheet.png` or the full aligned pair). Never give it `DIFFS.md`, your
 notes, your fixes, your measurements or what you think is still wrong: it must find the
 differences on its own.
 
@@ -34,7 +35,17 @@ For each image file, open it and look at it in full and enlarged. Then:
 4. Don't accept "close enough": if you can see it, it is a difference. Don't explain a
    difference away with camera error unless the whole image is offset the same way.
 
-Answer with one table per image, named by its file, and nothing else. Where photos show different
+Start your answer with one **extents** table for the whole object, before any table per image.
+One row per large surface or region: a side wall, a fairing, a deck, a raised or sunken area, a
+panel, whether or not it has an edge of its own. Treat each as one closed outline, from where it
+begins to where it ends, and follow each of its boundaries (upper and lower, or front and back) on
+its own, across every image, not only inside one crop. Where one boundary fades out or runs into
+the object's outline or another line, the surface goes on: follow its other boundary. The surface
+ends where its boundaries meet again, or at the end of the object.
+
+| Surface | Photo: one boundary, from - to (image px) | Photo: the other boundary, from - to | Photo: where they meet (its end), and its height at start, middle, end | Render: the same three |
+
+Then one table per image, named by its file, and nothing else. Where photos show different
 examples of the object (other markings, serial numbers, loads), say in each row which photo you mean:
 
 | # | Where (part and position in the image) | Photo shows | Render shows | How sure (sure / likely / unsure) |
