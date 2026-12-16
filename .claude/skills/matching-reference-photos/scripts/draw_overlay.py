@@ -19,6 +19,9 @@ Usage:
         -> photo | render, each with BOTH drawings (photo's in red, render's in cyan), plus the
            two drawings alone on black: where red and cyan part, the shapes differ.
     --box x0,y0,x1,y1 crops every output to a window (coordinates stay those of the full image).
+    Each single drawing records the pixels it was drawn on (DRAW.drawn_on.json); --pair refuses a
+    drawing made on other pixels (a render of an earlier model, a re-aligned photo) and one with no
+    record: redraw it on the current image. --allow-stale pairs anyway and marks the sheet STALE.
     python3 draw_overlay.py --self-test   -> draws known lines at 6 aspects and checks where they land.
 
 Clipen: set CLIPEN to the binary, or have `clipen` on PATH, or build it once:
@@ -104,8 +107,48 @@ def self_test():
     good = u.min() == 255
     ok &= good
     print(f"unletterbox 800x600 -> 1600x900: artboard fills the layer  {'ok' if good else 'FAIL'}")
+    # a drawing made on one render is stale on the next
+    with tempfile.TemporaryDirectory() as d:
+        img, drw = os.path.join(d, "r.png"), os.path.join(d, "r.clipen")
+        Image.new("RGB", (40, 30), (90, 90, 90)).save(img); open(drw, "w").write("")
+        no_rec = staleness(drw, img) is not None
+        write_stamp(drw, img); fresh = staleness(drw, img) is None
+        Image.new("RGB", (40, 30), (91, 90, 90)).save(img); stale = staleness(drw, img) is not None
+        good = no_rec and fresh and stale
+        ok &= good
+        print(f"stale check: unrecorded {no_rec}, same pixels fresh {fresh}, changed pixels stale {stale}  {'ok' if good else 'FAIL'}")
     print("SELF-TEST", "PASS" if ok else "FAIL")
     sys.exit(0 if ok else 1)
+
+
+def image_hash(path):
+    import hashlib
+    from PIL import Image
+    im = Image.open(path).convert("RGB")
+    return hashlib.sha256(im.tobytes() + repr(im.size).encode()).hexdigest()
+
+
+def stamp_path(draw):
+    return draw + ".drawn_on.json"
+
+
+def write_stamp(draw, image):
+    """Record which image (its pixels) a drawing was made on."""
+    import json
+    json.dump(dict(image=os.path.abspath(image), sha256=image_hash(image)), open(stamp_path(draw), "w"), indent=1)
+
+
+def staleness(draw, image):
+    """None if `draw` was drawn on these pixels, else a reason it can't be trusted on `image`."""
+    import json
+    sp = stamp_path(draw)
+    if not os.path.exists(sp):
+        return f"{draw} has no record of the image it was drawn on (draw it with --image {image} --draw {draw} first)"
+    st = json.load(open(sp))
+    if st["sha256"] != image_hash(image):
+        return (f"{draw} was drawn on another image ({st['image']}), not on the current {image}: the model or the "
+                "render changed since. Redraw it on the current image, without copying the old drawing")
+    return None
 
 
 def over(img, layer):
@@ -123,6 +166,7 @@ def main():
     ap.add_argument("--pair", nargs=2, metavar=("PHOTO", "RENDER"))
     ap.add_argument("--draws", nargs=2, metavar=("PHOTO_DRAW", "RENDER_DRAW"))
     ap.add_argument("--box"); ap.add_argument("--out")
+    ap.add_argument("--allow-stale", action="store_true", help="pair even if a drawing was made on another image (marked STALE)")
     ap.add_argument("--self-test", action="store_true", help="check that drawings land on the right pixels at several aspects")
     a = ap.parse_args()
     if a.self_test:
@@ -135,9 +179,16 @@ def main():
     if a.image and a.draw:
         im = Image.open(a.image).convert("RGB")
         crop(over(im, render_drawing(open(a.draw).read(), im.size)), box).save(a.out)
+        write_stamp(a.draw, a.image)
         print(a.out); return
     if not (a.pair and a.draws):
         sys.exit("use --image/--draw, or --pair/--draws")
+    stale = [r for r in (staleness(d, i) for d, i in zip(a.draws, a.pair)) if r]
+    for r in stale:
+        print("STALE:", r)
+    if stale and not a.allow_stale:
+        sys.exit("not paired: a drawing made on an earlier render shows differences that may be gone and hides new "
+                 "ones. Redraw (or pass --allow-stale for your own look; never give such a pair to a reviewer)")
     P, R = (Image.open(x).convert("RGB") for x in a.pair)
     if P.size != R.size:
         sys.exit("photo and render must be the same size and aligned")
@@ -148,8 +199,9 @@ def main():
     panels = [crop(over(P, both), box), crop(over(R, both), box), crop(Image.alpha_composite(black, both).convert("RGB"), box)]
     w, h = panels[0].size
     out = Image.new("RGB", (3 * w + 20, h + 24), "white"); dr = ImageDraw.Draw(out)
-    for i, (pn, nm) in enumerate(zip(panels, ["photo + both drawings", "render + both drawings",
-                                              "drawings: photo red, render cyan"])):
+    tag = "  STALE DRAWING: not for review" if stale else ""
+    for i, (pn, nm) in enumerate(zip(panels, ["photo + both drawings" + tag, "render + both drawings" + tag,
+                                              "drawings: photo red, render cyan" + tag])):
         out.paste(pn, (i * (w + 10), 24)); dr.text((i * (w + 10) + 4, 5), nm, fill="black")
     out.save(a.out); print(a.out)
 
