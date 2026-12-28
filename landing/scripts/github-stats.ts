@@ -20,9 +20,8 @@ import { parseGithubStats } from "../src/site/github/stats";
 
 const USER = "emiliacb";
 /**
- * PRs that agents open for the account, counted as its own. Each query is
- * one agent; none of them overlaps the account's own PRs, since the agent is
- * the author.
+ * PRs that agents open for the account, counted as its own. The queries must
+ * not overlap each other or the account's own PRs, or a PR counts twice.
  */
 const AGENT_PRS = [
   // Marmot names who asked for each PR: "Requested by @emiliacb". Scoped to
@@ -31,6 +30,9 @@ const AGENT_PRS = [
   `"requested by ${USER}" author:app/sonora-marmot`,
   // Hermes does not say who asked, so all of its PRs count.
   "author:app/hermes-bsario",
+  // Every PR of these repositories counts, whoever opened it; the authors
+  // left out are the ones already counted above.
+  `repo:${USER}/guri repo:${USER}/rubric -author:${USER} -author:app/sonora-marmot -author:app/hermes-bsario`,
 ];
 const MONTHS = 6;
 const SEARCH_INTERVAL_MS = 2_200;
