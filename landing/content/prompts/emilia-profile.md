@@ -64,9 +64,6 @@ Oct 2025 to present. Remote, San Francisco.
 
 May 2025 to Oct 2025. Remote, Uruguay.
 
-- Saved 80 hours of manual work by taking an LLM agent project from a
-  non-functional POC to a production-ready MVP. Stack: Gemini, LangChain,
-  LangGraph, Playwright, FastAPI, AWS.
 - Cut front-end workload by 50% by automating development of backoffice
   applications through an AI-driven workflow. Stack: v0, TypeScript, Python,
   Streamlit, FastAPI, AWS, React, Shadcn, Vite.
